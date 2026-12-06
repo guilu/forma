@@ -174,7 +174,34 @@ export function PlansPage() {
                     {plan.description && <p className={styles.description}>{plan.description}</p>}
                   </div>
 
-                  <div className={styles.actions}>
+                  <div className={`${styles.actions} ${styles.planActions}`}>
+                    <Button type="button" variant="primary" onClick={() => openPlan(plan.id)}>
+                      {plan.generation.by === 'AI' ? 'Revisar' : 'Editar'}
+                    </Button>
+                    {plan.status !== 'ARCHIVED' && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() =>
+                          act(
+                            () => changePlanStatus(plan.id, 'ARCHIVED'),
+                            'No se pudo archivar el plan.',
+                          )
+                        }
+                      >
+                        Archivar
+                      </Button>
+                    )}
+                    <IconButton
+                      variant="surface"
+                      tone="danger"
+                      size="lg"
+                      className={styles.deletePlan}
+                      label={`Eliminar ${plan.name}`}
+                      onClick={() => setDeleting(plan)}
+                    >
+                      <Icon name="trash" size={18} />
+                    </IconButton>
                     {!plan.active && (
                       <Button
                         type="button"
@@ -190,32 +217,6 @@ export function PlansPage() {
                         Seguir este
                       </Button>
                     )}
-                    <Button type="button" variant="ghost" onClick={() => openPlan(plan.id)}>
-                      {plan.generation.by === 'AI' ? 'Revisar' : 'Editar'}
-                    </Button>
-                    {plan.status !== 'ARCHIVED' && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() =>
-                          act(
-                            () => changePlanStatus(plan.id, 'ARCHIVED'),
-                            'No se pudo archivar el plan.',
-                          )
-                        }
-                      >
-                        Archivar
-                      </Button>
-                    )}
-                    <IconButton
-                      variant="ghost"
-                      tone="danger"
-                      size="sm"
-                      label={`Eliminar ${plan.name}`}
-                      onClick={() => setDeleting(plan)}
-                    >
-                      <Icon name="trash" size={16} />
-                    </IconButton>
                   </div>
                 </div>
               </Card>

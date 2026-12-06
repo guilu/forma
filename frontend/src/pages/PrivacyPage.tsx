@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { AnalyticsPreferencesButton } from '../analytics/AnalyticsPreferencesButton';
 import { PrivacyNotice } from './PrivacyNotice';
 import styles from './PrivacyPage.module.css';
 
@@ -20,6 +21,8 @@ export function PrivacyPage() {
             </>
           }
         />
+
+        <AnalyticsPreferencesButton />
 
         <footer className={styles.foot}>
           <Link to="/plan">← Volver a la calculadora</Link>

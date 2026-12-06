@@ -98,6 +98,15 @@
   flex-wrap: wrap;
 }
 
+.planActions > button:not(.deletePlan) {
+  padding: var(--space-2) var(--space-3);
+}
+
+.planActions .deletePlan {
+  color: var(--color-danger);
+  border-color: color-mix(in srgb, var(--color-danger) 55%, var(--color-border));
+}
+
 .reviewDay {
   padding: var(--space-3);
   border: 1px solid var(--color-border);

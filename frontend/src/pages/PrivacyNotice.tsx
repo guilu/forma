@@ -281,9 +281,9 @@ export function PrivacyNotice({ heading }: { readonly heading?: ReactNode }) {
         <p>
           <strong>La analítica es opcional.</strong> Google Analytics no se descarga, no recibe
           visitas y no crea sus cookies hasta que pulsas «Aceptar analítica». La decisión queda
-          guardada en tu navegador. Puedes abrir «Configurar analítica» en cualquier momento para
-          rechazarla; al hacerlo dejamos de enviar visitas y eliminamos las cookies de Google
-          Analytics que pueda leer esta web.
+          guardada en tu navegador. Puedes abrir «Configurar analítica» en Ajustes o en la página
+          del aviso de privacidad para rechazarla; al hacerlo dejamos de enviar visitas y eliminamos
+          las cookies de Google Analytics que pueda leer esta web.
         </p>
         <ul className={styles.list}>
           <li>
