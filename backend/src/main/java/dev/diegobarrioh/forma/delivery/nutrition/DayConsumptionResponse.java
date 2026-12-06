@@ -90,7 +90,18 @@ public record DayConsumptionResponse(
     }
   }
 
-  public record EntrySummary(String id, String mealType, String name, int kcal) {}
+  public record EntrySummary(
+      String id,
+      String mealType,
+      String name,
+      int kcal,
+      boolean editable,
+      String foodItemId,
+      Integer grams,
+      double proteinG,
+      double carbsG,
+      double fatG,
+      KeyNutrients keyNutrients) {}
 
   /**
    * One of the day's planned meals and what has become of it (V55): EATEN, PENDING or SKIPPED.
@@ -116,12 +127,22 @@ public record DayConsumptionResponse(
     List<EntrySummary> entries =
         view.entries().stream()
             .map(
-                stored ->
-                    new EntrySummary(
-                        stored.id(),
-                        stored.entry().mealType().name(),
-                        stored.entry().name(),
-                        stored.entry().totals().calories()))
+                stored -> {
+                  var entry = stored.entry();
+                  var totals = entry.totals();
+                  return new EntrySummary(
+                      stored.id(),
+                      entry.mealType().name(),
+                      entry.name(),
+                      totals.calories(),
+                      entry.plannedMealId() == null,
+                      entry.foodItemId(),
+                      entry.quantityG(),
+                      totals.proteinG(),
+                      totals.carbsG(),
+                      totals.fatG(),
+                      KeyNutrients.from(entry.keyNutrients()));
+                })
             .toList();
     // Target and comparison stand or fall together, and the comparison is the stricter test: it
     // exists only when all four macros do. Reporting a target the comparison could not be made

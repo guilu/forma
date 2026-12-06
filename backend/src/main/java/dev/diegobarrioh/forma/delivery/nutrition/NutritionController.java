@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -100,6 +101,18 @@ public class NutritionController {
   public DayConsumptionResponse consumption(
       @RequestParam("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
     return DayConsumptionResponse.from(mealLogService.consumption(date));
+  }
+
+  @PutMapping("/log/{id}")
+  public MealLogResponse updateManual(
+      @PathVariable UUID id, @Valid @RequestBody LogMealRequest request) {
+    return MealLogResponse.from(mealLogService.updateManual(id, request.toCommand()));
+  }
+
+  @DeleteMapping("/log/{id}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void deleteManual(@PathVariable UUID id) {
+    mealLogService.deleteManual(id);
   }
 
   @DeleteMapping("/log/planned/{plannedMealId}")

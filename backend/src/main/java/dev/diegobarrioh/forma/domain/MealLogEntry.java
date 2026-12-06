@@ -35,6 +35,7 @@ import java.util.Optional;
  *     case and means "I ate this, and no plan said to". Not a status: whether a planned meal was
  *     eaten, skipped or still pending is answered by looking for entries pointing at it, and would
  *     go stale the moment it were stored
+ * @param quantityG rounded grams used for the catalog snapshot, or null when unknown or free
  */
 public record MealLogEntry(
     LocalDate date,
@@ -43,7 +44,8 @@ public record MealLogEntry(
     String foodItemId,
     NutritionTotals totals,
     KeyNutrientTotals keyNutrients,
-    java.util.UUID plannedMealId) {
+    java.util.UUID plannedMealId,
+    Integer quantityG) {
 
   public MealLogEntry {
     Objects.requireNonNull(date, "date must not be null");
@@ -53,6 +55,17 @@ public record MealLogEntry(
     if (name == null || name.isBlank()) {
       throw new IllegalArgumentException("name must not be blank");
     }
+  }
+
+  public MealLogEntry(
+      LocalDate date,
+      MealType mealType,
+      String name,
+      String foodItemId,
+      NutritionTotals totals,
+      KeyNutrientTotals keyNutrients,
+      java.util.UUID plannedMealId) {
+    this(date, mealType, name, foodItemId, totals, keyNutrients, plannedMealId, null);
   }
 
   /**
@@ -87,7 +100,8 @@ public record MealLogEntry(
    * and which planned meal it answers are separate facts, and the macros do not change either way.
    */
   public MealLogEntry withPlannedMeal(java.util.UUID plannedMealId) {
-    return new MealLogEntry(date, mealType, name, foodItemId, totals, keyNutrients, plannedMealId);
+    return new MealLogEntry(
+        date, mealType, name, foodItemId, totals, keyNutrients, plannedMealId, quantityG);
   }
 
   /**
@@ -143,7 +157,8 @@ public record MealLogEntry(
     FoodLookup self = id -> Optional.of(food).filter(f -> f.id().equals(id));
     NutritionTotals totals = NutritionCalculator.itemTotals(item, self);
     KeyNutrientTotals keyNutrients = NutritionCalculator.itemKeyNutrients(item, self);
-    return new MealLogEntry(date, mealType, food.name(), food.id(), totals, keyNutrients);
+    return new MealLogEntry(
+        date, mealType, food.name(), food.id(), totals, keyNutrients, null, quantityG);
   }
 
   /**
