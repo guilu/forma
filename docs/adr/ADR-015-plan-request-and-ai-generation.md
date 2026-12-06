@@ -676,6 +676,21 @@ everything works".
    `backend/src/main/java` or `frontend/src`; this ADR is cited in the migration comment as the
    review ADR-003 requires for a destructive change.
 
+## Dispatch and review shipped
+
+Authenticated requests are processed from the durable queue when an agent URL is configured.
+The dispatcher uses the existing HTTP response contract and the catalog snapshot recorded with
+the request. The four-week draft starts on the Monday after dispatch. The response must contain
+one menu for each of the 28 days. Ingest rejects structural errors atomically and persists the
+tolerance report alongside a valid draft. The review date remains unset until the programme can
+schedule its next block.
+
+`GET /api/v1/plan-requests/current` still reports the user's open request. Mis planes uses
+`GET /api/v1/plan-requests/latest` for terminal states as well, and
+`POST /api/v1/plan-requests/{id}/retry` creates a fresh request from the latest failed request's
+frozen inputs. Mis planes displays all four weeks for review before the existing explicit activation action. Multiweek plans use a read-only review because the single-week editor cannot safely save a full block.
+The callback path in ADR-016 belongs to the public delivery flow.
+
 ## Open points
 
 - ~~Does `COMPOSICION` default to `WEIGHT_LOSS`?~~ **Resolved 2026-09-18 (ADR-015 slice 1): no.**

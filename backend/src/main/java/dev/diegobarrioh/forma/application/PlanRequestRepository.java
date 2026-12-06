@@ -1,24 +1,11 @@
 package dev.diegobarrioh.forma.application;
 
+import java.time.OffsetDateTime;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
-/**
- * Where {@link PlanRequest} rows are kept (migration V63, ADR-015).
- *
- * <p>Slice 1 shipped only an insert and a read, enough to prove the schema round-trips real domain
- * objects through both engines. This slice (ADR-015 slice 2, capture) adds exactly one more method,
- * {@link #findOpenByUser(UUID)}: {@code PlanRequestService#request} needs it to enforce the
- * one-open-request rule as a clean {@code ConflictException} instead of letting the {@code
- * ux_plan_request_user_open} constraint violation leak as a 500, and {@code GET
- * /api/v1/plan-requests/current} needs the identical read to show the caller their open request.
- * One method, two call sites — the same shape {@code BodyMeasurementService#list} reuses a single
- * repository read for more than one use case.
- *
- * <p>The dispatcher's claim-by-{@code UPDATE} and the sweeper's status-scan queries remain unadded:
- * they are ADR-015 slice 6's, and neither has a consumer yet. Adding them now would be exactly the
- * unconsumed abstraction AGENTS.md warns against.
- */
+/** Persistence and conditional lifecycle transitions for durable plan requests. */
 public interface PlanRequestRepository {
 
   /** Inserts a new request row. The row's {@code id} is the caller's to generate. */
@@ -39,6 +26,20 @@ public interface PlanRequestRepository {
    * @return the open request, or empty when the account has none
    */
   Optional<PlanRequest> findOpenByUser(UUID userId);
+
+  Optional<PlanRequest> findLatestByUser(UUID userId);
+
+  Set<UUID> generatedPlanIds(UUID userId);
+
+  Optional<PlanRequest> findNextPending();
+
+  boolean claim(UUID id, String catalogVersion, String payload, OffsetDateTime now);
+
+  boolean complete(UUID id, UUID planId, String report, OffsetDateTime now);
+
+  void fail(UUID id, String code, String report, OffsetDateTime now);
+
+  int expire(OffsetDateTime cutoff, OffsetDateTime now);
 
   /**
    * Marks every request of this user's that points at this plan as {@code DELETED} (migration V65),

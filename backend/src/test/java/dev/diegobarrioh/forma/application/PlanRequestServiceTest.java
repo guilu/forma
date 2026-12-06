@@ -165,7 +165,8 @@ class PlanRequestServiceTest {
   @Test
   void requestRejectsASecondOpenRequestWithConflictAndNeverInserts() {
     when(currentUserProvider.currentUserId()).thenReturn(USER_ID);
-    when(repository.findOpenByUser(USER_ID)).thenReturn(Optional.of(existingOpenRequest()));
+    when(repository.findOpenByUser(USER_ID))
+        .thenReturn(Optional.of(requestWithStatus(PlanRequestStatus.PENDING)));
 
     assertThatThrownBy(
             () ->
@@ -268,7 +269,7 @@ class PlanRequestServiceTest {
   @Test
   void currentOpenReturnsTheCallersOpenRequest() {
     when(currentUserProvider.currentUserId()).thenReturn(USER_ID);
-    PlanRequest open = existingOpenRequest();
+    PlanRequest open = requestWithStatus(PlanRequestStatus.PENDING);
     when(repository.findOpenByUser(USER_ID)).thenReturn(Optional.of(open));
 
     assertThat(service.currentOpen()).isEqualTo(open);
@@ -282,11 +283,36 @@ class PlanRequestServiceTest {
     assertThatThrownBy(() -> service.currentOpen()).isInstanceOf(NotFoundException.class);
   }
 
-  private static PlanRequest existingOpenRequest() {
+  @Test
+  void retryPreservesFrozenInputsAndCreatesANewPendingRequest() {
+    PlanRequest failed = requestWithStatus(PlanRequestStatus.FAILED);
+    when(currentUserProvider.currentUserId()).thenReturn(USER_ID);
+    when(repository.findLatestByUser(USER_ID)).thenReturn(Optional.of(failed));
+
+    PlanRequest retry = service.retry(failed.id());
+
+    assertThat(retry.id()).isNotEqualTo(failed.id());
+    assertThat(retry.status()).isEqualTo(PlanRequestStatus.PENDING);
+    assertThat(retry.planKcal()).isEqualTo(failed.planKcal());
+    assertThat(retry.attemptCount()).isZero();
+    verify(repository).insert(retry);
+  }
+
+  @Test
+  void retryDoesNotUseAnIdOutsideTheCallersLatestRequest() {
+    when(currentUserProvider.currentUserId()).thenReturn(USER_ID);
+    when(repository.findLatestByUser(USER_ID))
+        .thenReturn(Optional.of(requestWithStatus(PlanRequestStatus.FAILED)));
+
+    assertThatThrownBy(() -> service.retry(UUID.randomUUID()))
+        .isInstanceOf(NotFoundException.class);
+  }
+
+  private static PlanRequest requestWithStatus(PlanRequestStatus status) {
     return new PlanRequest(
         UUID.randomUUID(),
         USER_ID,
-        PlanRequestStatus.PENDING,
+        status,
         "1",
         null,
         Sex.MALE,

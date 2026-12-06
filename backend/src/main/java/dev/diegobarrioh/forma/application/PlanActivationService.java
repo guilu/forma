@@ -33,14 +33,17 @@ public class PlanActivationService {
 
   private final NutritionPlanService plans;
   private final PlanAcceptanceRepository acceptances;
+  private final PlanRequestRepository requests;
   private final CurrentUserProvider currentUserProvider;
 
   public PlanActivationService(
       NutritionPlanService plans,
       PlanAcceptanceRepository acceptances,
+      PlanRequestRepository requests,
       CurrentUserProvider currentUserProvider) {
     this.plans = plans;
     this.acceptances = acceptances;
+    this.requests = requests;
     this.currentUserProvider = currentUserProvider;
   }
 
@@ -109,8 +112,10 @@ public class PlanActivationService {
    * put away deliberately; offering either as "your plan" would be offering to redo a past week.
    */
   private Optional<NutritionPlan> draftOf(UUID userId) {
+    // Generated drafts are offered for review in Mis planes with their audit result.
+    var generatedIds = requests.generatedPlanIds(userId);
     return plans.findAll(userId).stream()
-        .filter(plan -> plan.status() == PlanStatus.DRAFT)
+        .filter(plan -> plan.status() == PlanStatus.DRAFT && !generatedIds.contains(plan.id()))
         .findFirst();
   }
 }

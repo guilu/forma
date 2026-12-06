@@ -22,33 +22,8 @@ import java.util.UUID;
  * plan}) rather than as one flat record, mirroring how {@code delivery/plan/NutritionPlanRequest}
  * nests {@code Targets}/{@code Generation}/{@code Day}/{@code Meal}/{@code Item}.
  *
- * <p><b>Disagreement with {@code application/PlanRequest} (ADR-015 slices 1-4), called out rather
- * than papered over.</b> {@link PlanScope#weeks} and {@link PlanScope#startDate} are required by
- * the contract's {@code plan.weeks}/{@code plan.startDate}, but the {@code plan_request} table
- * (V63) has no columns for either — its schema stops at what a human asked for (targets, training
- * days, preferences), never how many weeks or which calendar week to start. Slice 6 (the dispatcher
- * that will actually build one of these) has to decide where those two values come from: a
- * hardcoded "1 week starting next Monday", a new question the wizard asks, or a schema change. This
- * slice does not resolve that; it only refuses to hide the gap by leaving the fields out of the
- * command.
- *
- * <p>Most of the remaining fields line up with {@code PlanRequest} one-for-one — {@code sex},
- * {@code ageYears}, {@code weightKg}, {@code heightCm}, {@code activityLevel}, {@code mainGoal},
- * {@code planObjective}, {@code trainingDaysPerWeek}, {@code trainingWeekdays}, {@code equipment},
- * {@code mealsPerDay}, {@code dietPattern}, {@code cuisineStyle}, {@code planKcal}, {@code
- * targetProteinG/CarbsG/FatG} — deliberately not constructed FROM a {@code PlanRequest} here (no
- * dependency from this record to that one) so this type stays usable in isolation and does not
- * pretend the {@code weeks}/{@code startDate} gap above is already solved.
- *
- * <p><b>A second, narrower disagreement.</b> {@code PlanRequest#trainingWeekdays} is a {@code
- * null}-or-{@code Set<DayOfWeek>} that distinguishes "nobody answered" ({@code null}) from
- * "answered: none" (empty set) — see its own javadoc. The contract's wire format has only one
- * representation for training days ({@code training.weekdays}, "lista vacía = no lo dijo"), which
- * collapses that distinction. {@link Training#weekdays} is therefore a plain, never-null {@code
- * Set<DayOfWeek>} (empty means "nobody said or said none" — the same information the wire carries),
- * and whoever maps a {@code PlanRequest} into this command (slice 6) is the one who has to decide
- * what to do with a {@code null} — this type cannot preserve a distinction the wire format does not
- * have.
+ * <p>The dispatcher uses the requested block length and chooses its calendar start when
+ * dispatching. The wire format represents absent weekday and equipment answers as empty sets.
  *
  * @param contractVersion which shape of this message is being spoken; {@code "1"} today (ADR-015
  *     decision 13)
@@ -106,8 +81,6 @@ public record PlanGenerationCommand(
 
   public record Preferences(int mealsPerDay, DietPattern dietPattern, CuisineStyle cuisineStyle) {}
 
-  /**
-   * How many weeks to write, and where day 1 of week 1 falls. See the class javadoc's disagreement.
-   */
+  /** How many weeks to write, and where day 1 of week 1 falls. */
   public record PlanScope(int weeks, LocalDate startDate) {}
 }

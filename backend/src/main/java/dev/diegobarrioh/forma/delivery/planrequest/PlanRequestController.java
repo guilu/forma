@@ -1,10 +1,16 @@
 package dev.diegobarrioh.forma.delivery.planrequest;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.diegobarrioh.forma.application.PlanRequest;
 import dev.diegobarrioh.forma.application.PlanRequestService;
 import dev.diegobarrioh.forma.delivery.ApiPaths;
+import dev.diegobarrioh.forma.domain.PlanRequestStatus;
 import jakarta.validation.Valid;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,8 +33,11 @@ public class PlanRequestController {
 
   private final PlanRequestService service;
 
-  public PlanRequestController(PlanRequestService service) {
+  private final ObjectMapper json;
+
+  public PlanRequestController(PlanRequestService service, ObjectMapper json) {
     this.service = service;
+    this.json = json;
   }
 
   /**
@@ -62,4 +71,30 @@ public class PlanRequestController {
   public PlanRequestResponse current() {
     return PlanRequestResponse.from(service.currentOpen());
   }
+
+  @GetMapping("/latest")
+  public GenerationState latest() {
+    return stateOf(service.latest());
+  }
+
+  @PostMapping("/{id}/retry")
+  @ResponseStatus(HttpStatus.CREATED)
+  public GenerationState retry(@PathVariable UUID id) {
+    return stateOf(service.retry(id));
+  }
+
+  private GenerationState stateOf(PlanRequest request) {
+    boolean drift = false;
+    if (request.status() == PlanRequestStatus.READY && request.validationReport() != null) {
+      try {
+        drift = json.readTree(request.validationReport()).path("hasDrift").asBoolean();
+      } catch (JsonProcessingException e) {
+        throw new IllegalStateException("No se pudo leer la auditoría del plan.", e);
+      }
+    }
+    return new GenerationState(request.id(), request.status(), request.nutritionPlanId(), drift);
+  }
+
+  public record GenerationState(
+      UUID id, PlanRequestStatus status, UUID nutritionPlanId, boolean hasDrift) {}
 }
