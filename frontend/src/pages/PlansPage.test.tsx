@@ -90,6 +90,7 @@ const draft: NutritionPlan = {
       totals: { calories: 444, proteinG: 15.6, carbsG: 72, fatG: 8.4 },
       meals: [
         {
+          id: 'breakfast-1',
           mealType: 'BREAKFAST',
           name: 'Desayuno',
           scheduledTime: '08:00:00',
@@ -98,6 +99,7 @@ const draft: NutritionPlan = {
           totals: { calories: 444, proteinG: 15.6, carbsG: 72, fatG: 8.4 },
           items: [
             {
+              id: 'item-1',
               foodId: 'oats',
               amount: 120,
               optional: false,

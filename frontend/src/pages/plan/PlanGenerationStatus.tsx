@@ -89,12 +89,12 @@ export function PlanGenerationStatus({ plans, onReady, onReview }: Props) {
       <div className={styles.row}>
         <div className={styles.identity}>
           <h2 className={styles.name}>Solicitud de plan nutricional</h2>
-          <p className={styles.description} role="status">
+          <output className={styles.description}>
             {request.status === 'PENDING' && 'Solicitud guardada, pendiente de generación.'}
             {request.status === 'GENERATING' && 'Estamos preparando tu borrador.'}
             {request.status === 'FAILED' && 'No se pudo generar el borrador.'}
             {request.status === 'READY' && 'Tu borrador está listo para revisar.'}
-          </p>
+          </output>
           {request.hasDrift && (
             <p className={styles.description}>
               Al generarlo, algunos totales calculados diferían de los objetivos declarados. Revisa
