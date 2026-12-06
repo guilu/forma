@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
+import { SecuritySection } from '../pages/settings/SecuritySection';
 import { AnalyticsConsent } from './AnalyticsConsent';
 import { ANALYTICS_CONSENT_KEY, GA_SCRIPT_ID } from './analytics';
 
@@ -31,14 +32,19 @@ describe('AnalyticsConsent', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.getElementById(GA_SCRIPT_ID)).toBeInTheDocument();
     expect(window.dataLayer).toContainEqual(['event', 'page_view', { page_path: '/plan' }]);
-    expect(screen.getByRole('button', { name: 'Configurar analítica' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Configurar analítica' })).not.toBeInTheDocument();
   });
 
   it('keeps GA4 unloaded after rejection and lets the user change the decision', async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
-        <AnalyticsConsent measurementId={MEASUREMENT_ID} />
+        <AnalyticsConsent measurementId={MEASUREMENT_ID}>
+          <Routes>
+            <Route path="/" element={<Link to="/app/settings">Ajustes</Link>} />
+            <Route path="/app/settings" element={<SecuritySection />} />
+          </Routes>
+        </AnalyticsConsent>
       </MemoryRouter>,
     );
 
@@ -47,6 +53,8 @@ describe('AnalyticsConsent', () => {
     expect(localStorage.getItem(ANALYTICS_CONSENT_KEY)).toBe('denied');
     expect(document.getElementById(GA_SCRIPT_ID)).not.toBeInTheDocument();
 
+    expect(screen.queryByRole('button', { name: 'Configurar analítica' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Ajustes' }));
     await user.click(screen.getByRole('button', { name: 'Configurar analítica' }));
     expect(screen.getByRole('dialog', { name: 'Preferencias de analítica' })).toBeInTheDocument();
   });
@@ -56,7 +64,9 @@ describe('AnalyticsConsent', () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
-        <AnalyticsConsent measurementId={MEASUREMENT_ID} />
+        <AnalyticsConsent measurementId={MEASUREMENT_ID}>
+          <SecuritySection />
+        </AnalyticsConsent>
       </MemoryRouter>,
     );
 

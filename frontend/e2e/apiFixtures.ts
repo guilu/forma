@@ -374,6 +374,24 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
     },
   ],
   [
+    '/api/v1/plan-requests/latest',
+    {
+      id: '00000000-0000-4000-8000-000000000001',
+      status: 'PENDING',
+      nutritionPlanId: null,
+      hasDrift: false,
+    },
+  ],
+  [
+    '/api/v1/plan-requests/00000000-0000-4000-8000-000000000001/retry',
+    {
+      id: '00000000-0000-4000-8000-000000000002',
+      status: 'PENDING',
+      nutritionPlanId: null,
+      hasDrift: false,
+    },
+  ],
+  [
     '/api/v1/insights/weekly',
     {
       checkIn: {

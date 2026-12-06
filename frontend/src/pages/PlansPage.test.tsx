@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { PlansPage } from './PlansPage';
 import { NotificationProvider } from '../components/NotificationProvider';
+import { ApiRequestError } from '../api/client';
+import { getLatestPlanGeneration } from '../api/planRequests';
 import { listFoods, type CatalogFood } from '../api/foods';
 import { listServings, type FoodServing } from '../api/servings';
 import {
@@ -15,6 +17,11 @@ import {
   updatePlan,
   type NutritionPlan,
 } from '../api/plans';
+
+vi.mock('../api/planRequests', () => ({
+  getLatestPlanGeneration: vi.fn(),
+  retryPlanGeneration: vi.fn(),
+}));
 
 vi.mock('../api/plans', () => ({
   listPlans: vi.fn(),
@@ -83,6 +90,7 @@ const draft: NutritionPlan = {
       totals: { calories: 444, proteinG: 15.6, carbsG: 72, fatG: 8.4 },
       meals: [
         {
+          id: 'breakfast-1',
           mealType: 'BREAKFAST',
           name: 'Desayuno',
           scheduledTime: '08:00:00',
@@ -91,6 +99,7 @@ const draft: NutritionPlan = {
           totals: { calories: 444, proteinG: 15.6, carbsG: 72, fatG: 8.4 },
           items: [
             {
+              id: 'item-1',
               foodId: 'oats',
               amount: 120,
               optional: false,
@@ -127,6 +136,7 @@ function renderPage() {
 
 describe('PlansPage — the user’s own nutrition plans', () => {
   beforeEach(() => {
+    vi.mocked(getLatestPlanGeneration).mockRejectedValue(new ApiRequestError(404, 'Sin solicitud'));
     listMock.mockReset();
     listMock.mockResolvedValue([draft]);
     getMock.mockReset();
@@ -165,6 +175,30 @@ describe('PlansPage — the user’s own nutrition plans', () => {
 
     await user.click(screen.getByRole('button', { name: 'Seguir este' }));
 
+    await waitFor(() => expect(activateMock).toHaveBeenCalledWith('plan-1'));
+  });
+
+  it('reviews later weeks without saving over the block and activates explicitly', async () => {
+    const generated = {
+      ...draft,
+      generation: { by: 'AI' },
+      days: [
+        { ...draft.days[0], weekNumber: 1 },
+        { ...draft.days[0], weekNumber: 4, notes: 'Menú de la cuarta semana' },
+      ],
+    };
+    listMock.mockResolvedValue([generated]);
+    getMock.mockResolvedValue(generated);
+    const user = renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Revisar' }));
+
+    const review = await screen.findByRole('dialog');
+    await user.selectOptions(within(review).getByLabelText('Semana del plan'), '4');
+    await user.click(within(review).getByText(/^Lunes/));
+    expect(within(review).getByText('Menú de la cuarta semana')).toBeVisible();
+    expect(within(review).queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument();
+    await user.click(within(review).getByRole('button', { name: 'Seguir este plan' }));
+    expect(updateMock).not.toHaveBeenCalled();
     await waitFor(() => expect(activateMock).toHaveBeenCalledWith('plan-1'));
   });
 

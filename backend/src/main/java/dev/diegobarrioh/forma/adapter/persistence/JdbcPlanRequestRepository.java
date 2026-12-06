@@ -130,6 +130,94 @@ public class JdbcPlanRequestRepository implements PlanRequestRepository {
   }
 
   @Override
+  public Optional<PlanRequest> findLatestByUser(UUID userId) {
+    return jdbcTemplate
+        .query(
+            "SELECT "
+                + COLUMNS
+                + " FROM plan_request WHERE user_id = ?"
+                + " ORDER BY requested_at DESC, id DESC LIMIT 1",
+            JdbcPlanRequestRepository::mapRow,
+            userId)
+        .stream()
+        .findFirst();
+  }
+
+  @Override
+  public Set<UUID> generatedPlanIds(UUID userId) {
+    return Set.copyOf(
+        jdbcTemplate.queryForList(
+            "SELECT nutrition_plan_id FROM plan_request WHERE user_id = ? AND status = 'READY'",
+            UUID.class,
+            userId));
+  }
+
+  @Override
+  public Optional<PlanRequest> findNextPending() {
+    return jdbcTemplate
+        .query(
+            "SELECT "
+                + COLUMNS
+                + " FROM plan_request WHERE status = 'PENDING'"
+                + " ORDER BY requested_at, id LIMIT 1",
+            JdbcPlanRequestRepository::mapRow)
+        .stream()
+        .findFirst();
+  }
+
+  @Override
+  public boolean claim(UUID id, String catalogVersion, String payload, OffsetDateTime now) {
+    return jdbcTemplate.update(
+            "UPDATE plan_request SET status = 'GENERATING', attempt_count = attempt_count + 1,"
+                + " catalog_version = ?, request_payload = ?, dispatched_at = ?, updated_at = ?"
+                + " WHERE id = ? AND status = 'PENDING'",
+            catalogVersion,
+            payload,
+            now,
+            now,
+            id)
+        == 1;
+  }
+
+  @Override
+  public boolean complete(UUID id, UUID planId, String report, OffsetDateTime now) {
+    return jdbcTemplate.update(
+            "UPDATE plan_request SET status = 'READY', open_marker = NULL, nutrition_plan_id = ?,"
+                + " validation_report = ?, completed_at = ?, updated_at = ?"
+                + " WHERE id = ? AND status = 'GENERATING'",
+            planId,
+            report,
+            now,
+            now,
+            id)
+        == 1;
+  }
+
+  @Override
+  public void fail(UUID id, String code, String report, OffsetDateTime now) {
+    jdbcTemplate.update(
+        "UPDATE plan_request SET status = 'FAILED', open_marker = NULL, failure_code = ?,"
+            + " validation_report = ?, completed_at = ?, updated_at = ?"
+            + " WHERE id = ? AND status = 'GENERATING'",
+        code,
+        report,
+        now,
+        now,
+        id);
+  }
+
+  @Override
+  public int expire(OffsetDateTime cutoff, OffsetDateTime now) {
+    return jdbcTemplate.update(
+        "UPDATE plan_request SET status = 'FAILED', open_marker = NULL, failure_code = 'TIMEOUT',"
+            + " completed_at = ?, updated_at = ?"
+            + " WHERE status = 'GENERATING' AND dispatched_at <= ?",
+        now,
+        now,
+        cutoff);
+  }
+
+  @Override
   public int markDeletedByPlan(UUID userId, UUID planId) {
     // completed_at is left alone: it already recorded when this request first became READY, and
     // that fact does not change because the plan it produced was later deleted. updated_at moves,

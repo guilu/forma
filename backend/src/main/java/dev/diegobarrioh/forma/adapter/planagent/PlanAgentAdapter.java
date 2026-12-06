@@ -71,6 +71,11 @@ public class PlanAgentAdapter implements PlanGenerationGateway {
   }
 
   @Override
+  public String snapshot(PlanGenerationCommand command) {
+    return serializeCommand(command);
+  }
+
+  @Override
   public GeneratedNutritionPlan generate(PlanGenerationCommand command) {
     Objects.requireNonNull(command, "command must not be null");
     if (baseUrl == null || baseUrl.isBlank()) {

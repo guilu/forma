@@ -66,6 +66,8 @@ class NutritionPlanAdminTest {
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.name").value("Mi semana"))
         .andExpect(jsonPath("$.status").value("DRAFT"))
+        .andExpect(jsonPath("$.days[0].meals[0].id").isString())
+        .andExpect(jsonPath("$.days[0].meals[0].items[0].id").isString())
         .andExpect(jsonPath("$.days[0].meals[0].items[0].label").value("Copos de avena"))
         .andExpect(jsonPath("$.days[0].meals[0].items[0].grams").value(60.0))
         .andExpect(jsonPath("$.days[0].meals[0].items[0].totals.calories").value(222))

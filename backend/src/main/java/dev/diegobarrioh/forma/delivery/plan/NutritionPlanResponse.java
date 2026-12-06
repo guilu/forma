@@ -79,6 +79,7 @@ public record NutritionPlanResponse(
       List<Meal> meals) {}
 
   public record Meal(
+      UUID id,
       String mealType,
       String name,
       String scheduledTime,
@@ -98,6 +99,7 @@ public record NutritionPlanResponse(
    * @param unresolved the id that could not be found, or null
    */
   public record Item(
+      UUID id,
       String foodId,
       String recipeId,
       String servingId,
@@ -186,6 +188,7 @@ public record NutritionPlanResponse(
                             : resolved.items().get(at)))
             .toList();
     return new Meal(
+        meal.id(),
         meal.mealType().name(),
         meal.name(),
         meal.scheduledTime() == null ? null : meal.scheduledTime().toString(),
@@ -198,6 +201,7 @@ public record NutritionPlanResponse(
 
   private static Item item(PlanItem item, ResolvedItem resolved) {
     return new Item(
+        item.id(),
         item.foodId(),
         item.recipeId(),
         item.servingId(),

@@ -19,16 +19,8 @@ import java.util.UUID;
  * V63). One row per request — never overwritten, never resurrected; a retry is a new row (ADR-015
  * decision 2).
  *
- * <p>Every input below is what was resolved and frozen at request time, not what {@code
- * user_profile}/{@code body_measurement} say today (see the migration's header comment). This slice
- * carries the record, its port and a JDBC round-trip only — {@code PlanRequestService}, the capture
- * endpoint, the dispatcher and the ingest are ADR-015 slices 2 and 6, not built here.
- *
- * <p>{@code blockLengthWeeks}, {@code blockNumber} and {@code nextReviewDate} (migration V64,
- * ADR-015 decision 14) carry the programme shape the product owner decided: FORMA generates a
- * twelve-week programme as three four-week blocks, one {@code plan_request}/{@code nutrition_plan}
- * pair per block, not one row for the whole programme. Nothing beyond persisting them is built in
- * this slice — no dispatcher reads them and no regeneration writes {@code nextReviewDate} yet.
+ * <p>The inputs are frozen at capture. Dispatch adds the catalog and outbound payload; ingest
+ * records the plan and its audit. The programme fields describe one four-week block (ADR-015).
  *
  * @param mainGoal the profile's standing goal (what an accepted plan later writes to {@code
  *     nutrition_plan.objective})
@@ -38,7 +30,7 @@ import java.util.UUID;
  *     (ADR-015 decision 5, amended)
  * @param trainingWeekdays {@code null} means nobody said (the wizard step is optional); an empty
  *     set is a different, deliberate answer
- * @param equipment {@code null} means nobody said; carried unused by this slice (ADR-015 decision
+ * @param equipment {@code null} means nobody said; sent to the agent as context (ADR-015 decision
  *     11)
  * @param planKcal {@link dev.diegobarrioh.forma.domain.EnergyRequirement#planKcal()}, frozen once
  *     and never recomputed (ADR-015 decision 7) — audit, not a target

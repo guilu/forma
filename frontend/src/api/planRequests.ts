@@ -115,3 +115,28 @@ export function createPlanRequest(
 export function getCurrentPlanRequest(client: ApiClient = apiClient): Promise<PlanRequest> {
   return client.request<PlanRequest>('/api/v1/plan-requests/current');
 }
+
+export interface PlanGenerationState {
+  readonly id: string;
+  readonly status: PlanRequestStatus | 'DELETED';
+  readonly nutritionPlanId: string | null;
+  readonly hasDrift: boolean;
+}
+
+export function getLatestPlanGeneration(
+  client: ApiClient = apiClient,
+): Promise<PlanGenerationState> {
+  return client.request<PlanGenerationState>('/api/v1/plan-requests/latest');
+}
+
+export function retryPlanGeneration(
+  id: string,
+  client: ApiClient = apiClient,
+): Promise<PlanGenerationState> {
+  return client.request<PlanGenerationState>(
+    `/api/v1/plan-requests/${encodeURIComponent(id)}/retry`,
+    {
+      method: 'POST',
+    },
+  );
+}

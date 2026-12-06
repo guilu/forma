@@ -20,6 +20,7 @@ import java.time.Period;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -178,7 +179,7 @@ public class PlanRequestService {
             null,
             now);
 
-    repository.insert(planRequest);
+    insert(planRequest);
     return planRequest;
   }
 
@@ -194,6 +195,71 @@ public class PlanRequestService {
     return repository
         .findOpenByUser(userId)
         .orElseThrow(() -> new NotFoundException("No tienes ninguna petición de plan en curso."));
+  }
+
+  public PlanRequest latest() {
+    UUID userId = currentUserProvider.currentUserId();
+    return repository
+        .findLatestByUser(userId)
+        .orElseThrow(() -> new NotFoundException("No tienes ninguna petición de plan."));
+  }
+
+  public PlanRequest retry(UUID id) {
+    PlanRequest last = latest();
+    if (!last.id().equals(id)) {
+      throw new NotFoundException("No existe la petición de plan.");
+    }
+    if (last.status() != PlanRequestStatus.FAILED) {
+      throw new ConflictException("Solo puedes reintentar una petición fallida.");
+    }
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    PlanRequest retry =
+        new PlanRequest(
+            UUID.randomUUID(),
+            last.userId(),
+            PlanRequestStatus.PENDING,
+            CONTRACT_VERSION,
+            null,
+            last.sex(),
+            last.ageYears(),
+            last.weightKg(),
+            last.heightCm(),
+            last.activityLevel(),
+            last.mainGoal(),
+            last.planObjective(),
+            last.trainingDaysPerWeek(),
+            last.trainingWeekdays(),
+            last.equipment(),
+            last.mealsPerDay(),
+            last.dietPattern(),
+            last.cuisineStyle(),
+            last.planKcal(),
+            last.targetProteinG(),
+            last.targetCarbsG(),
+            last.targetFatG(),
+            last.blockLengthWeeks(),
+            last.blockNumber(),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            0,
+            now,
+            null,
+            null,
+            now);
+    insert(retry);
+    return retry;
+  }
+
+  private void insert(PlanRequest request) {
+    try {
+      repository.insert(request);
+    } catch (DuplicateKeyException ex) {
+      throw new ConflictException("Ya tienes una petición de plan en curso.");
+    }
   }
 
   /**

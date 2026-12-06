@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import dev.diegobarrioh.forma.domain.PlanStatus;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,13 +30,14 @@ class PlanActivationServiceTest {
 
   @Mock private NutritionPlanService plans;
   @Mock private PlanAcceptanceRepository acceptances;
+  @Mock private PlanRequestRepository requests;
   @Mock private CurrentUserProvider currentUser;
 
   private PlanActivationService service;
 
   @BeforeEach
   void setUp() {
-    service = new PlanActivationService(plans, acceptances, currentUser);
+    service = new PlanActivationService(plans, acceptances, requests, currentUser);
   }
 
   private NutritionPlan plan(UUID id, String name, PlanStatus status) {
@@ -53,6 +55,17 @@ class PlanActivationServiceTest {
 
     assertThat(status.pending()).isTrue();
     assertThat(status.planName()).isEqualTo("Dieta semanal");
+  }
+
+  @Test
+  void leavesGeneratedDraftsForReviewInPlans() {
+    UUID generatedPlan = UUID.randomUUID();
+    when(currentUser.currentUserId()).thenReturn(USER);
+    when(plans.findAll(USER))
+        .thenReturn(List.of(plan(generatedPlan, "Borrador generado", PlanStatus.DRAFT)));
+    when(requests.generatedPlanIds(USER)).thenReturn(Set.of(generatedPlan));
+
+    assertThat(service.pending().pending()).isFalse();
   }
 
   /**

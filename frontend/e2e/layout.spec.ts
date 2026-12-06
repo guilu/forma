@@ -966,6 +966,29 @@ test.describe('destructive confirmation button', () => {
   }
 });
 
+test('mobile navigation stays near the viewport edge with prominent touch targets', async ({
+  page,
+}) => {
+  await page.setViewportSize(TINY);
+  await gotoApp(page, '/app');
+  const nav = page.getByRole('navigation', { name: 'Navegación principal' });
+  const primary = nav.getByRole('link', { name: 'Dashboard' });
+
+  await expect(nav).toHaveCSS('bottom', '4px');
+  await expect(primary.locator('svg')).toHaveAttribute('width', '32');
+  await expect(primary.locator('svg')).toHaveCSS('stroke-width', '2.25px');
+  const target = await primary.boundingBox();
+  expect(target?.height).toBeGreaterThanOrEqual(44);
+  await expectNoHorizontalOverflow(page);
+
+  const main = page.getByRole('main');
+  const barHeight = (await nav.boundingBox())?.height ?? 0;
+  const clearance = await main.evaluate((element) =>
+    parseFloat(getComputedStyle(element).paddingBottom),
+  );
+  expect(clearance).toBeGreaterThan(barHeight + 4);
+});
+
 test.describe('glass chrome', () => {
   test.use({ viewport: PHONE });
 

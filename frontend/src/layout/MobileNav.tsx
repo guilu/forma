@@ -60,7 +60,7 @@ export function MobileNav() {
             title={item.label}
             onClick={() => setMoreOpen(false)}
           >
-            <Icon name={item.icon} size={26} />
+            <Icon name={item.icon} size={32} />
           </NavLink>
         ))}
         <button
@@ -74,7 +74,7 @@ export function MobileNav() {
           title="Más secciones"
           onClick={() => setMoreOpen((open) => !open)}
         >
-          <Icon name="more" size={26} />
+          <Icon name="more" size={32} />
         </button>
       </div>
     </nav>

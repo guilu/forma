@@ -32,8 +32,9 @@ export function App() {
             callback — and acts as the backstop if a new route is added without
             one.
           */}
-          <Suspense fallback={<LoadingState />}>{element}</Suspense>
-          <AnalyticsConsent />
+          <AnalyticsConsent>
+            <Suspense fallback={<LoadingState />}>{element}</Suspense>
+          </AnalyticsConsent>
         </AuthProvider>
       </NotificationProvider>
     </ThemeProvider>

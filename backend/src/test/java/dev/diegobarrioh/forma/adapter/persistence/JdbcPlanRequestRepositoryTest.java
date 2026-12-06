@@ -2,25 +2,49 @@ package dev.diegobarrioh.forma.adapter.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.diegobarrioh.forma.application.FoodCatalogService;
+import dev.diegobarrioh.forma.application.FoodServingRepository;
+import dev.diegobarrioh.forma.application.GeneratedNutritionPlan;
+import dev.diegobarrioh.forma.application.NutritionPlan;
+import dev.diegobarrioh.forma.application.NutritionPlanService;
+import dev.diegobarrioh.forma.application.PlanDay;
+import dev.diegobarrioh.forma.application.PlanGenerationCommand;
+import dev.diegobarrioh.forma.application.PlanGenerationGateway;
+import dev.diegobarrioh.forma.application.PlanItem;
+import dev.diegobarrioh.forma.application.PlanMeal;
 import dev.diegobarrioh.forma.application.PlanRequest;
+import dev.diegobarrioh.forma.application.PlanRequestDispatcher;
 import dev.diegobarrioh.forma.application.PlanRequestRepository;
+import dev.diegobarrioh.forma.application.PlanTargets;
+import dev.diegobarrioh.forma.application.RecipeService;
 import dev.diegobarrioh.forma.bootstrap.LegacyUserBootstrap;
 import dev.diegobarrioh.forma.domain.ActivityLevel;
 import dev.diegobarrioh.forma.domain.CuisineStyle;
 import dev.diegobarrioh.forma.domain.DietPattern;
 import dev.diegobarrioh.forma.domain.MainGoal;
+import dev.diegobarrioh.forma.domain.MealType;
+import dev.diegobarrioh.forma.domain.NutritionDayType;
 import dev.diegobarrioh.forma.domain.PlanObjective;
 import dev.diegobarrioh.forma.domain.PlanRequestStatus;
+import dev.diegobarrioh.forma.domain.PlanStatus;
 import dev.diegobarrioh.forma.domain.Sex;
 import dev.diegobarrioh.forma.domain.TrainingEquipment;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +52,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Integration test for {@link JdbcPlanRequestRepository} (migration V63, ADR-015). Runs against the
@@ -42,10 +68,20 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @SpringBootTest
 @ActiveProfiles("test")
+@TestPropertySource(
+    properties =
+        "spring.datasource.url=jdbc:h2:mem:plan_request_repository;MODE=PostgreSQL;DB_CLOSE_DELAY=-1")
 class JdbcPlanRequestRepositoryTest {
 
   @Autowired private PlanRequestRepository repository;
   @Autowired private JdbcTemplate jdbcTemplate;
+  @Autowired private FoodCatalogService foods;
+  @Autowired private FoodServingRepository servings;
+  @Autowired private RecipeService recipes;
+  @Autowired private NutritionPlanService plans;
+  @Autowired private ObjectMapper json;
+  @Autowired private TransactionTemplate transactions;
+  @Autowired private Clock clock;
 
   @BeforeEach
   void clearTestRows() {
@@ -336,6 +372,124 @@ class JdbcPlanRequestRepositoryTest {
     jdbcTemplate.update("DELETE FROM plan_request WHERE id = ?", otherUsersRequestId);
     jdbcTemplate.update("DELETE FROM nutrition_plan WHERE id = ?", planId);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", otherUser);
+  }
+
+  @Test
+  void dispatchCreatesOneDraftAndRecordsDrift() {
+    PlanRequest request = pendingRequest();
+    PlanRequestDispatcher dispatcher =
+        dispatcher(command -> generated(command, foods.allFoods().getFirst().id()));
+
+    dispatcher.dispatchNext();
+    dispatcher.dispatchNext();
+
+    PlanRequest finished = repository.findById(request.id()).orElseThrow();
+    assertThat(finished.status()).isEqualTo(PlanRequestStatus.READY);
+    assertThat(finished.attemptCount()).isEqualTo(1);
+    assertThat(finished.validationReport()).contains("\"hasDrift\":true");
+    NutritionPlan draft = plans.findById(request.userId(), finished.nutritionPlanId());
+    try {
+      assertThat(draft.status()).isEqualTo(PlanStatus.DRAFT);
+      assertThat(draft.days()).hasSize(28);
+      assertThat(draft.generation().prompt()).isEqualTo(finished.requestPayload());
+    } finally {
+      plans.delete(request.userId(), draft.id());
+    }
+  }
+
+  @Test
+  void invalidFoodRejectsTheWholeBlockAndReleasesTheOpenRequest() {
+    PlanRequest request = pendingRequest();
+    var before = plans.findAll(request.userId()).stream().map(NutritionPlan::id).toList();
+
+    dispatcher(command -> generated(command, "alimento-inexistente")).dispatchNext();
+
+    PlanRequest finished = repository.findById(request.id()).orElseThrow();
+    assertThat(finished.status()).isEqualTo(PlanRequestStatus.FAILED);
+    assertThat(finished.failureCode()).isEqualTo("INVALID_PLAN");
+    assertThat(finished.validationReport()).contains("days[0]", "days[27]");
+    assertThat(repository.findOpenByUser(request.userId())).isEmpty();
+    assertThat(plans.findAll(request.userId()))
+        .extracting(NutritionPlan::id)
+        .containsExactlyInAnyOrderElementsOf(before);
+  }
+
+  @Test
+  void anExpiredClaimCannotLeaveAnOrphanDraft() {
+    PlanRequest request = pendingRequest();
+    var before = plans.findAll(request.userId()).stream().map(NutritionPlan::id).toList();
+
+    dispatcher(
+            command -> {
+              OffsetDateTime now = OffsetDateTime.now(clock);
+              assertThat(repository.claim(request.id(), "other", "{}", now)).isFalse();
+              assertThat(repository.expire(now, now)).isPositive();
+              return generated(command, foods.allFoods().getFirst().id());
+            })
+        .dispatchNext();
+
+    PlanRequest expired = repository.findById(request.id()).orElseThrow();
+    assertThat(expired.status()).isEqualTo(PlanRequestStatus.FAILED);
+    assertThat(expired.failureCode()).isEqualTo("TIMEOUT");
+    assertThat(expired.nutritionPlanId()).isNull();
+    assertThat(plans.findAll(request.userId()))
+        .extracting(NutritionPlan::id)
+        .containsExactlyInAnyOrderElementsOf(before);
+  }
+
+  private PlanRequest pendingRequest() {
+    PlanRequest request = fullRequest(UUID.randomUUID(), PlanRequestStatus.PENDING, null);
+    repository.insert(request);
+    return request;
+  }
+
+  private PlanRequestDispatcher dispatcher(
+      Function<PlanGenerationCommand, GeneratedNutritionPlan> response) {
+    PlanGenerationGateway agent = mock(PlanGenerationGateway.class);
+    when(agent.snapshot(any())).thenReturn("{\"test\":true}");
+    when(agent.generate(any())).thenAnswer(call -> response.apply(call.getArgument(0)));
+    return new PlanRequestDispatcher(
+        repository, agent, foods, servings, recipes, plans, json, transactions, clock);
+  }
+
+  private static GeneratedNutritionPlan generated(PlanGenerationCommand command, String foodId) {
+    PlanMeal meal =
+        new PlanMeal(
+            null,
+            MealType.LUNCH,
+            "Comida",
+            null,
+            null,
+            null,
+            false,
+            List.of(new PlanItem(null, foodId, null, null, 25, null, false)));
+    List<PlanDay> days =
+        IntStream.range(0, 28)
+            .mapToObj(
+                index ->
+                    new PlanDay(
+                        null,
+                        index / 7 + 1,
+                        index % 7 + 1,
+                        NutritionDayType.REST,
+                        null,
+                        null,
+                        List.of(meal)))
+            .toList();
+    return new GeneratedNutritionPlan(
+        command.contractVersion(),
+        command.planRequestId(),
+        command.catalogVersion(),
+        "Borrador de prueba",
+        null,
+        MainGoal.COMPOSICION,
+        null,
+        null,
+        new PlanTargets(2078, 2078, null, null, null),
+        days,
+        List.of(),
+        "test",
+        null);
   }
 
   private UUID insertNutritionPlan(UUID userId) {

@@ -47,6 +47,7 @@ export interface PlanTotals {
 }
 
 export interface PlanItem {
+  readonly id: string;
   /** Set when the line names a food; absent when it names a dish. */
   readonly foodId?: string;
   readonly recipeId?: string;
@@ -66,6 +67,7 @@ export interface PlanItem {
 }
 
 export interface PlanMeal {
+  readonly id: string;
   readonly mealType: MealTypeCode;
   readonly name: string;
   readonly scheduledTime?: string;

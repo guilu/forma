@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from '../components/Button';
 import {
@@ -8,19 +8,23 @@ import {
   revokeAnalyticsConsent,
   trackPageView,
 } from './analytics';
+import { AnalyticsPreferencesContext } from './analyticsPreferencesContext';
 import styles from './AnalyticsConsent.module.css';
 
 interface AnalyticsConsentProps {
   readonly measurementId?: string;
+  readonly children?: ReactNode;
 }
 
 export function AnalyticsConsent({
   measurementId = import.meta.env.VITE_GA_MEASUREMENT_ID,
+  children,
 }: AnalyticsConsentProps) {
   const location = useLocation();
   const [decision, setDecision] = useState(getAnalyticsConsent);
   const [preferencesOpen, setPreferencesOpen] = useState(decision === null);
   const lastTrackedPath = useRef<string | null>(null);
+  const openPreferences = useCallback(() => setPreferencesOpen(true), []);
 
   useEffect(() => {
     if (!measurementId || decision !== 'granted') {
@@ -49,7 +53,8 @@ export function AnalyticsConsent({
   }
 
   return (
-    <>
+    <AnalyticsPreferencesContext.Provider value={openPreferences}>
+      {children}
       {preferencesOpen && (
         <section
           className={styles.dialog}
@@ -75,15 +80,6 @@ export function AnalyticsConsent({
           </div>
         </section>
       )}
-      {!preferencesOpen && (
-        <Button
-          className={styles.preferences}
-          variant="ghost"
-          onClick={() => setPreferencesOpen(true)}
-        >
-          Configurar analítica
-        </Button>
-      )}
-    </>
+    </AnalyticsPreferencesContext.Provider>
   );
 }

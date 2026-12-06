@@ -168,6 +168,25 @@ class PlanRequestControllerTest {
   }
 
   @Test
+  void latestAndRetryExposeTheGenerationState() throws Exception {
+    PlanRequest request = openRequest();
+    UUID failedRequestId = UUID.randomUUID();
+    when(service.latest()).thenReturn(request);
+    when(service.retry(failedRequestId)).thenReturn(request);
+
+    mockMvc
+        .perform(get(PATH + "/latest"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(request.id().toString()))
+        .andExpect(jsonPath("$.hasDrift").value(false));
+
+    mockMvc
+        .perform(post(PATH + "/" + failedRequestId + "/retry"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.status").value("PENDING"));
+  }
+
+  @Test
   void getCurrentReturnsTheOpenRequest() throws Exception {
     when(service.currentOpen()).thenReturn(openRequest());
 
