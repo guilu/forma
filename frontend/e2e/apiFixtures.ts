@@ -100,6 +100,19 @@ const NUTRITION_DAY = {
   ],
 };
 
+const JOURNAL_ENTRY = {
+  id: '00000000-0000-4000-8000-0000000000e1',
+  mealType: 'BREAKFAST',
+  name: 'Avena',
+  kcal: 296,
+  editable: true,
+  foodItemId: 'oats',
+  grams: 80,
+  proteinG: 10.4,
+  carbsG: 48,
+  fatG: 5.6,
+};
+
 /** What has been eaten today (FOR-127/FOR-134), read by the meal log and the key-nutrient card. */
 const NUTRITION_CONSUMPTION = {
   date: '2026-08-04',
@@ -114,7 +127,7 @@ const NUTRITION_CONSUMPTION = {
     carbsReached: false,
     fatReached: false,
   },
-  entries: [{ id: 'e1', mealType: 'BREAKFAST', name: 'Avena', kcal: 296 }],
+  entries: [JOURNAL_ENTRY],
   plannedMeals: [
     { id: 'm1', mealType: 'BREAKFAST', name: 'Desayuno', optional: false, state: 'EATEN' },
     { id: 'm2', mealType: 'LUNCH', name: 'Comida', optional: false, state: 'PENDING' },
@@ -455,7 +468,11 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
   // Matched on the pathname, so the `?date=` the page sends does not have to be guessed here.
   ['/api/v1/nutrition/consumption', NUTRITION_CONSUMPTION],
   ['/api/v1/nutrition/plans', NUTRITION_PLANS],
-  ['/api/v1/foods', []],
+  [
+    '/api/v1/foods',
+    [{ id: 'oats', name: 'Copos de avena', kcal: 370, proteinG: 13, carbsG: 60, fatG: 7 }],
+  ],
+  ['/api/v1/foods/oats/servings', []],
   // All three provider rows the backend knows about, so the settings checks
   // see what the UI does with the two FORMA does not offer yet.
   [
@@ -832,7 +849,16 @@ function emptySetGrid(
  * *successful* response of the wrong shape, and reading a field off it throws
  * and takes the whole page down.
  */
-export function fixtureFor(pathname: string): FixtureResponse {
+export function fixtureFor(pathname: string, method = 'GET'): FixtureResponse {
+  if (pathname === '/api/v1/nutrition/log' && method === 'POST') {
+    return { status: 201, body: { ...JOURNAL_ENTRY, date: NUTRITION_CONSUMPTION.date } };
+  }
+  if (pathname === `/api/v1/nutrition/log/${JOURNAL_ENTRY.id}`) {
+    return method === 'DELETE'
+      ? { status: 204, body: undefined }
+      : { status: 200, body: { ...JOURNAL_ENTRY, date: NUTRITION_CONSUMPTION.date } };
+  }
+
   /*
    * The muscle map is per session, so it cannot be a fixed path: the id sits in
    * the middle of the URL and arrives percent-encoded (`SUNDAY%3ASTRENGTH`). A

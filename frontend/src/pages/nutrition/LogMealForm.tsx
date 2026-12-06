@@ -6,7 +6,13 @@ import { useNotify } from '../../components/NotificationProvider';
 import { ApiRequestError } from '../../api/client';
 import { listFoods, type CatalogFood } from '../../api/foods';
 import { listServings, type FoodServing } from '../../api/servings';
-import { logMeal, type LogMealBody, type PlannedMealState } from '../../api/nutrition';
+import {
+  logMeal,
+  updateLoggedMeal,
+  type LoggedEntry,
+  type LogMealBody,
+  type PlannedMealState,
+} from '../../api/nutrition';
 import styles from './LogMealForm.module.css';
 
 /**
@@ -33,6 +39,7 @@ interface LogMealFormProps {
   readonly plannedMeals: readonly PlannedMealState[];
   /** Preselected when the form was opened from a specific planned meal. */
   readonly plannedMealId?: string;
+  readonly entry?: LoggedEntry;
   readonly onCancel: () => void;
   readonly onLogged: () => void;
 }
@@ -53,22 +60,25 @@ export function LogMealForm({
   date,
   plannedMeals,
   plannedMealId,
+  entry,
   onCancel,
   onLogged,
 }: LogMealFormProps) {
   const notify = useNotify();
   const preselected = plannedMeals.find((meal) => meal.id === plannedMealId);
-  const [shape, setShape] = useState<Shape>('catalog');
-  const [mealType, setMealType] = useState<string>(preselected?.mealType ?? 'LUNCH');
+  const [shape, setShape] = useState<Shape>(entry && !entry.foodItemId ? 'free' : 'catalog');
+  const [mealType, setMealType] = useState<string>(
+    entry?.mealType ?? preselected?.mealType ?? 'LUNCH',
+  );
   const [plannedMeal, setPlannedMeal] = useState(plannedMealId ?? '');
-  const [foodId, setFoodId] = useState('');
+  const [foodId, setFoodId] = useState(entry?.foodItemId ?? '');
   const [servingId, setServingId] = useState('');
-  const [amount, setAmount] = useState('');
-  const [name, setName] = useState('');
-  const [kcal, setKcal] = useState('');
-  const [proteinG, setProteinG] = useState('');
-  const [carbsG, setCarbsG] = useState('');
-  const [fatG, setFatG] = useState('');
+  const [amount, setAmount] = useState(entry?.grams?.toString() ?? '');
+  const [name, setName] = useState(entry?.name?.toString() ?? '');
+  const [kcal, setKcal] = useState(entry?.kcal?.toString() ?? '');
+  const [proteinG, setProteinG] = useState(entry?.proteinG?.toString() ?? '');
+  const [carbsG, setCarbsG] = useState(entry?.carbsG?.toString() ?? '');
+  const [fatG, setFatG] = useState(entry?.fatG?.toString() ?? '');
   const [foods, setFoods] = useState<CatalogFood[]>([]);
   const [servings, setServings] = useState<FoodServing[]>([]);
   const [pending, setPending] = useState(false);
@@ -113,14 +123,18 @@ export function LogMealForm({
     setPending(true);
     setError(undefined);
     try {
-      await logMeal(body());
-      notify.success('Comida registrada.');
+      if (entry) {
+        await updateLoggedMeal(entry.id, body());
+      } else {
+        await logMeal(body());
+      }
+      notify.success(entry ? 'Comida actualizada.' : 'Comida registrada.');
       onLogged();
     } catch (caught) {
       setError(
         caught instanceof ApiRequestError
           ? caught.message
-          : 'No se pudo registrar la comida. Inténtalo de nuevo.',
+          : 'No se pudo guardar la comida. Inténtalo de nuevo.',
       );
     } finally {
       setPending(false);
@@ -136,6 +150,7 @@ export function LogMealForm({
     if (shape === 'free') {
       return {
         ...common,
+        ...(!entry?.foodItemId ? entry?.keyNutrients : undefined),
         name: name.trim(),
         kcal: Number(kcal),
         proteinG: Number(proteinG),
@@ -190,7 +205,7 @@ export function LogMealForm({
         ))}
       </SelectField>
 
-      {plannedMeals.length > 0 && (
+      {!entry && plannedMeals.length > 0 && (
         <>
           <SelectField
             id="log-planned-meal"
@@ -212,6 +227,13 @@ export function LogMealForm({
             Enlazarlo con una comida del plan es lo que permite saber si lo seguiste.
           </p>
         </>
+      )}
+
+      {shape === 'catalog' && entry?.foodItemId && entry.grams == null && (
+        <p className={styles.hint}>
+          Este registro antiguo no conserva la cantidad. Indica los gramos o raciones para
+          corregirlo.
+        </p>
       )}
 
       {shape === 'catalog' ? (
@@ -328,7 +350,7 @@ export function LogMealForm({
           Cancelar
         </Button>
         <Button type="submit" disabled={pending}>
-          Registrar
+          {entry ? 'Guardar cambios' : 'Registrar'}
         </Button>
       </div>
     </form>
