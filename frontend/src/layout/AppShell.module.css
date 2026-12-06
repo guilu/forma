@@ -20,6 +20,8 @@
  * background filling the screen.
  */
 .shell {
+  --mobile-nav-height: 60px;
+  --mobile-nav-bottom: max(var(--space-1), env(safe-area-inset-bottom, 0px));
   min-height: calc(100vh - var(--topbar-height));
   min-height: calc(100dvh - var(--topbar-height));
   display: grid;
@@ -50,22 +52,8 @@
 
   .content {
     padding: var(--space-4);
-    /*
-     * Extra bottom clearance so scrolled content never reads as tucked under
-     * the floating nav -- unlike the previous grid-pinned bar, the pill now
-     * *overlaps* the content row (it's `position: fixed`, not a sibling grid
-     * row), so this is real occlusion to compensate for, not just breathing
-     * room. Sized as (pill content height) + 2 * var(--space-4): one
-     * `--space-4` for the pill's own `bottom` offset from the viewport, one
-     * more for clearance between the last content and the pill's top edge.
-     *
-     * The 60px is the bar's own height, with no dedicated token to pull from:
-     * a 26px glyph in 9px of padding each side (44px, the mobile touch
-     * minimum) inside the bar's own `--space-2` top and bottom. It used to be
-     * 56px for an icon-over-label column; the labels are gone and the discs
-     * stand taller than the words did, so the reservation follows.
-     */
-    padding-bottom: calc(60px + var(--space-4) * 2);
+    /* Keep the last content above the floating navigation when fully scrolled. */
+    padding-bottom: calc(var(--mobile-nav-height) + var(--mobile-nav-bottom) + var(--space-4));
   }
 }
 
@@ -92,6 +80,6 @@
 
   .content {
     padding: 24px;
-    padding-bottom: calc(60px + var(--space-4) * 2);
+    padding-bottom: calc(var(--mobile-nav-height) + var(--mobile-nav-bottom) + var(--space-4));
   }
 }

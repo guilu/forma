@@ -23,7 +23,7 @@
   display: none;
   position: fixed;
   right: var(--space-4);
-  bottom: var(--space-4);
+  bottom: var(--mobile-nav-bottom);
   left: var(--space-4);
   z-index: 40;
   flex-direction: column;
@@ -38,6 +38,7 @@
  */
 .bar {
   display: flex;
+  min-block-size: var(--mobile-nav-height);
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   /*
@@ -64,7 +65,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-2) var(--space-1);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   background: none;
   border: none;
   cursor: pointer;
@@ -79,10 +80,13 @@
  * disc is drawn on the item's own box rather than as a background on `.link`,
  * so it stays a circle whatever width the flex row hands each section.
  */
+.bar .link {
+  padding-block: 0;
+}
+
 .link > svg {
   flex-shrink: 0;
   border-radius: 50%;
-  /* 44px of target from a 26px glyph, which is the mobile minimum. */
   padding: 9px;
   box-sizing: content-box;
   transition:
@@ -90,18 +94,17 @@
     color 0.2s ease;
 }
 
+.bar .link > svg {
+  padding: 7px;
+  stroke-width: 2.25;
+}
+
 .active {
   color: var(--color-accent-strong);
 }
 
 .active > svg {
-  background-color: color-mix(in srgb, var(--color-accent) 16%, transparent);
-}
-
-/* Only the disclosure list still shows words; the bar does not. */
-.label {
-  font-size: 0.6875rem;
-  white-space: nowrap;
+  background-color: color-mix(in srgb, var(--color-accent) 24%, transparent);
 }
 
 /*
