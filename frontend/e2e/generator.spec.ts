@@ -292,22 +292,15 @@ async function completeFunnel(page: import('@playwright/test').Page) {
   await page.getByLabel('Nombre').fill('Diego');
   await page.getByLabel('Email').fill('diego@ejemplo.com');
   await page.getByRole('checkbox', { name: /acepto el aviso/ }).check({ force: true });
-  await page.getByRole('button', { name: /Generar mi plan/ }).click();
-  await page.getByRole('heading', { name: /Tenemos tus datos/ }).waitFor();
+  await page.getByRole('button', { name: /Guardar y ver resultado/ }).click();
+  await page.getByRole('heading', { name: /Tu objetivo calórico estimado/ }).waitFor();
   await page.evaluate(() => window.scrollTo(0, 0));
 }
 
 /**
  * Los dos botones de la pantalla final no parten su texto.
  *
- * <p>«Generar otro plan» pide 189 px y «Crear mi cuenta gratis» 226; en un móvil de 402 la
- * fila da 312. Y no es cuestión de recortar el relleno: solo el texto son 141 y 178, o sea
- * 319, que ya no caben. En fila a la fuerza, los dos parten su texto en dos líneas — el
- * mismo defecto que este rediseño vino a quitar del embudo. Por eso se apilan en el móvil
- * y solo van en fila a partir de 40rem.
- *
- * <p>Se mide el ALTO y no la dirección: es el alto lo que delata el texto partido, y es lo
- * que se rompe si alguien fuerza la fila en un ancho donde no cabe.
+ * Se comprueba el alto de los botones y si están apilados o en fila en cada ancho.
  */
 for (const [name, viewport, enFila] of [
   ['móvil', PHONE, false],
@@ -352,12 +345,7 @@ for (const [name, viewport, enFila] of [
 /**
  * La tarjeta final se centra en lo que queda de viewport cuando hay sitio.
  *
- * <p>Solo en escritorio, porque es donde sobra alto: en un móvil la tarjeta mide 824 px de
- * 874 y con el pie no cabe, así que ahí «centrada» y «arriba del todo» son lo mismo y no
- * habría nada que comprobar.
- *
- * <p>El margen absorbe el pie —«El plan generado es orientativo…»—, que entra en el bloque
- * centrado y baja el reparto respecto al centro exacto del contenido.
+ * El aviso orientativo se centra con la tarjeta, por eso se admite un margen de 48 px.
  */
 test('la tarjeta de la pantalla final se centra cuando sobra alto', async ({ page }) => {
   await stubApi(page);

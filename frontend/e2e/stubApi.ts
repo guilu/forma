@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { ANALYTICS_CONSENT_KEY } from '../src/analytics/analytics';
 import { fixtureFor } from './apiFixtures';
 
 /**
@@ -10,6 +11,12 @@ import { fixtureFor } from './apiFixtures';
  * both.
  */
 export async function stubApi(page: Page): Promise<void> {
+  // Start layout scenarios with analytics declined so the consent dialog does not cover the page.
+  await page.addInitScript(
+    (consentKey) => localStorage.setItem(consentKey, 'denied'),
+    ANALYTICS_CONSENT_KEY,
+  );
+
   /*
    * El cliente pide `/actuator/health` antes de cualquier método no seguro, para
    * que el servidor le siembre la cookie `XSRF-TOKEN` (ver `api/client.ts`). Sin

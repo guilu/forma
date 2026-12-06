@@ -5,6 +5,7 @@ import {
   generatePlanDraft,
   getEnergyRequirement,
   type EnergyRequirement,
+  type PlanDraftAccepted,
 } from '../../api/planGenerator';
 import { ApiRequestError } from '../../api/client';
 import { canCalculate, EMPTY_FUNNEL, type FunnelState } from './funnelState';
@@ -20,7 +21,7 @@ import styles from './PlanGenerator.module.css';
  * El generador de plan de la portada: cuatro pasos y una pantalla final.
  *
  * <p>Público, sin sesión. Es el embudo: alguien que no conoce FORMA responde cuatro
- * pantallas y recibe un plan. Pedirle cuenta antes de enseñarle nada lo vaciaría de
+ * pantallas y recibe una estimación energética. Pedirle cuenta antes de enseñarle nada lo vaciaría de
  * sentido, así que los dos endpoints que hay detrás son los únicos de toda la API que
  * responden a un visitante anónimo.
  *
@@ -38,7 +39,9 @@ export function PlanGeneratorPage() {
   const [step, setStep] = useState(0);
   const [state, setState] = useState<FunnelState>(EMPTY_FUNNEL);
   const [energy, setEnergy] = useState<EnergyRequirement | undefined>(undefined);
-  const [accepted, setAccepted] = useState<{ readonly email: string } | undefined>(undefined);
+  const [accepted, setAccepted] = useState<Pick<PlanDraftAccepted, 'planKcal'> | undefined>(
+    undefined,
+  );
   const [error, setError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
 
@@ -154,12 +157,12 @@ export function PlanGeneratorPage() {
         wantsMarketing: state.wantsMarketing,
         acceptsPrivacyPolicy: state.acceptsPrivacyPolicy,
       });
-      setAccepted({ email: result.email });
+      setAccepted({ planKcal: result.planKcal });
     } catch (caught) {
       setError(
         caught instanceof ApiRequestError
           ? caught.message
-          : 'No se pudo generar el plan. Inténtalo de nuevo.',
+          : 'No se pudo guardar la solicitud. Inténtalo de nuevo.',
       );
     } finally {
       setPending(false);
@@ -169,7 +172,7 @@ export function PlanGeneratorPage() {
   if (accepted) {
     return (
       <PlanReady
-        email={accepted.email}
+        planKcal={accepted.planKcal}
         onRestart={() => {
           setAccepted(undefined);
           setState(EMPTY_FUNNEL);
@@ -192,7 +195,7 @@ export function PlanGeneratorPage() {
        * página necesita un encabezado, y el de cada paso es una pregunta, no un título.
        */}
       <header className={styles.header}>
-        <h1 className={styles.title}>Generador de plan nutricional</h1>
+        <h1 className={styles.title}>Calculadora de objetivo calórico</h1>
         <Stepper current={step} />
       </header>
 
@@ -238,7 +241,7 @@ export function PlanGeneratorPage() {
       </Card>
 
       <p className={styles.disclaimer}>
-        El plan generado es orientativo y no sustituye la valoración de un profesional de la salud.
+        La estimación es orientativa y no sustituye la valoración de un profesional de la salud.
       </p>
     </div>
   );

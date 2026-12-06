@@ -53,7 +53,7 @@ describe('LandingPage', () => {
     ).toBeInTheDocument();
     // One action, repeated: the hero and the closing section both point at the
     // funnel, and nothing else on the page competes with them for the click.
-    const primary = screen.getAllByRole('link', { name: 'Crear mi plan gratis' });
+    const primary = screen.getAllByRole('link', { name: 'Calcular mi objetivo' });
     expect(primary).toHaveLength(2);
     for (const cta of primary) expect(cta).toHaveAttribute('href', '/plan');
   });
@@ -63,7 +63,7 @@ describe('LandingPage', () => {
     renderLanding();
 
     for (const name of [
-      'De cuatro preguntas a la cesta de la compra',
+      'Del entrenamiento a la cesta de la compra',
       'Cada sesión te dice qué trabaja y qué solo acompaña.',
       'El plan no sirve de nada si no llega a la nevera.',
       'El peso solo no cuenta la película entera',
@@ -124,7 +124,7 @@ describe('LandingPage', () => {
     renderLanding();
 
     const steps = screen.getByRole('region', {
-      name: 'De cuatro preguntas a la cesta de la compra',
+      name: 'Del entrenamiento a la cesta de la compra',
     });
     expect(
       within(steps)
@@ -149,7 +149,7 @@ describe('LandingPage', () => {
     expect(
       within(faq).getByRole('heading', {
         level: 3,
-        name: '¿Necesito una cuenta para ver mi plan?',
+        name: '¿Necesito una cuenta para calcular mi objetivo?',
       }),
     ).toBeInTheDocument();
   });
@@ -210,7 +210,7 @@ describe('LandingPage', () => {
 
     const panel = document.getElementById(panelId!);
     expect(panel).not.toBeNull();
-    expect(panel).toHaveTextContent('[COMPLETAR PRECIO]');
+    expect(panel).toHaveTextContent('Consultar tu objetivo calórico es gratis');
   });
 
   it('has no accessibility violations with an answer open', async () => {
@@ -244,11 +244,13 @@ describe('LandingPage', () => {
     expect(container.textContent ?? '').not.toMatch(claim);
   });
 
-  it('marks the missing price as a placeholder instead of inventing one', () => {
+  it('states that the public estimate is free', () => {
     mockLanding({ status: 'anonymous' });
     renderLanding();
 
-    expect(screen.getByText(/\[COMPLETAR PRECIO\]/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Consultar tu objetivo calórico es gratis y no requiere tarjeta/),
+    ).toBeInTheDocument();
   });
 
   it('labels the illustrative figures as samples', () => {
@@ -330,7 +332,7 @@ describe('LandingPage', () => {
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(screen.getByText(copy)).toBeInTheDocument();
     expect(
-      screen.getByRole('region', { name: 'De cuatro preguntas a la cesta de la compra' }),
+      screen.getByRole('region', { name: 'Del entrenamiento a la cesta de la compra' }),
     ).toBeInTheDocument();
   });
 

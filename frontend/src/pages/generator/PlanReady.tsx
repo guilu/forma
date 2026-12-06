@@ -1,85 +1,43 @@
+import { useEffect, useRef } from 'react';
 import { Button } from '../../components/Button';
 import { ButtonLink } from '../../components/ButtonLink';
 import { Icon } from '../../components/Icon';
+import { measure } from '../../format/measures';
 import styles from './PlanGenerator.module.css';
 
-/**
- * La pantalla final.
- *
- * <p>Dice lo que ha pasado de verdad y nada más. Hoy no se genera plan, no se manda
- * correo y no se guarda nada: el endpoint valida el embudo y responde. Así que esta
- * pantalla NO ofrece descargar un PDF que no existe ni promete un correo que no sale
- * — enseña el siguiente paso real, que es registrarse.
- *
- * <p>Cuando el generador, el PDF y el correo existan, aquí llegan el botón de descarga
- * y la frase de «revisa tu bandeja». Ponerlos antes sería enseñar botones que no hacen
- * nada, que es la forma más rápida de que alguien deje de creerse el resto.
- */
 export function PlanReady({
-  email,
+  planKcal,
   onRestart,
 }: {
-  readonly email: string;
+  readonly planKcal: number;
   readonly onRestart: () => void;
 }) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => titleRef.current?.focus(), []);
+
   return (
     <div className={styles.readyWrapper}>
       <div className={styles.ready}>
-        {/* Fila 1: lo que ha pasado. */}
         <div className={styles.readyHead}>
           <span className={styles.readyIcon} aria-hidden="true">
             <Icon name="check" size={44} />
           </span>
-          <h1 className={styles.readyTitle}>Tenemos tus datos</h1>
+          <h1 ref={titleRef} tabIndex={-1} className={styles.readyTitle}>
+            Tu objetivo calórico estimado
+          </h1>
+          <p className={styles.headlineValue}>
+            <span className={styles.headlineNumber}>{measure(planKcal)}</span>{' '}
+            <span className={styles.headlineUnit}>kcal/día</span>
+          </p>
           <p className={styles.readyLead}>
-            Hemos recogido lo que necesitamos para construir tu plan y lo enviaremos a{' '}
-            <strong>{email}</strong>.
+            Hemos guardado tu solicitud. Si quieres registrar comidas, entrenamientos y mediciones,
+            puedes crear una cuenta gratuita en FORMA.
           </p>
         </div>
 
-        {/*
-            La raya separa dos cosas distintas: arriba el acuse de recibo, abajo lo que
-            viene después. Decorativa —`role="presentation"`— porque el salto ya lo
-            anuncia el encabezado de la sección de abajo, y un `separator` más un
-            encabezado son dos avisos del mismo corte para quien navega escuchando.
-          */}
-        <hr className={styles.readyRule} role="presentation" />
-
-        {/* Fila 2: lo que puede hacer ahora. */}
-        <div className={styles.readyNext}>
-          <h2 className={styles.readyNextTitle}>Qué puedes hacer ahora</h2>
-          <ul className={styles.readyBubbles}>
-            <li className={styles.readyBubble}>
-              <p className={styles.readyBubbleTitle}>Crea tu cuenta</p>
-              <p className={styles.readyBubbleText}>
-                Es donde vivirá tu plan: podrás activarlo, registrar lo que comes y ver si vas
-                cumpliendo.
-              </p>
-            </li>
-            <li className={styles.readyBubble}>
-              <p className={styles.readyBubbleTitle}>Ajústalo cuando quieras</p>
-              <p className={styles.readyBubbleText}>
-                Cambiar un alimento recalcula los macros solo, sin que tengas que tocar un número.
-              </p>
-            </li>
-            <li className={styles.readyBubble}>
-              <p className={styles.readyBubbleTitle}>Lleva la compra encima</p>
-              <p className={styles.readyBubbleText}>
-                El plan sabe qué productos necesitas y lo que cuestan.
-              </p>
-            </li>
-          </ul>
-        </div>
-
-        {/*
-            El de volver a empezar va PRIMERO en el orden del documento, que es el que
-            recorre un teclado, y a la izquierda. El de crear cuenta es el que se quiere
-            pulsar y se queda con el acento: dos botones con el mismo peso no serían una
-            recomendación, serían una pregunta.
-          */}
         <div className={styles.readyActions}>
           <Button type="button" variant="secondary" onClick={onRestart}>
-            Generar otro plan
+            Volver a calcular
           </Button>
           <ButtonLink variant="accent" to="/register">
             Crear mi cuenta gratis
@@ -88,7 +46,7 @@ export function PlanReady({
       </div>
 
       <p className={styles.disclaimer}>
-        El plan generado es orientativo y no sustituye la valoración de un profesional de la salud.
+        La estimación es orientativa y no sustituye la valoración de un profesional de la salud.
       </p>
     </div>
   );

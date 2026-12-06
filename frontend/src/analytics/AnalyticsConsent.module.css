@@ -14,7 +14,6 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
-  box-shadow: var(--shadow-lg);
 }
 
 .copy {
@@ -53,7 +52,6 @@
   background: var(--color-surface);
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
-  box-shadow: var(--shadow-sm);
 }
 
 @media (max-width: 700px) {

@@ -31,8 +31,7 @@ import styles from './PrivacyPage.module.css';
  *
  * <p><b>Los `[COMPLETAR …]` son deliberados.</b> AGENTS.md prohíbe inventar lo que la
  * especificación no dice, y la razón social, el NIF, el domicilio y el proveedor de
- * alojamiento no están en el repositorio. Se marcan como la portada marca `[COMPLETAR
- * PRECIO]`: visibles, imposibles de publicar sin darse cuenta. <b>Esto no está listo para
+ * alojamiento no están en el repositorio. Quedan marcados como pendientes en el aviso. <b>Esto no está listo para
  * producción hasta que no quede ninguno</b>, y conviene que lo revise alguien de legal antes.
  */
 
@@ -47,9 +46,10 @@ export function PrivacyNotice({ heading }: { readonly heading?: ReactNode }) {
       <header className={styles.head}>
         {heading}
         <p className={styles.lead}>
-          En corto: los usamos para construirte el plan que pides y para que la aplicación funcione.
-          No los vendemos ni los cedemos con fines comerciales. Google Analytics solo se carga si
-          aceptas la analítica opcional y puedes retirar ese permiso cuando quieras.
+          En corto: los usamos para guardar tu solicitud, calcular tu objetivo calórico y hacer
+          funcionar la aplicación. No los vendemos ni los cedemos con fines comerciales. Google
+          Analytics solo se carga si aceptas la analítica opcional y puedes retirar ese permiso
+          cuando quieras.
         </p>
         <p className={styles.version}>Última actualización: {PRIVACY_POLICY_VERSION}</p>
       </header>
@@ -87,15 +87,14 @@ export function PrivacyNotice({ heading }: { readonly heading?: ReactNode }) {
           2. Qué datos tratamos
         </h2>
 
-        <h3 className={styles.h3}>Si solo pides un plan, sin cuenta</h3>
+        <h3 className={styles.h3}>Si usas el generador sin cuenta</h3>
         <p>
-          El generador de la portada recoge tu <strong>nombre</strong> y tu <strong>correo</strong>{' '}
-          —para poder enviarte el plan—, tu <strong>país</strong> y, si quieres decirlo,{' '}
-          <strong>cómo nos encontraste</strong>. Y las respuestas con las que se calcula el plan:{' '}
+          El generador de la portada recoge tu <strong>nombre</strong> y tu <strong>correo</strong>,
+          tu <strong>país</strong> y, si quieres decirlo, <strong>cómo nos encontraste</strong>. Y
+          las respuestas del formulario:{' '}
           <strong>sexo, edad, peso, altura, nivel de actividad, objetivo</strong>, cuántos días y
           cuántas comidas quieres y qué estilo de alimentación prefieres. Guardamos también el
-          requerimiento calórico que te enseñamos, para que el plan que recibas se pueda comparar
-          con la cifra que viste.
+          objetivo calórico estimado que te mostramos.
         </p>
         <p className={styles.note}>
           El generador{' '}
@@ -145,7 +144,7 @@ export function PrivacyNotice({ heading }: { readonly heading?: ReactNode }) {
             </thead>
             <tbody>
               <tr>
-                <td>Construirte y enviarte el plan que pides en el generador</td>
+                <td>Guardar la solicitud y calcular tu objetivo calórico</td>
                 <td>Tu consentimiento, y las gestiones previas a un contrato que tú inicias</td>
               </tr>
               <tr>
@@ -180,9 +179,10 @@ export function PrivacyNotice({ heading }: { readonly heading?: ReactNode }) {
         </h2>
         <dl className={styles.definitions}>
           <div>
-            <dt>Si pides un plan y no te registras</dt>
+            <dt>Si usas el generador y no te registras</dt>
             <dd>
-              <strong>12 meses</strong> desde que lo pides. Pasado ese plazo se borran solos.
+              <strong>12 meses</strong> desde que envías la solicitud. Pasado ese plazo se borran
+              solos.
             </dd>
           </div>
           <div>
@@ -336,11 +336,11 @@ export function PrivacyNotice({ heading }: { readonly heading?: ReactNode }) {
           10. Decisiones automáticas
         </h2>
         <p>
-          El requerimiento calórico y el plan se calculan automáticamente, con una fórmula estándar
-          (Mifflin-St Jeor). Es un cálculo, no una decisión sobre ti con efectos jurídicos, y como
-          decimos en el propio generador:{' '}
+          El requerimiento calórico se calcula automáticamente, con una fórmula estándar (Mifflin-St
+          Jeor). Es un cálculo, no una decisión sobre ti con efectos jurídicos, y como decimos en el
+          propio generador:{' '}
           <strong>
-            el plan es orientativo y no sustituye la valoración de un profesional de la salud
+            la estimación es orientativa y no sustituye la valoración de un profesional de la salud
           </strong>
           .
         </p>

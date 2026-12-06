@@ -61,12 +61,7 @@ export interface PlanDraftInput extends Required<Omit<EnergyRequirementInput, 'o
   readonly acceptsPrivacyPolicy: boolean;
 }
 
-/**
- * Lo que responde el embudo al terminar.
- *
- * <p>Delgado a propósito: hoy no se genera nada ni se guarda nada. No trae identificador
- * de plan porque no hay plan.
- */
+/** Confirmación de la solicitud guardada y del objetivo calórico calculado. */
 export interface PlanDraftAccepted {
   readonly email: string;
   readonly planKcal: number;
@@ -84,7 +79,7 @@ export function getEnergyRequirement(
   });
 }
 
-/** Entrega el embudo terminado. Hoy solo lo valida y dice que sí. */
+/** Valida y guarda la solicitud del generador público. */
 export function generatePlanDraft(
   input: PlanDraftInput,
   client: ApiClient = apiClient,
