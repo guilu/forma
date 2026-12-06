@@ -19,7 +19,7 @@ export const STEPS = [
   { key: 'paciente', label: 'Tus datos' },
   { key: 'clinico', label: 'Objetivo' },
   { key: 'preferencias', label: 'Preferencias' },
-  { key: 'contacto', label: 'Tu plan' },
+  { key: 'contacto', label: 'Contacto' },
 ] as const;
 
 /**

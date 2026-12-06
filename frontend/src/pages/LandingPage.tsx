@@ -198,9 +198,9 @@ interface Question {
 const QUESTIONS: readonly Question[] = [
   {
     id: 'sin-cuenta',
-    question: '¿Necesito una cuenta para ver mi plan?',
+    question: '¿Necesito una cuenta para calcular mi objetivo?',
     answer:
-      'No. El generador son cuatro pasos y te enseña el plan al final. La cuenta solo hace falta si quieres guardarlo y seguir tu progreso.',
+      'No. El generador son cuatro pasos y te muestra un objetivo calórico estimado. Puedes crear una cuenta para registrar comidas, entrenamientos y mediciones.',
   },
   {
     id: 'integraciones',
@@ -223,7 +223,7 @@ const QUESTIONS: readonly Question[] = [
   {
     id: 'precio',
     question: '¿Cuánto cuesta?',
-    answer: '[COMPLETAR PRECIO]. Crear y ver tu plan es gratis y no pedimos tarjeta para ello.',
+    answer: 'Consultar tu objetivo calórico es gratis y no requiere tarjeta.',
   },
   {
     id: 'datos',
@@ -246,7 +246,7 @@ const FOOTER_SECTIONS = [
   {
     title: 'Empezar',
     links: [
-      { label: 'Crear un plan', href: '#plans' },
+      { label: 'Calculadora de calorías', href: '#plans' },
       { label: 'Preguntas frecuentes', href: '#faq' },
     ],
   },
@@ -335,7 +335,7 @@ function Hero() {
             {/* El embudo: cuatro pasos, sin cuenta y sin tarjeta. Pedir registro
                 antes de enseñar nada es lo que hace que nadie empiece. */}
             <ButtonLink className={styles.ctaPrimary} to="/plan">
-              Crear mi plan gratis
+              Calcular mi objetivo
             </ButtonLink>
             <a className={styles.ctaSecondary} href="#como">
               Ver cómo funciona
@@ -345,7 +345,7 @@ function Hero() {
           <ul className={styles.trustList}>
             <li className={styles.trustItem}>
               <Icon name="checkCircle" className={styles.capabilityIcon} />
-              Ves tu plan antes de registrarte
+              Consulta tu objetivo sin registrarte
             </li>
             <li className={styles.trustItem}>
               <Icon name="checkCircle" className={styles.capabilityIcon} />
@@ -431,11 +431,11 @@ function HowItWorks() {
       <div className={styles.sectionHeading}>
         <p className={styles.eyebrow}>Cómo funciona</p>
         <h2 id="steps-title" className={styles.sectionTitle}>
-          De cuatro preguntas a la cesta de la compra
+          Del entrenamiento a la cesta de la compra
         </h2>
         <p className={styles.sectionLead}>
-          Sin onboarding infinito. Respondes lo mínimo para que el plan tenga sentido y lo ves
-          entero antes de decidir si te quedas.
+          Consulta tu objetivo calórico sin cuenta. En FORMA puedes seguir tus entrenamientos,
+          registrar tus comidas y preparar la compra.
         </p>
       </div>
       <ol className={styles.stepGrid}>
@@ -696,11 +696,11 @@ function Closing() {
           Empieza por saber qué toca hoy
         </h2>
         <p className={styles.sectionLead}>
-          Cuatro preguntas y tienes tu semana de entreno, tus comidas y tu lista de la compra. Sin
-          cuenta y sin tarjeta.
+          Calcula tu objetivo calórico a partir de tus datos y tu nivel de actividad. Sin cuenta y
+          sin tarjeta.
         </p>
         <ButtonLink className={[styles.ctaPrimary, styles.ctaPill].join(' ')} to="/plan">
-          Crear mi plan gratis
+          Calcular mi objetivo
         </ButtonLink>
       </div>
       <AccessCard />

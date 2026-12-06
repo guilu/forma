@@ -22,7 +22,7 @@ export function PrivacyPage() {
         />
 
         <footer className={styles.foot}>
-          <Link to="/plan">← Volver al generador de plan</Link>
+          <Link to="/plan">← Volver a la calculadora</Link>
         </footer>
       </article>
     </main>

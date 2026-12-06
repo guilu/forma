@@ -46,7 +46,7 @@ describe('PlanGeneratorPage — el embudo público', () => {
     energyMock.mockReset();
     energyMock.mockResolvedValue(REQUIREMENT);
     generateMock.mockReset();
-    generateMock.mockResolvedValue({ email: 'diego@ejemplo.com', planKcal: 2585, mealsPerDay: 5 });
+    generateMock.mockResolvedValue({ email: 'diego@ejemplo.com', planKcal: 2719, mealsPerDay: 5 });
   });
 
   it('empieza en el primer paso', () => {
@@ -196,11 +196,11 @@ describe('PlanGeneratorPage — el embudo público', () => {
     await user.type(screen.getByLabelText('Nombre'), 'Diego');
     await user.type(screen.getByLabelText('Email'), 'diego@ejemplo.com');
 
-    expect(screen.getByRole('button', { name: /Generar mi plan/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Guardar y ver resultado/ })).toBeDisabled();
 
     await user.click(screen.getByRole('checkbox', { name: /acepto el aviso de privacidad/ }));
 
-    expect(screen.getByRole('button', { name: /Generar mi plan/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Guardar y ver resultado/ })).toBeEnabled();
   });
 
   /**
@@ -274,7 +274,7 @@ describe('PlanGeneratorPage — el embudo público', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Email')).toHaveValue('diego@ejemplo.com');
     expect(screen.getByLabelText('Nombre')).toHaveValue('Diego');
-    expect(screen.getByRole('heading', { name: /¿Dónde te lo enviamos\?/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Tus datos de contacto/ })).toBeInTheDocument();
   });
 
   /** El origen es opcional y por defecto nadie dice nada; el embudo no debe mandar un valor. */
@@ -302,7 +302,7 @@ describe('PlanGeneratorPage — el embudo público', () => {
     await user.type(screen.getByLabelText('Nombre'), 'Diego');
     await user.type(screen.getByLabelText('Email'), 'diego@ejemplo.com');
     await user.click(screen.getByRole('checkbox', { name: /acepto el aviso de privacidad/ }));
-    await user.click(screen.getByRole('button', { name: /Generar mi plan/ }));
+    await user.click(screen.getByRole('button', { name: /Guardar y ver resultado/ }));
 
     await waitFor(() =>
       expect(generateMock).toHaveBeenCalledWith(
@@ -317,15 +317,12 @@ describe('PlanGeneratorPage — el embudo público', () => {
         }),
       ),
     );
-    expect(await screen.findByRole('heading', { name: /Tenemos tus datos/ })).toBeInTheDocument();
+    const result = await screen.findByRole('heading', { name: /Tu objetivo calórico estimado/ });
+    expect(result).toHaveFocus();
+    expect(screen.getByText('2719')).toBeInTheDocument();
+    expect(screen.getByText('kcal/día')).toBeInTheDocument();
   });
 
-  /**
-   * La pantalla final no promete lo que no existe.
-   *
-   * <p>Hoy no se genera plan, no se manda correo y no se guarda nada. Un botón de descarga que
-   * no descarga es la forma más rápida de que alguien deje de creerse el resto.
-   */
   it('no ofrece descargar un PDF que todavía no existe', async () => {
     const user = renderFunnel();
     await completeStepOne(user);
@@ -335,9 +332,9 @@ describe('PlanGeneratorPage — el embudo público', () => {
     await user.type(screen.getByLabelText('Nombre'), 'Diego');
     await user.type(screen.getByLabelText('Email'), 'diego@ejemplo.com');
     await user.click(screen.getByRole('checkbox', { name: /acepto el aviso de privacidad/ }));
-    await user.click(screen.getByRole('button', { name: /Generar mi plan/ }));
+    await user.click(screen.getByRole('button', { name: /Guardar y ver resultado/ }));
 
-    await screen.findByRole('heading', { name: /Tenemos tus datos/ });
+    await screen.findByRole('heading', { name: /Tu objetivo calórico estimado/ });
     expect(screen.queryByRole('button', { name: /Descargar/ })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Crear mi cuenta/ })).toBeInTheDocument();
   });
@@ -352,9 +349,9 @@ describe('PlanGeneratorPage — el embudo público', () => {
     await user.type(screen.getByLabelText('Nombre'), 'Diego');
     await user.type(screen.getByLabelText('Email'), 'diego@ejemplo.com');
     await user.click(screen.getByRole('checkbox', { name: /acepto el aviso de privacidad/ }));
-    await user.click(screen.getByRole('button', { name: /Generar mi plan/ }));
+    await user.click(screen.getByRole('button', { name: /Guardar y ver resultado/ }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/No se pudo generar/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/No se pudo guardar/);
   });
 
   /** Las cuatro opciones del paso 2, y su descripción, tal como las pide el mockup. */

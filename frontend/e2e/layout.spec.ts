@@ -1152,7 +1152,7 @@ test.describe('landing hero CTA', () => {
     // El CTA lleva al generador de plan desde que existe el embudo: es lo que se
     // le ofrece a alguien que aún no tiene cuenta.
     const actions = [
-      page.getByRole('link', { name: 'Crear mi plan gratis' }).first(),
+      page.getByRole('link', { name: 'Calcular mi objetivo' }).first(),
       page.getByRole('link', { name: 'Ver cómo funciona' }),
     ];
 
@@ -1185,7 +1185,7 @@ test.describe('landing hero CTA', () => {
    * El margen entre la etiqueta y su caja, medido.
    *
    * <p>La prueba de arriba solo se entera de que algo va mal cuando la etiqueta YA ha partido en
-   * dos líneas, y eso depende de la plataforma: `Crear mi plan gratis` medía 205,69px dentro de una
+   * dos líneas, y eso depende de la plataforma: `Calcular mi objetivo` medía 205,69px dentro de una
    * caja de 206px —0,31px de margen— así que entraba en macOS y no en el runner de Linux. El
    * síntoma aparecía solo en CI y parecía cosa de CI; el defecto era un diseño apoyado en el borde.
    *
@@ -1202,7 +1202,7 @@ test.describe('landing hero CTA', () => {
     await page.evaluate(() => document.fonts.ready);
 
     const actions = [
-      page.getByRole('link', { name: 'Crear mi plan gratis' }).first(),
+      page.getByRole('link', { name: 'Calcular mi objetivo' }).first(),
       page.getByRole('link', { name: 'Ver cómo funciona' }),
     ];
 
