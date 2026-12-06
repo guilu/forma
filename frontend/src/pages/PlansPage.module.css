@@ -97,3 +97,18 @@
   gap: var(--space-2);
   flex-wrap: wrap;
 }
+
+.reviewDay {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.reviewDay summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.reviewDay h3 {
+  font-size: var(--font-size-sm);
+}

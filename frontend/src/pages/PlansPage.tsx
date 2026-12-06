@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
@@ -21,7 +21,9 @@ import {
   type NutritionPlan,
   type PlanStatus,
 } from '../api/plans';
+import { PlanGenerationStatus } from './plan/PlanGenerationStatus';
 import { PlanEditor } from './plan/PlanEditor';
+import { PlanReview } from './plan/PlanReview';
 import styles from './PlansPage.module.css';
 
 /**
@@ -54,6 +56,7 @@ export function PlansPage() {
   const notify = useNotify();
   const [state, setState] = useState<State>({ status: 'loading' });
   const [editing, setEditing] = useState<NutritionPlan | undefined>(undefined);
+  const [reviewing, setReviewing] = useState<NutritionPlan | undefined>(undefined);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<NutritionPlan | undefined>(undefined);
   const [actionError, setActionError] = useState<string | undefined>(undefined);
@@ -67,13 +70,33 @@ export function PlansPage() {
 
   useEffect(reload, [reload]);
 
-  const openEditor = async (plan: NutritionPlan) => {
+  const refreshedPlan = useRef<string | undefined>(undefined);
+  const refreshGeneratedPlan = useCallback(
+    (id: string) => {
+      if (
+        refreshedPlan.current !== id &&
+        state.status === 'ready' &&
+        !state.plans.some((plan) => plan.id === id)
+      ) {
+        refreshedPlan.current = id;
+        reload();
+      }
+    },
+    [state, reload],
+  );
+
+  const openPlan = async (id: string, preview = false) => {
     setActionError(undefined);
     try {
       // The list carries headers only, so the days are fetched when one is opened. A list that
       // resolved four twelve-week plans against the catalog would work out some three hundred
       // lines to render four names.
-      setEditing(await getPlan(plan.id));
+      const plan = await getPlan(id);
+      if (preview || plan.days.some((day) => day.weekNumber > 1)) {
+        setReviewing(plan);
+      } else {
+        setEditing(plan);
+      }
     } catch {
       setActionError('No se pudo abrir el plan. Inténtalo de nuevo.');
     }
@@ -121,6 +144,12 @@ export function PlansPage() {
         </p>
       )}
 
+      <PlanGenerationStatus
+        plans={state.plans}
+        onReady={refreshGeneratedPlan}
+        onReview={(id) => void openPlan(id, true)}
+      />
+
       {state.plans.length === 0 ? (
         <EmptyState
           title="Todavía no hay ningún plan"
@@ -161,8 +190,8 @@ export function PlansPage() {
                         Seguir este
                       </Button>
                     )}
-                    <Button type="button" variant="ghost" onClick={() => openEditor(plan)}>
-                      Editar
+                    <Button type="button" variant="ghost" onClick={() => openPlan(plan.id)}>
+                      {plan.generation.by === 'AI' ? 'Revisar' : 'Editar'}
                     </Button>
                     {plan.status !== 'ARCHIVED' && (
                       <Button
@@ -212,6 +241,20 @@ export function PlansPage() {
             onSaved={() => {
               setCreating(false);
               setEditing(undefined);
+              reload();
+            }}
+          />
+        </Modal>
+      )}
+
+      {reviewing && (
+        <Modal title={`Revisar ${reviewing.name}`} onClose={() => setReviewing(undefined)}>
+          <PlanReview
+            plan={reviewing}
+            onActivate={async () => {
+              await activatePlan(reviewing.id);
+              setReviewing(undefined);
+              notify.success('Plan en curso.');
               reload();
             }}
           />

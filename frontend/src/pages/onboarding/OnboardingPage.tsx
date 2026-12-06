@@ -42,7 +42,8 @@ const SYNC_FAILED_MESSAGE =
 const MISSING_DIRECTION_MESSAGE =
   'No elegiste una dirección para tu plan (perder grasa, ganar músculo o mantenerte), así que no hemos podido pedirlo todavía.';
 
-const PLAN_REQUEST_SENT_MESSAGE = 'Hemos enviado tu petición de un plan generado por IA.';
+const PLAN_REQUEST_SENT_MESSAGE =
+  'Hemos guardado tu petición de un plan generado por IA. Puedes consultar el estado en Nutrición, en Mis planes.';
 
 const PLAN_REQUEST_GENERIC_FAILURE_MESSAGE = 'No hemos podido enviar tu petición de plan.';
 
