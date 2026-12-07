@@ -86,6 +86,12 @@ export interface OnboardingAnswersOutput {
  * `unitPreferences`, `onboardingAnswers` and `firstRunCompleted` are never
  * omitted — the domain aggregate always defaults them (FOR-107).
  */
+export interface DefaultObjectives {
+  readonly caloricDeficitKcal: number;
+  readonly proteinTargetG: number;
+  readonly dailyWaterMl: number;
+}
+
 export interface UserProfile {
   readonly name?: string;
   readonly email?: string;
@@ -96,6 +102,7 @@ export interface UserProfile {
   readonly activityLevel?: ActivityLevel;
   readonly mainGoal?: MainGoal;
   readonly unitPreferences: UnitPreferences;
+  readonly defaultObjectives?: DefaultObjectives;
   /** Theme preference (FOR-120), backend vocabulary — map via `theme.ts`'s helpers. */
   readonly themeMode: BackendThemeMode;
   /** Onboarding draft answers (FOR-121) — see {@link OnboardingAnswersOutput}. */
@@ -227,6 +234,20 @@ export function updateProfileFields(
 /** Body accepted by `PATCH /api/v1/profile/theme` — single-valued, required (FOR-107). */
 export interface UpdateThemeModeInput {
   readonly themeMode: BackendThemeMode;
+}
+
+/** Partially updates the user's default nutrition objectives. */
+export function updateDefaultObjectives(
+  input: Partial<DefaultObjectives>,
+  client: ApiClient = apiClient,
+): Promise<UserProfile> {
+  return client
+    .request<UserProfile>('/api/v1/profile/objectives', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    .then((profile) => (shared(client) ? remember(profile) : profile));
 }
 
 /**

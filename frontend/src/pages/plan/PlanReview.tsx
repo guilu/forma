@@ -11,9 +11,10 @@ const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado
 interface Props {
   readonly plan: NutritionPlan;
   readonly onActivate: () => Promise<void>;
+  readonly onEdit?: () => void;
 }
 
-export function PlanReview({ plan, onActivate }: Props) {
+export function PlanReview({ plan, onActivate, onEdit }: Props) {
   const weeks = [...new Set(plan.days.map((day) => day.weekNumber))].sort((a, b) => a - b);
   const [week, setWeek] = useState(weeks[0]);
   const [pending, setPending] = useState(false);
@@ -47,41 +48,70 @@ export function PlanReview({ plan, onActivate }: Props) {
       </SelectField>
       {plan.days
         .filter((day) => day.weekNumber === week)
-        .map((day) => (
-          <details className={styles.reviewDay} key={`${day.weekNumber}-${day.dayNumber}`}>
-            <summary>
-              {WEEKDAYS[day.dayNumber - 1]}
-              {day.totals && ` · ${measure(day.totals.calories)} kcal`}
-            </summary>
-            {day.notes && <p>{day.notes}</p>}
-            {day.meals.map((meal) => (
-              <div key={meal.id}>
-                <h3>{meal.name}</h3>
-                {meal.instructions && <p>{meal.instructions}</p>}
-                {meal.items.length > 0 && (
-                  <ul>
-                    {meal.items.map((item) => (
-                      <li key={item.id}>
-                        {item.label ?? 'Alimento del catálogo'} · {itemQuantity(item)}
-                        {item.preparationNotes && ` · ${item.preparationNotes}`}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ))}
-          </details>
-        ))}
+        .map((day) => {
+          const targetKcal = day.effectiveTargets?.calories ?? day.targets.calories;
+          const deltaKcal =
+            day.totals && targetKcal != null ? Math.round(day.totals.calories - targetKcal) : null;
+          return (
+            <details className={styles.reviewDay} key={`${day.weekNumber}-${day.dayNumber}`}>
+              <summary>
+                {WEEKDAYS[day.dayNumber - 1]}
+                {day.totals && ` · ${measure(day.totals.calories)} kcal`}
+                {targetKcal != null && ` / ${measure(targetKcal)} kcal obj.`}
+                {deltaKcal != null &&
+                  deltaKcal !== 0 &&
+                  ` (${deltaKcal > 0 ? '+' : ''}${deltaKcal} kcal)`}
+              </summary>
+              {day.totals && (
+                <p className={styles.description}>
+                  Macros: P {measure(day.totals.proteinG)}g
+                  {day.effectiveTargets?.proteinG != null &&
+                    ` / ${measure(day.effectiveTargets.proteinG)}g`}{' '}
+                  · C {measure(day.totals.carbsG)}g
+                  {day.effectiveTargets?.carbsG != null &&
+                    ` / ${measure(day.effectiveTargets.carbsG)}g`}{' '}
+                  · G {measure(day.totals.fatG)}g
+                  {day.effectiveTargets?.fatG != null &&
+                    ` / ${measure(day.effectiveTargets.fatG)}g`}
+                </p>
+              )}
+              {day.notes && <p>{day.notes}</p>}
+              {day.meals.map((meal) => (
+                <div key={meal.id}>
+                  <h3>{meal.name}</h3>
+                  {meal.instructions && <p>{meal.instructions}</p>}
+                  {meal.items.length > 0 && (
+                    <ul>
+                      {meal.items.map((item) => (
+                        <li key={item.id}>
+                          {item.label ?? 'Alimento del catálogo'} · {itemQuantity(item)}
+                          {item.preparationNotes && ` · ${item.preparationNotes}`}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </details>
+          );
+        })}
       {error && (
         <p className={styles.error} role="alert">
           {error}
         </p>
       )}
-      {plan.status === 'DRAFT' && (
+      {(plan.status === 'DRAFT' || onEdit) && (
         <div className={styles.actions}>
-          <Button type="button" loading={pending} onClick={() => void activate()}>
-            Seguir este plan
-          </Button>
+          {plan.status === 'DRAFT' && (
+            <Button type="button" loading={pending} onClick={() => void activate()}>
+              Seguir este plan
+            </Button>
+          )}
+          {onEdit && (
+            <Button type="button" variant="secondary" onClick={onEdit}>
+              Editar plan
+            </Button>
+          )}
         </div>
       )}
     </div>

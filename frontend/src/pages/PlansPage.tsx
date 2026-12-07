@@ -92,7 +92,7 @@ export function PlansPage() {
       // resolved four twelve-week plans against the catalog would work out some three hundred
       // lines to render four names.
       const plan = await getPlan(id);
-      if (preview || plan.days.some((day) => day.weekNumber > 1)) {
+      if (preview || plan.generation.by === 'AI' || plan.days.some((day) => day.weekNumber > 1)) {
         setReviewing(plan);
       } else {
         setEditing(plan);
@@ -252,6 +252,11 @@ export function PlansPage() {
         <Modal title={`Revisar ${reviewing.name}`} onClose={() => setReviewing(undefined)}>
           <PlanReview
             plan={reviewing}
+            onEdit={() => {
+              const target = reviewing;
+              setReviewing(undefined);
+              setEditing(target);
+            }}
             onActivate={async () => {
               await activatePlan(reviewing.id);
               setReviewing(undefined);

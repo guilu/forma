@@ -126,6 +126,7 @@ export interface NutritionPlan {
 export interface NewPlan {
   readonly name: string;
   readonly description?: string;
+  readonly objective?: string;
   readonly startDate?: string;
   readonly endDate?: string;
   readonly targets?: Partial<PlanTargets>;
@@ -155,6 +156,7 @@ export interface NewPlanItem {
   readonly recipeId?: string;
   readonly servingId?: string;
   readonly amount: number;
+  readonly preparationNotes?: string;
   readonly optional?: boolean;
 }
 
@@ -206,6 +208,23 @@ export function changePlanStatus(
     method: 'PUT',
     body: JSON.stringify({ status }),
   });
+}
+
+/** Scales one day's food quantities proportionally to approach its calorie target. */
+export function scalePlanDay(
+  planId: string,
+  weekNumber: number,
+  dayNumber: number,
+  targetKcal?: number,
+  client: ApiClient = apiClient,
+): Promise<NutritionPlan> {
+  return client.request<NutritionPlan>(
+    `${PLANS_PATH}/${encodeURIComponent(planId)}/days/${weekNumber}/${dayNumber}/scale`,
+    {
+      method: 'POST',
+      body: targetKcal == null ? undefined : JSON.stringify({ targetKcal }),
+    },
+  );
 }
 
 /** Removes a plan and everything under it. */

@@ -906,6 +906,15 @@ export function fixtureFor(pathname: string, method = 'GET'): FixtureResponse {
     return { status: 204, body: undefined };
   }
 
+  if (pathname === '/api/v1/profile/objectives' && method === 'PATCH') {
+    const profileMatch = FIXTURES.find(([fixturePath]) => fixturePath === '/api/v1/profile');
+    return { status: 200, body: profileMatch ? profileMatch[1] : {} };
+  }
+
+  if (/^\/api\/v1\/nutrition\/plans\/[^/]+\/days\/\d+\/\d+\/scale$/.test(pathname) && method === 'POST') {
+    return { status: 200, body: NUTRITION_PLANS[0] };
+  }
+
   const match = FIXTURES.find(([fixturePath]) => pathname === fixturePath);
   return match
     ? { status: 200, body: match[1] }

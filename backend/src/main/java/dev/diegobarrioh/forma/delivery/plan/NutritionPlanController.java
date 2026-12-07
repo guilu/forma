@@ -5,6 +5,7 @@ import dev.diegobarrioh.forma.application.NutritionPlan;
 import dev.diegobarrioh.forma.application.NutritionPlanReader;
 import dev.diegobarrioh.forma.application.NutritionPlanService;
 import dev.diegobarrioh.forma.application.PlanActivationService;
+import dev.diegobarrioh.forma.application.PlanDayScalingService;
 import dev.diegobarrioh.forma.application.ValidationException;
 import dev.diegobarrioh.forma.delivery.ApiPaths;
 import dev.diegobarrioh.forma.domain.PlanStatus;
@@ -43,16 +44,19 @@ public class NutritionPlanController {
   private final NutritionPlanReader reader;
   private final CurrentUserProvider currentUserProvider;
   private final PlanActivationService activations;
+  private final PlanDayScalingService scaling;
 
   public NutritionPlanController(
       NutritionPlanService service,
       NutritionPlanReader reader,
       CurrentUserProvider currentUserProvider,
-      PlanActivationService activations) {
+      PlanActivationService activations,
+      PlanDayScalingService scaling) {
     this.service = service;
     this.reader = reader;
     this.currentUserProvider = currentUserProvider;
     this.activations = activations;
+    this.scaling = scaling;
   }
 
   /**
@@ -127,6 +131,19 @@ public class NutritionPlanController {
         service.changeStatus(user, id, parseStatus(request.status())), reader.days(user, id));
   }
 
+  @PostMapping("/{id}/days/{weekNumber}/{dayNumber}/scale")
+  public NutritionPlanResponse scaleDay(
+      @PathVariable UUID id,
+      @PathVariable int weekNumber,
+      @PathVariable int dayNumber,
+      @RequestBody(required = false) ScaleDayRequest request) {
+    UUID user = userId();
+    Integer overrideTarget = request == null ? null : request.targetKcal();
+    NutritionPlan stored =
+        scaling.scaleDayToTarget(user, id, weekNumber, dayNumber, overrideTarget);
+    return NutritionPlanResponse.from(stored, reader.days(user, id));
+  }
+
   @DeleteMapping("/{id}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@PathVariable UUID id) {
@@ -135,6 +152,9 @@ public class NutritionPlanController {
 
   /** The status to move to. */
   public record StatusRequest(String status) {}
+
+  /** Optional calorie target override when scaling a single day. */
+  public record ScaleDayRequest(Integer targetKcal) {}
 
   private UUID userId() {
     return currentUserProvider.currentUserId();

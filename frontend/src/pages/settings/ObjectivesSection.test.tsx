@@ -1,19 +1,68 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { getProfile, updateDefaultObjectives } from '../../api/profile';
+import { baseProfile } from '../../test/profileFixtures';
 import { ObjectivesSection } from './ObjectivesSection';
 
+vi.mock('../../api/profile', () => ({
+  getProfile: vi.fn(),
+  updateDefaultObjectives: vi.fn(),
+}));
+
+const getProfileMock = vi.mocked(getProfile);
+const updateObjectivesMock = vi.mocked(updateDefaultObjectives);
+
 describe('ObjectivesSection', () => {
-  it('shows default objectives as inert entry points with current values', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getProfileMock.mockResolvedValue(
+      baseProfile({
+        defaultObjectives: {
+          caloricDeficitKcal: 350,
+          proteinTargetG: 155,
+          dailyWaterMl: 2800,
+        },
+        firstRunCompleted: true,
+      }),
+    );
+  });
+
+  it('loads and displays default objectives and saves updates', async () => {
+    updateObjectivesMock.mockResolvedValue(
+      baseProfile({
+        defaultObjectives: {
+          caloricDeficitKcal: 400,
+          proteinTargetG: 165,
+          dailyWaterMl: 3000,
+        },
+        firstRunCompleted: true,
+      }),
+    );
+
+    const user = userEvent.setup();
     render(<ObjectivesSection />);
 
-    // Rendered as <h2> (FOR-112): direct sibling of SettingsPage's <h1>.
     expect(
       screen.getByRole('heading', { name: 'Objetivos por defecto', level: 2 }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Déficit calórico diario')).toBeInTheDocument();
-    expect(screen.getByText('300 kcal')).toBeInTheDocument();
-    expect(screen.getByText('Proteínas diarias')).toBeInTheDocument();
-    expect(screen.getByText('Agua diaria')).toBeInTheDocument();
-    expect(screen.getAllByText('Próximamente')).toHaveLength(3);
+    expect(await screen.findByText('350 kcal')).toBeInTheDocument();
+    expect(screen.getByText('155 g')).toBeInTheDocument();
+    expect(screen.getByText('2800 ml')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Editar objetivos' }));
+    const proteinInput = screen.getByLabelText('Proteínas diarias (g)');
+    await user.clear(proteinInput);
+    await user.type(proteinInput, '165');
+    await user.click(screen.getByRole('button', { name: 'Guardar objetivos' }));
+
+    await waitFor(() =>
+      expect(updateObjectivesMock).toHaveBeenCalledWith({
+        caloricDeficitKcal: 350,
+        proteinTargetG: 165,
+        dailyWaterMl: 2800,
+      }),
+    );
+    expect(await screen.findByText('165 g')).toBeInTheDocument();
   });
 });
