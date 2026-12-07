@@ -127,6 +127,8 @@ export function ImportFromStore({ store, food, onCancel, onPicked }: ImportFromS
     storeCategoryExternalId: suggestion.storeCategoryExternalId,
     imageUrl: suggestion.imageUrl,
     packageSize: suggestion.packaging,
+    packageAmount: suggestion.packageAmount,
+    packageUnit: suggestion.packageUnit,
     priceEur: suggestion.priceEur,
     url: suggestion.url,
     // Their 151 shelves and our 6 aisles are different vocabularies; the admin

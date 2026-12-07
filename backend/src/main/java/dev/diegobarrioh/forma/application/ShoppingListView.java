@@ -58,5 +58,36 @@ public record ShoppingListView(
       boolean checked,
       ShoppingUnit unit,
       Integer servings,
-      String productUrl) {}
+      String productUrl,
+      String packageSize,
+      BigDecimal unitPriceEur) {
+
+    public Entry(
+        String id,
+        String productId,
+        String productName,
+        ShoppingCategory category,
+        int quantity,
+        boolean catalogued,
+        BigDecimal estimatedCostEur,
+        boolean checked,
+        ShoppingUnit unit,
+        Integer servings,
+        String productUrl) {
+      this(
+          id,
+          productId,
+          productName,
+          category,
+          quantity,
+          catalogued,
+          estimatedCostEur,
+          checked,
+          unit,
+          servings,
+          productUrl,
+          null,
+          null);
+    }
+  }
 }

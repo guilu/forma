@@ -8,6 +8,7 @@ import { formatGeneratedAt, totalServings, unitLabel } from './shoppingDisplay';
 import { NotificationProvider } from '../components/NotificationProvider';
 import { ApiRequestError } from '../api/client';
 import {
+  deleteShoppingItem,
   getShoppingList,
   listShoppingProducts,
   regenerateShoppingList,
@@ -41,6 +42,7 @@ vi.mock('../api/shopping', () => ({
   updateShoppingProduct: vi.fn(),
   regenerateShoppingList: vi.fn(),
   updateItemQuantity: vi.fn(),
+  deleteShoppingItem: vi.fn(),
 }));
 
 const getListMock = vi.mocked(getShoppingList);
@@ -49,6 +51,7 @@ const listProductsMock = vi.mocked(listShoppingProducts);
 const updateProductMock = vi.mocked(updateShoppingProduct);
 const regenerateListMock = vi.mocked(regenerateShoppingList);
 const updateQuantityMock = vi.mocked(updateItemQuantity);
+const deleteItemMock = vi.mocked(deleteShoppingItem);
 
 /**
  * Fixture spans four categories (>= three required by tests.md), one `OTROS`
@@ -163,6 +166,7 @@ describe('ShoppingPage', () => {
     updateProductMock.mockReset();
     regenerateListMock.mockReset();
     updateQuantityMock.mockReset();
+    deleteItemMock.mockReset();
   });
 
   afterEach(() => {
@@ -395,7 +399,14 @@ describe('ShoppingPage', () => {
   });
 
   it('clicking "+" updates both quantity and estimated cost from the response (FOR-118)', async () => {
-    getListMock.mockResolvedValue(list);
+    const updatedList: ShoppingList = {
+      ...list,
+      items: list.items.map((it) =>
+        it.id === 'i1' ? { ...it, quantity: 3, estimatedCostEur: 5.85 } : it,
+      ),
+      budget: { weeklyEur: 26.55, monthlyEur: 114.96 },
+    };
+    getListMock.mockResolvedValueOnce(list).mockResolvedValueOnce(updatedList);
     updateQuantityMock.mockResolvedValue({
       id: 'i1',
       quantity: 3,
@@ -415,6 +426,7 @@ describe('ShoppingPage', () => {
     await waitFor(() => expect(updateQuantityMock).toHaveBeenCalledWith('i1', 3));
     expect(await within(avenaRow).findByText('3')).toBeInTheDocument();
     expect(within(avenaRow).getByText(/5\.85/)).toBeInTheDocument();
+    expect(screen.getByText(/26\.55/)).toBeInTheDocument();
   });
 
   it('disables "-" at quantity 1, sending no request (FOR-118)', async () => {
@@ -967,5 +979,18 @@ describe('item display helpers (FOR-117)', () => {
   it('totals 0 for an empty list or a list of only non-food items, never a fabricated figure', () => {
     expect(totalServings([])).toBe(0);
     expect(totalServings([{ servings: null }, { servings: null }])).toBe(0);
+  });
+
+  it('displays the real week range from weekStartDate and removes an item on click', async () => {
+    getListMock.mockResolvedValue(list);
+    deleteItemMock.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+
+    renderPage();
+    await screen.findByRole('checkbox', { name: /Avena 1 kg/ });
+    expect(screen.getByText(/Semana del 6 - 12/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Quitar Avena 1 kg' }));
+    await waitFor(() => expect(deleteItemMock).toHaveBeenCalledWith('i1'));
   });
 });

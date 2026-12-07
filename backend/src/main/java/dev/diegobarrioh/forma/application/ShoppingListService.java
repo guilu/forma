@@ -218,12 +218,14 @@ public class ShoppingListService {
    */
   private List<ShoppingListItem> itemsFromActivePlan(UUID userId) {
     Map<String, Double> gramsByFood = new LinkedHashMap<>();
+    Map<String, Integer> servingsByFood = new LinkedHashMap<>();
     for (ResolvedDay day : plannedWeek.activePlanDays(userId)) {
       for (ResolvedMeal meal : day.meals()) {
         for (ResolvedItem item : meal.items()) {
           for (ResolvedItem.IngredientNeed need : item.ingredients()) {
             if (need.foodId() != null && need.grams() > 0) {
               gramsByFood.merge(need.foodId(), need.grams(), Double::sum);
+              servingsByFood.merge(need.foodId(), 1, Integer::sum);
             }
           }
         }
@@ -265,17 +267,20 @@ public class ShoppingListService {
     List<ShoppingListItem> items = new ArrayList<>();
     gramsByFood.forEach(
         (foodId, grams) -> {
+          Integer weeklyServings = servingsByFood.get(foodId);
           CatalogStoreProduct product = catalogByFood.get(foodId);
           if (product == null) {
             StoredShoppingProduct custom = customByFood.get(foodId);
             if (custom != null) {
               BigDecimal customPrice = custom.product().estimatedPriceEur();
               items.add(
-                  new ShoppingListItem(custom.id(), 1, customPrice, false, ShoppingUnit.UD, null));
+                  new ShoppingListItem(
+                      custom.id(), 1, customPrice, false, ShoppingUnit.UD, weeklyServings));
               return;
             }
             // Sin precio: nadie lo ha dicho, y un cero diría que sale gratis.
-            items.add(new ShoppingListItem(foodId, 1, null, false, ShoppingUnit.UD, null));
+            items.add(
+                new ShoppingListItem(foodId, 1, null, false, ShoppingUnit.UD, weeklyServings));
             return;
           }
           int packages =
@@ -293,7 +298,7 @@ public class ShoppingListService {
                   price == null ? null : price.multiply(BigDecimal.valueOf(packages)),
                   false,
                   ShoppingUnit.UD,
-                  null));
+                  weeklyServings));
         });
     return items;
   }
@@ -335,6 +340,13 @@ public class ShoppingListService {
         .orElseThrow(() -> new NotFoundException("No existe el artículo: " + itemId));
   }
 
+  /** Removes an item from the caller's active list (e.g. already available in pantry). */
+  public void deleteItem(String itemId) {
+    if (!listRepository.deleteItem(currentUserProvider.currentUserId(), itemId)) {
+      throw new NotFoundException("No existe el artículo: " + itemId);
+    }
+  }
+
   private Map<String, StoredShoppingProduct> productsById(UUID userId) {
     return productRepository.findAllByOwner(userId).stream()
         .collect(Collectors.toMap(StoredShoppingProduct::id, stored -> stored));
@@ -372,6 +384,8 @@ public class ShoppingListService {
                     .estimatedPriceEur()
                     .multiply(BigDecimal.valueOf(stored.item().quantity()))
                     .setScale(2, RoundingMode.HALF_UP);
+    String packageSize = product == null ? null : product.product().packageSize();
+    BigDecimal unitPriceEur = product == null ? null : product.product().estimatedPriceEur();
     return new Entry(
         stored.id(),
         productId,
@@ -383,6 +397,8 @@ public class ShoppingListService {
         stored.item().checked(),
         stored.item().unit(),
         servings,
-        productUrl);
+        productUrl,
+        packageSize,
+        unitPriceEur);
   }
 }

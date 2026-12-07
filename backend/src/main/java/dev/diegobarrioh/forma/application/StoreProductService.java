@@ -145,8 +145,8 @@ public class StoreProductService {
             // Everything the shop owns stays as the last sync left it: the admin form asks for none
             // of it, so a body that omits it is a form that never offered it, not an erasure.
             current.ean(),
-            current.packageAmount(),
-            current.packageUnit(),
+            product.packageAmount() != null ? product.packageAmount() : current.packageAmount(),
+            product.packageUnit() != null ? product.packageUnit() : current.packageUnit(),
             current.available(),
             current.lastSyncedAt(),
             // The brand is the one of these a person does type, so the body owns it, blank

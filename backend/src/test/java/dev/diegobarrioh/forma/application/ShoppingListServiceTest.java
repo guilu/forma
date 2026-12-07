@@ -568,6 +568,11 @@ class ShoppingListServiceTest {
       }
       return Optional.of(new StoredShoppingListItem(itemId, item));
     }
+
+    @Override
+    public boolean deleteItem(UUID userId, String itemId) {
+      return itemsById.remove(itemId) != null;
+    }
   }
 
   private static final class FakeProductRepository implements ShoppingProductRepository {

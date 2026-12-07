@@ -20,7 +20,9 @@ public record StoreSuggestionResponse(
     String ean,
     String storeCategory,
     String storeCategoryExternalId,
-    String imageUrl) {
+    String imageUrl,
+    BigDecimal packageAmount,
+    String packageUnit) {
 
   public static StoreSuggestionResponse from(ImportableProduct product) {
     return new StoreSuggestionResponse(
@@ -32,6 +34,8 @@ public record StoreSuggestionResponse(
         product.ean(),
         product.storeCategory(),
         product.storeCategoryExternalId(),
-        product.imageUrl());
+        product.imageUrl(),
+        product.packageAmount(),
+        product.packageUnit());
   }
 }

@@ -4,6 +4,7 @@ import dev.diegobarrioh.forma.application.CatalogStoreProduct;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
@@ -51,7 +52,9 @@ public record StoreProductRequest(
      * on a sync and is not offered here, because a form that lets somebody retype it is a form that
      * lets them disagree with the shop.
      */
-    @Size(max = 100) String brand) {
+    @Size(max = 100) String brand,
+    @Positive BigDecimal packageAmount,
+    @Size(max = 8) String packageUnit) {
 
   /** The shop's own id for the aisle, blank read as absent. */
   public String aisleExternalId() {
@@ -78,10 +81,9 @@ public record StoreProductRequest(
         imageUrl,
         // Resolved by the service, which is the only side that knows which aisles exist.
         null,
-        // Owned by the shop and filled on sync; a hand-typed product simply has none of it.
         null,
-        null,
-        null,
+        packageAmount,
+        packageUnit == null || packageUnit.isBlank() ? null : packageUnit.trim().toUpperCase(),
         true,
         null,
         brand == null || brand.isBlank() ? null : brand);

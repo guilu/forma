@@ -128,6 +128,15 @@ class ShoppingListControllerTest {
   }
 
   @Test
+  void deletesItemFromActiveList() throws Exception {
+    mockMvc
+        .perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+                "/api/v1/shopping/list/items/i1"))
+        .andExpect(status().isNoContent());
+  }
+
+  @Test
   void togglesItemChecked() throws Exception {
     when(service.setChecked(eq("i1"), eq(true)))
         .thenReturn(

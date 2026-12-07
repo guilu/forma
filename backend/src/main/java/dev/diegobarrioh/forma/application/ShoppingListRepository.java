@@ -48,4 +48,7 @@ public interface ShoppingListRepository {
    * product before a quantity edit.
    */
   Optional<StoredShoppingListItem> findItem(UUID userId, String itemId);
+
+  /** Removes a single item from the caller's shopping list; returns true if deleted. */
+  boolean deleteItem(UUID userId, String itemId);
 }

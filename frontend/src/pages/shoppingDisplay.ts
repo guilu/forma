@@ -51,6 +51,23 @@ export function formatGeneratedAt(iso: string): string {
   return generatedAtFormatter.format(new Date(iso));
 }
 
+const monthYearFormatter = new Intl.DateTimeFormat('es-ES', {
+  month: 'long',
+  year: 'numeric',
+});
+
+/** Formats a Monday `YYYY-MM-DD` date into "Semana del D - D mes YYYY". */
+export function formatWeekRange(weekStartDate: string): string {
+  const start = new Date(`${weekStartDate}T00:00:00Z`);
+  if (Number.isNaN(start.getTime())) {
+    return weekStartDate;
+  }
+  const end = new Date(start);
+  end.setUTCDate(start.getUTCDate() + 6);
+  const monthLabel = monthYearFormatter.format(end);
+  return `Semana del ${start.getUTCDate()} - ${end.getUTCDate()} ${monthLabel}`;
+}
+
 /**
  * Sums the per-item `servings` for the "Porciones" summary tile (FOR-164),
  * skipping non-food items whose `servings` is `null`. This is a display-only

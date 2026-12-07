@@ -832,7 +832,7 @@ function emptySetGrid(
  * *successful* response of the wrong shape, and reading a field off it throws
  * and takes the whole page down.
  */
-export function fixtureFor(pathname: string): FixtureResponse {
+export function fixtureFor(pathname: string, method = 'GET'): FixtureResponse {
   /*
    * The muscle map is per session, so it cannot be a fixed path: the id sits in
    * the middle of the URL and arrives percent-encoded (`SUNDAY%3ASTRENGTH`). A
@@ -888,6 +888,10 @@ export function fixtureFor(pathname: string): FixtureResponse {
   // A2 (D5): restarting the plan cycle returns 204 No Content.
   if (pathname === '/api/v1/training/plan/restart') {
     return { status: 204, body: {} };
+  }
+
+  if (/^\/api\/v1\/shopping\/list\/items\/[^/]+$/.test(pathname) && method === 'DELETE') {
+    return { status: 204, body: undefined };
   }
 
   const match = FIXTURES.find(([fixturePath]) => pathname === fixturePath);

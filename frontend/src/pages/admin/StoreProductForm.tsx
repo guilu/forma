@@ -84,6 +84,10 @@ export function StoreProductForm({
   const [name, setName] = useState(initial?.name ?? '');
   const [foodId, setFoodId] = useState(initial?.foodId ?? '');
   const [packageSize, setPackageSize] = useState(initial?.packageSize ?? '');
+  const [packageAmount, setPackageAmount] = useState(
+    initial?.packageAmount === undefined ? '' : String(initial.packageAmount),
+  );
+  const [packageUnit, setPackageUnit] = useState(initial?.packageUnit ?? '');
   const [priceEur, setPriceEur] = useState(
     initial?.priceEur === undefined ? '' : String(initial.priceEur),
   );
@@ -109,6 +113,8 @@ export function StoreProductForm({
       name: name.trim(),
       foodId: optionalText(foodId),
       packageSize: optionalText(packageSize),
+      packageAmount: packageAmount.trim() === '' ? undefined : Number(packageAmount),
+      packageUnit: optionalText(packageUnit),
       priceEur: priceEur.trim() === '' ? undefined : Number(priceEur),
       url: optionalText(url),
       category,
@@ -253,6 +259,32 @@ export function StoreProductForm({
           disabled={pending}
           onChange={(event) => setPriceEur(event.target.value)}
         />
+      </div>
+      <div className={styles.macros}>
+        <TextField
+          id="product-package-amount"
+          label="Cantidad envase"
+          type="number"
+          min="0.001"
+          step="0.001"
+          value={packageAmount}
+          disabled={pending}
+          placeholder="0.5"
+          onChange={(event) => setPackageAmount(event.target.value)}
+        />
+        <SelectField
+          id="product-package-unit"
+          label="Unidad envase"
+          value={packageUnit}
+          disabled={pending}
+          onChange={(event) => setPackageUnit(event.target.value)}
+        >
+          <option value="">Sin especificar</option>
+          <option value="G">Gramos (G)</option>
+          <option value="KG">Kilogramos (KG)</option>
+          <option value="L">Litros (L)</option>
+          <option value="UD">Unidades (UD)</option>
+        </SelectField>
       </div>
 
       <TextField
