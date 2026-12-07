@@ -17,6 +17,12 @@ export interface NutritionItem {
    * so this field is what tells the screen not to print a confident "0g".
    */
   readonly unresolved?: string;
+  /**
+   * The code of the food group this line is filed under (`CARBOHIDRATO`, `FRUTA`…), absent while the
+   * food is unclassified. For a dish, its heaviest ingredient's group. A code rather than a glyph:
+   * how a group is drawn is edited in Administrar, and every screen looks it up there.
+   */
+  readonly foodGroup?: string;
 }
 
 /** A meal in the day's flow; `optional` marks a skippable item (e.g. post-run recovery). */
