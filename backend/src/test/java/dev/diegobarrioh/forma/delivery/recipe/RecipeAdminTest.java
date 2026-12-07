@@ -78,8 +78,7 @@ class RecipeAdminTest {
     mockMvc
         .perform(get(PATH).with(asUser(SOMEONE, "someone@forma.test")))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.length()").value(1))
-        .andExpect(jsonPath("$[0].name").value("Avena overnight"));
+        .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.hasItem("Avena overnight")));
   }
 
   /** A stew for four read as a meal for one makes every per-serving figure wrong fourfold. */

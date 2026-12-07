@@ -28,6 +28,12 @@ const COLUMNS: CatalogColumn<Recipe>[] = [
   { header: 'P', value: (recipe) => `${recipe.perServing.proteinG} g`, numeric: true },
   { header: 'HC', value: (recipe) => `${recipe.perServing.carbsG} g`, numeric: true },
   { header: 'G', value: (recipe) => `${recipe.perServing.fatG} g`, numeric: true },
+  {
+    header: 'Coste / ración',
+    value: (recipe) =>
+      recipe.costPerServingEur != null ? `${recipe.costPerServingEur.toFixed(2)} €` : '—',
+    numeric: true,
+  },
 ];
 
 const COMPACT_COLUMNS: CatalogColumn<Recipe>[] = [
@@ -42,6 +48,12 @@ const DETAILS: CatalogDetail<Recipe>[] = [
     glyph: '🥩',
     label: 'Proteínas / ración',
     value: (recipe) => `${recipe.perServing.proteinG} g`,
+  },
+  {
+    glyph: '💶',
+    label: 'Coste / ración',
+    value: (recipe) =>
+      recipe.costPerServingEur != null ? `${recipe.costPerServingEur.toFixed(2)} €` : '—',
   },
 ];
 

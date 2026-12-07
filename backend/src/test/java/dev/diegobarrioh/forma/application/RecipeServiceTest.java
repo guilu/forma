@@ -54,6 +54,58 @@ class RecipeServiceTest {
     assertThat(resolved.perServing().carbsG()).isCloseTo(79.0, within(0.05));
   }
 
+  @Test
+  void computesEstimatedCostAndCostPerServingFromStoreProducts() {
+    StoreProductRepository storeProducts =
+        new StoreProductRepository() {
+          @Override
+          public List<CatalogStoreProduct> findAll(String store) {
+            return List.of(
+                new CatalogStoreProduct(
+                    "oats-pack",
+                    "MERCADONA",
+                    "Avena",
+                    "oats",
+                    "1 kg",
+                    new BigDecimal("2.00"),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    new BigDecimal("1.0"),
+                    "kg",
+                    true,
+                    null,
+                    null));
+          }
+
+          @Override
+          public Optional<CatalogStoreProduct> findById(String id) {
+            return Optional.empty();
+          }
+
+          @Override
+          public void insert(CatalogStoreProduct product) {}
+
+          @Override
+          public void update(CatalogStoreProduct product) {}
+
+          @Override
+          public boolean delete(String id) {
+            return false;
+          }
+        };
+    RecipeService pricedService = new RecipeService(repository, foods, storeProducts);
+    pricedService.create(recipe("bol-avena", "Bol", 2, of("oats", "500")));
+
+    ResolvedRecipe resolved = pricedService.findById("bol-avena");
+    assertThat(resolved.estimatedCostEur()).isEqualTo(1.0);
+    assertThat(resolved.costPerServingEur()).isEqualTo(0.5);
+  }
+
   /** Nothing is stored, so correcting a food moves every recipe that uses it. */
   @Test
   void followsTheCatalogWhenAFoodsMacrosChange() {

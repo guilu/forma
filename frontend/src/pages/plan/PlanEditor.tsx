@@ -4,6 +4,7 @@ import { SelectField, TextField } from '../../components/FormField';
 import { Icon } from '../../components/Icon';
 import { useNotify } from '../../components/NotificationProvider';
 import { ApiRequestError } from '../../api/client';
+import { listEquivalences, type FoodEquivalence } from '../../api/equivalences';
 import { listFoods, type CatalogFood } from '../../api/foods';
 import { listRecipes, type Recipe } from '../../api/recipes';
 import { listServings, type FoodServing } from '../../api/servings';
@@ -130,6 +131,7 @@ export function PlanEditor({ plan, onCancel, onSaved }: PlanEditorProps) {
   const [foods, setFoods] = useState<CatalogFood[]>([]);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [servings, setServings] = useState<Record<string, FoodServing[]>>({});
+  const [equivalences, setEquivalences] = useState<Record<string, FoodEquivalence[]>>({});
   const [pending, setPending] = useState(false);
   const [scalingDay, setScalingDay] = useState<number | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -159,9 +161,21 @@ export function PlanEditor({ plan, onCancel, onSaved }: PlanEditorProps) {
       .catch(() => setServings((current) => ({ ...current, [foodId]: [] })));
   };
 
+  const loadEquivalences = (foodId: string) => {
+    if (foodId === '' || equivalences[foodId] !== undefined) return;
+    listEquivalences(foodId)
+      .then((rows) => setEquivalences((current) => ({ ...current, [foodId]: rows })))
+      .catch(() => setEquivalences((current) => ({ ...current, [foodId]: [] })));
+  };
+
   useEffect(() => {
     days.forEach((day) =>
-      day.meals.forEach((meal) => meal.items.forEach((item) => loadServings(item.foodId))),
+      day.meals.forEach((meal) =>
+        meal.items.forEach((item) => {
+          loadServings(item.foodId);
+          loadEquivalences(item.foodId);
+        }),
+      ),
     );
     // Only on mount: later picks load through the change handler, and re-running this on every
     // keystroke would ask for the same portions again on every character typed into an amount.
@@ -594,6 +608,9 @@ export function PlanEditor({ plan, onCancel, onSaved }: PlanEditorProps) {
                               {recipes.map((recipe) => (
                                 <option key={recipe.id} value={recipe.id}>
                                   {recipe.name}
+                                  {recipe.costPerServingEur != null
+                                    ? ` (${recipe.costPerServingEur.toFixed(2)} €/rac.)`
+                                    : ''}
                                 </option>
                               ))}
                             </SelectField>
@@ -606,6 +623,7 @@ export function PlanEditor({ plan, onCancel, onSaved }: PlanEditorProps) {
                               onChange={(event) => {
                                 const foodId = event.target.value;
                                 loadServings(foodId);
+                                loadEquivalences(foodId);
                                 // The portion belonged to the food that was there before; keeping it
                                 // would count slices of something that has no slices.
                                 patchItem(dayAt, mealAt, itemAt, { foodId, servingId: '' });
@@ -657,6 +675,45 @@ export function PlanEditor({ plan, onCancel, onSaved }: PlanEditorProps) {
                             (item.kind === 'recipe' || item.servingId !== '') && (
                               <span className={styles.resolved}>= {item.grams} g</span>
                             )}
+                          {item.kind === 'food' && (equivalences[item.foodId] ?? []).length > 0 && (
+                            <SelectField
+                              id={`item-swap-${day.dayNumber}-${mealAt}-${itemAt}`}
+                              label="Sustituir por"
+                              value=""
+                              disabled={pending}
+                              onChange={(event) => {
+                                const eq = (equivalences[item.foodId] ?? []).find(
+                                  (candidate) => candidate.id === event.target.value,
+                                );
+                                if (!eq) return;
+                                const sourceGrams =
+                                  item.servingId === ''
+                                    ? Number(item.amount || 0)
+                                    : (item.grams ?? 0);
+                                const nextGrams =
+                                  sourceGrams > 0
+                                    ? Math.round(
+                                        (sourceGrams * eq.targetReferenceG) / eq.sourceReferenceG,
+                                      )
+                                    : Math.round(eq.targetReferenceG);
+                                loadServings(eq.targetFoodId);
+                                loadEquivalences(eq.targetFoodId);
+                                patchItem(dayAt, mealAt, itemAt, {
+                                  foodId: eq.targetFoodId,
+                                  servingId: '',
+                                  amount: String(Math.max(1, nextGrams)),
+                                  grams: undefined,
+                                });
+                              }}
+                            >
+                              <option value="">Sustituir…</option>
+                              {(equivalences[item.foodId] ?? []).map((eq) => (
+                                <option key={eq.id} value={eq.id}>
+                                  {eq.targetName} ({eq.basis.toLowerCase()})
+                                </option>
+                              ))}
+                            </SelectField>
+                          )}
                           <button
                             type="button"
                             aria-label={`Quitar alimento ${itemAt + 1}`}

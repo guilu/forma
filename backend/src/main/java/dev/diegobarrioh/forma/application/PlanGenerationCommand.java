@@ -41,7 +41,33 @@ public record PlanGenerationCommand(
     Training training,
     Preferences preferences,
     PlanScope plan,
-    List<PlanCatalogEntry> catalog) {
+    List<PlanCatalogEntry> catalog,
+    List<ResolvedRecipe> recipes) {
+
+  public PlanGenerationCommand(
+      String contractVersion,
+      UUID planRequestId,
+      String catalogVersion,
+      Person person,
+      Goal goal,
+      Targets targets,
+      Training training,
+      Preferences preferences,
+      PlanScope plan,
+      List<PlanCatalogEntry> catalog) {
+    this(
+        contractVersion,
+        planRequestId,
+        catalogVersion,
+        person,
+        goal,
+        targets,
+        training,
+        preferences,
+        plan,
+        catalog,
+        List.of());
+  }
 
   public PlanGenerationCommand {
     if (contractVersion == null || contractVersion.isBlank()) {
@@ -58,6 +84,7 @@ public record PlanGenerationCommand(
     Objects.requireNonNull(preferences, "preferences must not be null");
     Objects.requireNonNull(plan, "plan must not be null");
     catalog = catalog == null ? List.of() : List.copyOf(catalog);
+    recipes = recipes == null ? List.of() : List.copyOf(recipes);
   }
 
   public record Person(

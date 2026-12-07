@@ -272,7 +272,9 @@ class PlanImportTest {
         // Nobody has classified these as raw or cooked yet (V51 deliberately backfilled nothing),
         // and the file says so rather than guessing.
         .andExpect(
-            jsonPath("$.foods[?(@.id == 'oats')].preparation")
+            jsonPath("$.foods[?(@.id == 'oats')].preparation").value(Matchers.hasItem("CRUDO")))
+        .andExpect(
+            jsonPath("$.foods[?(@.id == 'chicken')].preparation")
                 .value(Matchers.hasItem((Object) null)));
   }
 

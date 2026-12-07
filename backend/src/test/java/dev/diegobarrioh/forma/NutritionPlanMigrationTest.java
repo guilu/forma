@@ -64,6 +64,7 @@ class NutritionPlanMigrationTest {
     execute("DELETE FROM nutrition_plan_meal");
     execute("DELETE FROM nutrition_plan_day");
     execute("DELETE FROM nutrition_plan");
+    execute("DELETE FROM recipe_ingredient");
     execute("DELETE FROM recipe");
   }
 

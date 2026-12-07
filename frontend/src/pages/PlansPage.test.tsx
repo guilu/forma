@@ -36,6 +36,7 @@ vi.mock('../api/plans', () => ({
 vi.mock('../api/foods', () => ({ listFoods: vi.fn() }));
 vi.mock('../api/servings', () => ({ listServings: vi.fn() }));
 vi.mock('../api/recipes', () => ({ listRecipes: vi.fn().mockResolvedValue([]) }));
+vi.mock('../api/equivalences', () => ({ listEquivalences: vi.fn().mockResolvedValue([]) }));
 
 const listMock = vi.mocked(listPlans);
 const getMock = vi.mocked(getPlan);
