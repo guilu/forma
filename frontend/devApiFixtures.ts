@@ -11,6 +11,7 @@ import { fixtureFor } from './e2e/apiFixtures';
  * handler's signature, where an empty type makes every annotation unassignable.
  */
 interface FixtureRequest {
+  readonly method?: string;
   readonly url?: string;
 }
 
@@ -94,7 +95,7 @@ export function devApiFixtures(): Plugin {
 
         // Split rather than `new URL`: this file compiles under a Node-only
         // tsconfig with no DOM lib, where `URL` is a type and not a value.
-        const { status, body } = fixtureFor(path);
+        const { status, body } = fixtureFor(path, (req as FixtureRequest).method);
         const reply = res as unknown as FixtureReply;
         reply.statusCode = status;
         reply.setHeader('Content-Type', 'application/json');

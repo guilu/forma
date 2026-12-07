@@ -1,10 +1,12 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { NutritionPage } from './NutritionPage';
 import { NotificationProvider } from '../components/NotificationProvider';
 import {
+  deleteLoggedMeal,
+  updateLoggedMeal,
   getDayConsumption,
   getNutritionDayByDate,
   getNutritionWeek,
@@ -20,6 +22,8 @@ vi.mock('../api/nutrition', () => ({
   getNutritionWeek: vi.fn(),
   getDayConsumption: vi.fn(),
   logMeal: vi.fn(),
+  updateLoggedMeal: vi.fn(),
+  deleteLoggedMeal: vi.fn(),
   logPlannedMealAsPlanned: vi.fn(),
   unmarkPlannedMeal: vi.fn(),
 }));
@@ -153,6 +157,67 @@ describe('NutritionPage', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('corrects and deletes a manual entry on a previous date, refreshing the same day', async () => {
+    const date = '2026-08-06';
+    const entry = {
+      id: 'entry-1',
+      mealType: 'SNACK',
+      name: 'Yogur',
+      kcal: 100,
+      editable: true,
+      proteinG: 5,
+      carbsG: 10,
+      fatG: 4,
+    };
+    let entries = [entry];
+    getConsumptionMock.mockImplementation(async (requested) =>
+      requested === date
+        ? consumption({
+            date,
+            entries,
+            consumed: {
+              kcal: entries[0]?.kcal ?? 0,
+              proteinG: 5,
+              carbsG: 10,
+              fatG: 4,
+            },
+          })
+        : consumption(),
+    );
+    vi.mocked(updateLoggedMeal).mockImplementation(async (id, body) => {
+      entries = [{ ...entry, kcal: body.kcal ?? 0 }];
+      return { ...entries[0], id, date };
+    });
+    vi.mocked(deleteLoggedMeal).mockImplementation(async () => {
+      entries = [];
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Bowl de Yogur Proteico y Fruta');
+
+    fireEvent.change(screen.getByLabelText('Fecha del diario'), { target: { value: date } });
+    await user.click(await screen.findByRole('button', { name: 'Editar Yogur' }));
+    const editor = within(screen.getByRole('dialog', { name: 'Editar comida' }));
+    const kcal = editor.getByLabelText('kcal');
+    expect(kcal).toHaveValue(100);
+    await user.clear(kcal);
+    await user.type(kcal, '120');
+    await user.click(editor.getByRole('button', { name: 'Guardar cambios' }));
+    await screen.findByText('Merienda · 120 kcal');
+    expect(updateLoggedMeal).toHaveBeenCalledWith(
+      'entry-1',
+      expect.objectContaining({ date, name: 'Yogur', kcal: 120 }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Eliminar Yogur' }));
+    const confirmation = within(screen.getByRole('dialog', { name: 'Eliminar comida' }));
+    await user.click(confirmation.getByRole('button', { name: 'Eliminar' }));
+    expect(deleteLoggedMeal).toHaveBeenCalledWith('entry-1');
+    await screen.findByText('Todavía no hay comidas registradas para este día.');
+    expect(getConsumptionMock).toHaveBeenLastCalledWith(date);
+    expect(getDayMock).toHaveBeenCalledTimes(1);
   });
 
   /**

@@ -149,6 +149,13 @@ export interface LoggedEntry {
   readonly mealType: string;
   readonly name: string;
   readonly kcal: number;
+  readonly editable?: boolean;
+  readonly foodItemId?: string | null;
+  readonly grams?: number | null;
+  readonly proteinG?: number;
+  readonly carbsG?: number;
+  readonly fatG?: number;
+  readonly keyNutrients?: KeyNutrients;
 }
 
 /**
@@ -202,6 +209,10 @@ export interface LogMealBody {
   readonly proteinG?: number;
   readonly carbsG?: number;
   readonly fatG?: number;
+  readonly fiberG?: number | null;
+  readonly sugarsG?: number | null;
+  readonly sodiumMg?: number | null;
+  readonly saturatedFatG?: number | null;
   /** Which planned meal this answers (V55). Absent for an unplanned entry. */
   readonly plannedMealId?: string;
 }
@@ -232,6 +243,23 @@ export function logMeal(body: LogMealBody, client: ApiClient = apiClient): Promi
   return client.request<LoggedMeal>('/api/v1/nutrition/log', {
     method: 'POST',
     body: JSON.stringify(body),
+  });
+}
+
+export function updateLoggedMeal(
+  id: string,
+  body: LogMealBody,
+  client: ApiClient = apiClient,
+): Promise<LoggedMeal> {
+  return client.request<LoggedMeal>(`/api/v1/nutrition/log/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteLoggedMeal(id: string, client: ApiClient = apiClient): Promise<void> {
+  return client.request<void>(`/api/v1/nutrition/log/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
   });
 }
 

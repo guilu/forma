@@ -40,8 +40,6 @@
   font-size: var(--font-size-xl);
 }
 
-/* La fecha vive aquí desde que el navegador decorativo se fue: enseñaba flechas que no movían
-   nada, y una fecha que no se puede cambiar es una fecha, no un control. */
 .subtitle {
   margin: 0;
   color: var(--color-text-muted);
@@ -398,4 +396,36 @@
   .mealPhoto {
     display: none;
   }
+}
+
+.dateControls,
+.journalEntry,
+.journalActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.dateControls {
+  align-items: flex-end;
+}
+
+.journal {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journalEntry {
+  align-items: center;
+  justify-content: space-between;
+  padding-block: var(--space-3);
+}
+
+.journalEntry + .journalEntry {
+  border-top: 1px solid var(--color-border);
+}
+
+.journalEntry strong {
+  overflow-wrap: anywhere;
 }

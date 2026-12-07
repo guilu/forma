@@ -76,3 +76,16 @@ Standard [`ApiError`](../api-conventions.md#standard-error-response) shape:
 ## Authorization
 
 None enforced yet — single-user MVP (ADR-002).
+
+## Diario de consumo
+
+`GET /api/v1/nutrition/consumption?date=YYYY-MM-DD` devuelve los totales consumidos y las
+entradas de esa fecha. Las entradas incluyen `editable`, que indica si son independientes del plan,
+y los datos necesarios para rellenar el formulario de corrección. `grams` puede ser nulo en
+entradas de catálogo anteriores a V68.
+
+`PUT /api/v1/nutrition/log/{id}` usa el mismo cuerpo que el registro inicial. La fecha debe
+coincidir con la de la entrada, y para alimentos de catálogo se vuelven a calcular los nutrientes
+a partir de la cantidad corregida. `DELETE /api/v1/nutrition/log/{id}` devuelve 204. Ambas
+operaciones se limitan al propietario y a entradas independientes del plan. Una entrada ajena,
+desconocida o vinculada al plan devuelve 404. Las marcas de comidas planificadas conservan su flujo propio.

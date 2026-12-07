@@ -89,6 +89,39 @@ public class MealLogService {
    *     foodItemId} is unknown, or {@code portions}/macros are invalid
    */
   public StoredMealLogEntry log(LogMealCommand command) {
+    UUID userId = currentUserProvider.currentUserId();
+    MealLogEntry entry = entryFrom(command);
+    if (command.plannedMealId() != null) {
+      // Checked here and not left to the foreign key: the database knows the row exists, not whose
+      // it is. Without this, an entry could be attached to somebody else's planned meal and show up
+      // in their adherence.
+      if (!plannedMeals.ownsPlannedMeal(userId, command.plannedMealId())) {
+        throw new ValidationException("No existe esa comida en tu plan.");
+      }
+      entry = entry.withPlannedMeal(command.plannedMealId());
+    }
+    return repository.save(userId, entry);
+  }
+
+  public StoredMealLogEntry updateManual(UUID id, LogMealCommand command) {
+    if (command.plannedMealId() != null) {
+      throw new ValidationException(
+          "La entrada del diario no puede vincularse a una comida del plan.");
+    }
+    MealLogEntry replacement = entryFrom(command);
+    if (!repository.updateManual(currentUserProvider.currentUserId(), id, replacement)) {
+      throw new NotFoundException("No se encontró la entrada del diario.");
+    }
+    return new StoredMealLogEntry(id.toString(), replacement);
+  }
+
+  public void deleteManual(UUID id) {
+    if (!repository.deleteManual(currentUserProvider.currentUserId(), id)) {
+      throw new NotFoundException("No se encontró la entrada del diario.");
+    }
+  }
+
+  private MealLogEntry entryFrom(LogMealCommand command) {
     validateDate(command.date());
     if (command.mealType() == null) {
       throw new ValidationException("mealType is required");
@@ -150,17 +183,7 @@ public class MealLogService {
           "Provide either foodItemId+portions or free-item macros (name + kcal/proteinG/carbsG/fatG)");
     }
 
-    UUID userId = currentUserProvider.currentUserId();
-    if (command.plannedMealId() != null) {
-      // Checked here and not left to the foreign key: the database knows the row exists, not whose
-      // it is. Without this, an entry could be attached to somebody else's planned meal and show up
-      // in their adherence.
-      if (!plannedMeals.ownsPlannedMeal(userId, command.plannedMealId())) {
-        throw new ValidationException("No existe esa comida en tu plan.");
-      }
-      entry = entry.withPlannedMeal(command.plannedMealId());
-    }
-    return repository.save(userId, entry);
+    return entry;
   }
 
   /**

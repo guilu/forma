@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../components/Button';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { TextField } from '../components/FormField';
 import { Card } from '../components/Card';
 import { Chip } from '../components/Chip';
 import { NutritionRings, RING_ARCS } from '../components/NutritionRings';
@@ -12,10 +14,12 @@ import { LoadingState } from '../components/LoadingState';
 import { Modal } from '../components/Modal';
 import { useNotify } from '../components/NotificationProvider';
 import {
+  deleteLoggedMeal,
   getDayConsumption,
   getNutritionDayByDate,
   getNutritionWeek,
   type DayConsumption,
+  type LoggedEntry,
   type NutritionDay,
   type NutritionMeal,
   type NutritionWeek,
@@ -27,34 +31,12 @@ import { localIsoDate } from './localIsoDate';
 import { usePlannedMealToggle } from './usePlannedMealToggle';
 import styles from './NutritionPage.module.css';
 
-/**
- * Nutrition, for today.
- *
- * <p>The page used to ask two questions at once and let the answers sit side by side: a "what have
- * you eaten" card fed by the date-based consumption endpoint, and a day-type selector
- * (Carrera/Fuerza/Descanso) feeding a separate view of the plan. They were free to disagree, and
- * did — the card showed today's target while the block below it swore there was no plan.
- *
- * <p>Now there is one question — <b>today</b> — and the two endpoints answer different halves of
- * it. The consumption read model already knows which KIND of day today is (it resolves the date
- * through the shared training-day policy), so the plan side is asked for that kind instead of for
- * whatever a selector happened to point at. The selector is gone: it let you read Tuesday's food on
- * a Thursday, which is not something a screen called "today" should offer.
- *
- * <ul>
- *   <li>consumption — calories and macros EATEN, the target they are measured against, and the
- *       state of each planned meal;
- *   <li>the plan's day — the meals themselves and what each one comes to.
- * </ul>
- *
- * <p><b>No meal photographs.</b> The mockup shows one per meal and no endpoint carries image data —
- * not the plan, not the food catalog, not recipes. The frame stays with the nutrition glyph in it
- * rather than filled with a stock photo of a dish nobody cooked.
- */
+/** Today's plan and the journal of actual consumption for the selected date. */
 type State =
   | { readonly status: 'loading' }
   | { readonly status: 'error' }
   | { readonly status: 'empty' }
+  | { readonly status: 'history' }
   | { readonly status: 'ready'; readonly day: NutritionDay };
 
 const MEAL_LABELS: Record<string, string> = {
@@ -68,26 +50,91 @@ const MEAL_LABELS: Record<string, string> = {
 };
 
 export function NutritionPage() {
+  const [today] = useState(() => localIsoDate(new Date()));
+  const [date, setDate] = useState(today);
+
+  const [logging, setLogging] = useState(false);
+  const isToday = date === today;
+  const label = formatShortDate(new Date(`${date}T00:00:00`));
+
+  function changeDate(next: string) {
+    setLogging(false);
+    setDate(next);
+  }
+
+  return (
+    <div className={styles.wrapper}>
+      <header className={styles.header}>
+        <div className={styles.titles}>
+          <h1 className={styles.title}>
+            {isToday ? 'Tu Nutrición de Hoy' : 'Diario de nutrición'}
+          </h1>
+          <p className={styles.subtitle}>{label}</p>
+        </div>
+        <Button variant="accent" type="button" onClick={() => setLogging(true)}>
+          + Registrar
+        </Button>
+      </header>
+
+      <div className={styles.dateControls}>
+        <TextField
+          id="nutrition-journal-date"
+          type="date"
+          label="Fecha del diario"
+          max={today}
+          value={date}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (next && next <= today) changeDate(next);
+          }}
+        />
+        {!isToday && (
+          <Button type="button" variant="secondary" onClick={() => changeDate(today)}>
+            Volver a hoy
+          </Button>
+        )}
+      </div>
+
+      <NutritionDayView
+        key={date}
+        date={date}
+        label={label}
+        isToday={isToday}
+        logging={logging}
+        onCloseLog={() => setLogging(false)}
+      />
+    </div>
+  );
+}
+
+interface NutritionDayViewProps {
+  readonly date: string;
+  readonly label: string;
+  readonly isToday: boolean;
+  readonly logging: boolean;
+  readonly onCloseLog: () => void;
+}
+
+function NutritionDayView({ date, label, isToday, logging, onCloseLog }: NutritionDayViewProps) {
   const notify = useNotify();
-  // Read once per mounted page: both endpoints and the label share a date, without freezing
-  // "today" at module-import time for the lifetime of the browser tab.
-  const [today] = useState(() => new Date());
-  const todayIso = localIsoDate(today);
-  const todayLabel = formatShortDate(today);
   const [retryToken, setRetryToken] = useState(0);
   const [state, setState] = useState<State>({ status: 'loading' });
   const [consumption, setConsumption] = useState<DayConsumption | undefined>(undefined);
-  const [logging, setLogging] = useState(false);
   const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
+  const [editing, setEditing] = useState<LoggedEntry>();
+  const [deleting, setDeleting] = useState<LoggedEntry>();
+  const [deletePending, setDeletePending] = useState(false);
 
+  const latestRead = useRef(0);
   const reloadConsumption = useCallback(() => {
-    return getDayConsumption(todayIso).then((day) => {
-      setConsumption(day);
+    const read = ++latestRead.current;
+    return getDayConsumption(date).then((day) => {
+      if (read === latestRead.current) setConsumption(day);
       return day;
     });
-  }, [todayIso]);
+  }, [date]);
 
-  const { marking, toggle: toggleEaten } = usePlannedMealToggle(todayIso, reloadConsumption);
+  const { marking, toggle: toggleEaten } = usePlannedMealToggle(date, reloadConsumption);
 
   /*
    * El plan se pide para el tipo de día que dice el servidor, así que las dos mitades hablan del
@@ -102,11 +149,15 @@ export function NutritionPage() {
         if (!active) {
           return undefined;
         }
+        if (!isToday) {
+          setState({ status: 'history' });
+          return undefined;
+        }
         if (!day?.dayType) {
           setState({ status: 'empty' });
           return undefined;
         }
-        return getNutritionDayByDate(todayIso);
+        return getNutritionDayByDate(date);
       })
       .then((day) => {
         if (active && day) {
@@ -121,38 +172,94 @@ export function NutritionPage() {
     return () => {
       active = false;
     };
-  }, [reloadConsumption, retryToken, todayIso]);
+  }, [isToday, reloadConsumption, retryToken]);
+
+  function refreshJournal() {
+    void reloadConsumption().catch(() => notify.error('No se pudo actualizar el resumen del día.'));
+  }
+
+  async function removeEntry() {
+    if (!deleting || deletePending) return;
+    setDeletePending(true);
+    try {
+      await deleteLoggedMeal(deleting.id);
+      setDeleting(undefined);
+      notify.success('Comida eliminada.');
+      refreshJournal();
+    } catch {
+      setDeleting(undefined);
+      notify.error('No se pudo eliminar la comida. Inténtalo de nuevo.');
+    } finally {
+      setDeletePending(false);
+    }
+  }
 
   return (
-    <div className={styles.wrapper}>
-      <header className={styles.header}>
-        <div className={styles.titles}>
-          <h1 className={styles.title}>
-            {viewMode === 'week' ? 'Menú semanal' : 'Tu Nutrición de Hoy'}
-          </h1>
-          <p className={styles.subtitle}>{todayLabel} · Sigue el plan para alcanzar tu objetivo.</p>
-        </div>
-        <Button variant="accent" type="button" onClick={() => setLogging(true)}>
-          + Registrar
+    <>
+      <div className={styles.viewToggle}>
+        <Button
+          type="button"
+          variant={viewMode === 'day' ? 'primary' : 'secondary'}
+          onClick={() => setViewMode('day')}
+        >
+          Día
         </Button>
-      </header>
-
-      <div role="tablist" aria-label="Vista de nutrición" className={styles.viewTabs}>
-        <Chip semantics="tab" selected={viewMode === 'day'} onClick={() => setViewMode('day')}>
-          Hoy
-        </Chip>
-        <Chip semantics="tab" selected={viewMode === 'week'} onClick={() => setViewMode('week')}>
+        <Button
+          type="button"
+          variant={viewMode === 'week' ? 'primary' : 'secondary'}
+          onClick={() => setViewMode('week')}
+        >
           Semana
-        </Chip>
+        </Button>
       </div>
-
       {viewMode === 'week' ? (
-        <NutritionWeekView date={todayIso} />
+        <NutritionWeekView date={date} />
       ) : (
         renderContent(state, consumption, () => setRetryToken((token) => token + 1), {
           marking,
           onToggle: toggleEaten,
         })
+      )}
+
+      {consumption && (
+        <Card title="Comidas registradas" headingLevel={2}>
+          {consumption.entries.length === 0 ? (
+            <p className={styles.subtitle}>Todavía no hay comidas registradas para este día.</p>
+          ) : (
+            <ul className={styles.journal}>
+              {consumption.entries.map((entry) => (
+                <li className={styles.journalEntry} key={entry.id}>
+                  <div>
+                    <strong>{entry.name}</strong>
+                    <p className={styles.subtitle}>
+                      {MEAL_LABELS[entry.mealType] ?? entry.mealType} · {measure(entry.kcal)} kcal
+                    </p>
+                  </div>
+                  {entry.editable && (
+                    <div className={styles.journalActions}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        aria-label={`Editar ${entry.name}`}
+                        onClick={() => setEditing(entry)}
+                      >
+                        Editar
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        aria-label={`Eliminar ${entry.name}`}
+                        onClick={() => setDeleting(entry)}
+                      >
+                        Eliminar
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       )}
 
       {/* El único acceso a los planes: no está en la navegación lateral, así que quitarlo de aquí
@@ -161,22 +268,44 @@ export function NutritionPage() {
         Editar mis planes
       </Link>
 
-      {logging && (
-        <Modal title="Registrar comida" onClose={() => setLogging(false)}>
+      {(logging || editing) && (
+        <Modal
+          title={editing ? 'Editar comida' : 'Registrar comida'}
+          onClose={() => {
+            onCloseLog();
+            setEditing(undefined);
+          }}
+        >
           <LogMealForm
-            date={todayIso}
-            plannedMeals={consumption?.plannedMeals ?? []}
-            onCancel={() => setLogging(false)}
+            date={date}
+            entry={editing}
+            plannedMeals={isToday ? (consumption?.plannedMeals ?? []) : []}
+            onCancel={() => {
+              onCloseLog();
+              setEditing(undefined);
+            }}
             onLogged={() => {
-              setLogging(false);
-              void reloadConsumption().catch(() =>
-                notify.error('No se pudo actualizar el resumen del día.'),
-              );
+              onCloseLog();
+              setEditing(undefined);
+              refreshJournal();
             }}
           />
         </Modal>
       )}
-    </div>
+
+      {deleting && (
+        <ConfirmDialog
+          title="Eliminar comida"
+          message={`Se eliminará «${deleting.name}» del diario del ${label}.`}
+          confirmLabel="Eliminar"
+          pending={deletePending}
+          onCancel={() => {
+            if (!deletePending) setDeleting(undefined);
+          }}
+          onConfirm={() => void removeEntry()}
+        />
+      )}
+    </>
   );
 }
 
@@ -225,8 +354,17 @@ function renderContent(
     );
   }
 
-  if (state.status === 'empty') {
-    return <NoPlanEmptyState />;
+  if (state.status === 'history' || state.status === 'empty') {
+    return (
+      <>
+        {consumption && (state.status === 'history' || consumption.entries.length > 0) && (
+          <Card title="Calorías y macros" headingLevel={2}>
+            <DayProgress consumed={consumption.consumed} target={null} />
+          </Card>
+        )}
+        {state.status === 'empty' && <NoPlanEmptyState />}
+      </>
+    );
   }
 
   const consumed = consumption?.consumed;
