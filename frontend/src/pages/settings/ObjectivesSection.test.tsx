@@ -28,13 +28,27 @@ describe('ObjectivesSection', () => {
     );
   });
 
+  it('shows "Sin definir" when profile objectives are unset', async () => {
+    getProfileMock.mockResolvedValue(
+      baseProfile({
+        defaultObjectives: {},
+        firstRunCompleted: true,
+      }),
+    );
+
+    render(<ObjectivesSection />);
+
+    expect(await screen.findAllByText('Sin definir')).toHaveLength(3);
+    expect(screen.queryByText(/undefined/)).not.toBeInTheDocument();
+  });
+
   it('loads and displays default objectives and saves updates', async () => {
     updateObjectivesMock.mockResolvedValue(
       baseProfile({
         defaultObjectives: {
-          caloricDeficitKcal: 400,
+          caloricDeficitKcal: 350,
           proteinTargetG: 165,
-          dailyWaterMl: 3000,
+          dailyWaterMl: 2800,
         },
         firstRunCompleted: true,
       }),

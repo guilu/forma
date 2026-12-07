@@ -87,9 +87,9 @@ export interface OnboardingAnswersOutput {
  * omitted — the domain aggregate always defaults them (FOR-107).
  */
 export interface DefaultObjectives {
-  readonly caloricDeficitKcal: number;
-  readonly proteinTargetG: number;
-  readonly dailyWaterMl: number;
+  readonly caloricDeficitKcal?: number | null;
+  readonly proteinTargetG?: number | null;
+  readonly dailyWaterMl?: number | null;
 }
 
 export interface UserProfile {

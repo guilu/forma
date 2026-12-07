@@ -5,22 +5,27 @@ import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { TextField } from '../../components/FormField';
 import { SettingsRow } from './SettingsRow';
+import styles from './ObjectivesSection.module.css';
 
-const INITIAL_OBJECTIVES: DefaultObjectives = {
-  caloricDeficitKcal: 300,
-  proteinTargetG: 140,
-  dailyWaterMl: 2500,
-};
+const EMPTY_OBJECTIVES: DefaultObjectives = {};
+
+function fieldValue(value: number | null | undefined): string {
+  return value == null ? '' : String(value);
+}
+
+function displayValue(value: number | null | undefined, unit: string): string {
+  return value == null ? 'Sin definir' : `${value} ${unit}`;
+}
 
 /**
  * Default nutrition objectives (`GET /api/v1/profile`, `PATCH /api/v1/profile/objectives`).
  */
 export function ObjectivesSection() {
-  const [objectives, setObjectives] = useState<DefaultObjectives>(INITIAL_OBJECTIVES);
+  const [objectives, setObjectives] = useState<DefaultObjectives>(EMPTY_OBJECTIVES);
   const [editing, setEditing] = useState(false);
-  const [deficit, setDeficit] = useState(String(INITIAL_OBJECTIVES.caloricDeficitKcal));
-  const [protein, setProtein] = useState(String(INITIAL_OBJECTIVES.proteinTargetG));
-  const [water, setWater] = useState(String(INITIAL_OBJECTIVES.dailyWaterMl));
+  const [deficit, setDeficit] = useState('');
+  const [protein, setProtein] = useState('');
+  const [water, setWater] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -30,9 +35,9 @@ export function ObjectivesSection() {
       .then((profile) => {
         if (!active || !profile.defaultObjectives) return;
         setObjectives(profile.defaultObjectives);
-        setDeficit(String(profile.defaultObjectives.caloricDeficitKcal));
-        setProtein(String(profile.defaultObjectives.proteinTargetG));
-        setWater(String(profile.defaultObjectives.dailyWaterMl));
+        setDeficit(fieldValue(profile.defaultObjectives.caloricDeficitKcal));
+        setProtein(fieldValue(profile.defaultObjectives.proteinTargetG));
+        setWater(fieldValue(profile.defaultObjectives.dailyWaterMl));
       })
       .catch(() => undefined);
     return () => {
@@ -47,12 +52,15 @@ export function ObjectivesSection() {
     setError(undefined);
     try {
       const updated = await updateDefaultObjectives({
-        caloricDeficitKcal: Number(deficit),
-        proteinTargetG: Number(protein),
-        dailyWaterMl: Number(water),
+        caloricDeficitKcal: deficit.trim() === '' ? undefined : Number(deficit),
+        proteinTargetG: protein.trim() === '' ? undefined : Number(protein),
+        dailyWaterMl: water.trim() === '' ? undefined : Number(water),
       });
       if (updated.defaultObjectives) {
         setObjectives(updated.defaultObjectives);
+        setDeficit(fieldValue(updated.defaultObjectives.caloricDeficitKcal));
+        setProtein(fieldValue(updated.defaultObjectives.proteinTargetG));
+        setWater(fieldValue(updated.defaultObjectives.dailyWaterMl));
       }
       setEditing(false);
     } catch (caught) {
@@ -69,14 +77,14 @@ export function ObjectivesSection() {
   return (
     <Card title="Objetivos por defecto" headingLevel={2}>
       {editing ? (
-        <form onSubmit={save} aria-busy={saving || undefined}>
+        <form className={styles.form} onSubmit={save} aria-busy={saving || undefined}>
           {error && <p role="alert">{error}</p>}
           <TextField
             id="obj-deficit"
             label="Déficit calórico diario (kcal)"
             type="number"
             min="0"
-            required
+            placeholder="Ej. 300 (0 si mantienes peso)"
             disabled={saving}
             value={deficit}
             onChange={(event) => setDeficit(event.target.value)}
@@ -86,7 +94,7 @@ export function ObjectivesSection() {
             label="Proteínas diarias (g)"
             type="number"
             min="0"
-            required
+            placeholder="Ej. 140 (1,6-2,2 g/kg)"
             disabled={saving}
             value={protein}
             onChange={(event) => setProtein(event.target.value)}
@@ -96,20 +104,24 @@ export function ObjectivesSection() {
             label="Agua diaria (ml)"
             type="number"
             min="0"
-            required
+            placeholder="Ej. 2500 (~30-35 ml/kg)"
             disabled={saving}
             value={water}
             onChange={(event) => setWater(event.target.value)}
           />
-          <div>
+          <p className={styles.hint}>
+            Referencia orientativa: déficit 300-500 kcal para perder grasa (0 en mantenimiento),
+            proteína 1,6-2,2 g/kg de peso y agua 2000-3000 ml según actividad.
+          </p>
+          <div className={styles.actions}>
             <Button
               type="button"
               variant="ghost"
               disabled={saving}
               onClick={() => {
-                setDeficit(String(objectives.caloricDeficitKcal));
-                setProtein(String(objectives.proteinTargetG));
-                setWater(String(objectives.dailyWaterMl));
+                setDeficit(fieldValue(objectives.caloricDeficitKcal));
+                setProtein(fieldValue(objectives.proteinTargetG));
+                setWater(fieldValue(objectives.dailyWaterMl));
                 setError(undefined);
                 setEditing(false);
               }}
@@ -125,13 +137,21 @@ export function ObjectivesSection() {
         <>
           <SettingsRow
             label="Déficit calórico diario"
-            value={`${objectives.caloricDeficitKcal} kcal`}
+            value={displayValue(objectives.caloricDeficitKcal, 'kcal')}
           />
-          <SettingsRow label="Proteínas diarias" value={`${objectives.proteinTargetG} g`} />
-          <SettingsRow label="Agua diaria" value={`${objectives.dailyWaterMl} ml`} />
-          <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
-            Editar objetivos
-          </Button>
+          <SettingsRow
+            label="Proteínas diarias"
+            value={displayValue(objectives.proteinTargetG, 'g')}
+          />
+          <SettingsRow label="Agua diaria" value={displayValue(objectives.dailyWaterMl, 'ml')} />
+          <p className={styles.hint}>
+            Sirven como respaldo para hidratación y planes que no fijen objetivos propios.
+          </p>
+          <div className={styles.actions}>
+            <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
+              Editar objetivos
+            </Button>
+          </div>
         </>
       )}
     </Card>
