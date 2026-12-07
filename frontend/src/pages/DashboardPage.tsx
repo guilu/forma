@@ -12,7 +12,7 @@ import { TipWidget } from './dashboard/TipWidget';
 import { PlanBanner } from './dashboard/PlanBanner';
 import { WidgetSection } from './dashboard/WidgetSection';
 import { getProfile } from '../api/profile';
-import { getDayConsumption, getNutritionDay } from '../api/nutrition';
+import { getDayConsumption, getNutritionDayByDate } from '../api/nutrition';
 import type { TodayConsumptionState, TodayMenuState } from './dashboard/todayNutrition';
 import { localIsoDate } from './localIsoDate';
 import { listBodyMeasurements, type BodyMeasurement } from '../api/bodyMeasurements';
@@ -61,7 +61,7 @@ export function DashboardPage() {
           setMenu({ status: 'empty' });
           return;
         }
-        getNutritionDay(current.dayType.toLowerCase())
+        getNutritionDayByDate(todayIso)
           .then((day) => {
             if (active)
               setMenu(day.meals.length > 0 ? { status: 'ready', day } : { status: 'empty' });
