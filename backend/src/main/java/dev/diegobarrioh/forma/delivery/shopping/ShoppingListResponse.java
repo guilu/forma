@@ -27,7 +27,8 @@ public record ShoppingListResponse(
       Integer servings,
       String productUrl,
       String packageSize,
-      BigDecimal unitPriceEur) {}
+      BigDecimal unitPriceEur,
+      String imageUrl) {}
 
   /**
    * @param weeklyThresholdEur the FOR-152 plan cost-threshold constant (&lt;120 €/sem)
@@ -59,7 +60,8 @@ public record ShoppingListResponse(
                         entry.servings(),
                         entry.productUrl(),
                         entry.packageSize(),
-                        entry.unitPriceEur()))
+                        entry.unitPriceEur(),
+                        entry.imageUrl()))
             .toList();
     Budget budget =
         new Budget(

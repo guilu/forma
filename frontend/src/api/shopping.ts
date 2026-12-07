@@ -35,6 +35,7 @@ export interface ShoppingItem {
   readonly productUrl?: string | null;
   readonly packageSize?: string | null;
   readonly unitPriceEur?: number | null;
+  readonly imageUrl?: string | null;
 }
 
 /** Weekly + monthly budget. */

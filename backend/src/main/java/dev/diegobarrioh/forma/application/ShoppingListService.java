@@ -118,8 +118,10 @@ public class ShoppingListService {
     ActiveShoppingList active = current.get();
 
     Map<String, StoredShoppingProduct> productsById = productsById(userId);
+    Map<String, String> imageUrls = imageUrlsByProductOrFood();
 
-    var entries = active.items().stream().map(stored -> toEntry(stored, productsById)).toList();
+    var entries =
+        active.items().stream().map(stored -> toEntry(stored, productsById, imageUrls)).toList();
 
     return new ShoppingListView(
         active.weekStartDate(),
@@ -352,8 +354,27 @@ public class ShoppingListService {
         .collect(Collectors.toMap(StoredShoppingProduct::id, stored -> stored));
   }
 
+  private Map<String, String> imageUrlsByProductOrFood() {
+    if (storeProductRepository == null) {
+      return Map.of();
+    }
+    Map<String, String> urls = new java.util.HashMap<>();
+    for (CatalogStoreProduct sp : storeProductRepository.findAll(null)) {
+      if (sp.imageUrl() == null || sp.imageUrl().isBlank()) {
+        continue;
+      }
+      urls.put(sp.id(), sp.imageUrl());
+      if (sp.foodId() != null) {
+        urls.putIfAbsent("food:" + sp.foodId(), sp.imageUrl());
+      }
+    }
+    return urls;
+  }
+
   private Entry toEntry(
-      StoredShoppingListItem stored, Map<String, StoredShoppingProduct> productsById) {
+      StoredShoppingListItem stored,
+      Map<String, StoredShoppingProduct> productsById,
+      Map<String, String> imageUrls) {
     String productId = stored.item().productId();
     StoredShoppingProduct product = productsById.get(productId);
     String productName =
@@ -386,6 +407,10 @@ public class ShoppingListService {
                     .setScale(2, RoundingMode.HALF_UP);
     String packageSize = product == null ? null : product.product().packageSize();
     BigDecimal unitPriceEur = product == null ? null : product.product().estimatedPriceEur();
+    String imageUrl = imageUrls.get(productId);
+    if (imageUrl == null && product != null && product.product().linkedFoodItemId() != null) {
+      imageUrl = imageUrls.get("food:" + product.product().linkedFoodItemId());
+    }
     return new Entry(
         stored.id(),
         productId,
@@ -399,6 +424,7 @@ public class ShoppingListService {
         servings,
         productUrl,
         packageSize,
-        unitPriceEur);
+        unitPriceEur,
+        imageUrl);
   }
 }

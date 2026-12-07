@@ -60,7 +60,8 @@ public record ShoppingListView(
       Integer servings,
       String productUrl,
       String packageSize,
-      BigDecimal unitPriceEur) {
+      BigDecimal unitPriceEur,
+      String imageUrl) {
 
     public Entry(
         String id,
@@ -87,6 +88,38 @@ public record ShoppingListView(
           servings,
           productUrl,
           null,
+          null,
+          null);
+    }
+
+    public Entry(
+        String id,
+        String productId,
+        String productName,
+        ShoppingCategory category,
+        int quantity,
+        boolean catalogued,
+        BigDecimal estimatedCostEur,
+        boolean checked,
+        ShoppingUnit unit,
+        Integer servings,
+        String productUrl,
+        String packageSize,
+        BigDecimal unitPriceEur) {
+      this(
+          id,
+          productId,
+          productName,
+          category,
+          quantity,
+          catalogued,
+          estimatedCostEur,
+          checked,
+          unit,
+          servings,
+          productUrl,
+          packageSize,
+          unitPriceEur,
           null);
     }
   }

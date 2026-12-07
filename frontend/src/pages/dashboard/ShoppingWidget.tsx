@@ -59,6 +59,28 @@ export function ShoppingWidget() {
   );
 }
 
+function ProductThumb({ imageUrl }: { readonly imageUrl?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (imageUrl && !failed) {
+    return (
+      <span className={styles.itemIcon} aria-hidden="true">
+        <img
+          src={imageUrl}
+          alt=""
+          className={styles.itemThumb}
+          loading="lazy"
+          onError={() => setFailed(true)}
+        />
+      </span>
+    );
+  }
+  return (
+    <span className={styles.itemIcon} aria-hidden="true">
+      <Icon name="shopping" size={16} />
+    </span>
+  );
+}
+
 function renderContent(state: State) {
   if (state.status === 'loading') {
     return <WidgetLoading label="Cargando tu lista de compra…" rows={2} />;
@@ -83,9 +105,7 @@ function renderContent(state: State) {
           const { head, rest } = splitProductName(item.productName);
           return (
             <li key={item.id} className={styles.item}>
-              <span className={styles.itemIcon} aria-hidden="true">
-                <Icon name="shopping" size={16} />
-              </span>
+              <ProductThumb imageUrl={item.imageUrl} />
               {/* Two lines like the menu card's meals, and for the same reason:
                   what the product IS reads first, and which one it is follows
                   underneath instead of pushing the quantity off the row. */}
