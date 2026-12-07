@@ -10,16 +10,20 @@ afterEach(() => {
   authStatus = 'authenticated';
 });
 
-vi.mock('./auth/AuthContext', () => ({
-  AuthProvider: ({ children }: { children: ReactNode }) => children,
-  useAuth: () => ({
+vi.mock('./auth/AuthContext', () => {
+  const authState = () => ({
     status: authStatus,
     user: authStatus === 'authenticated' ? { id: 'user-1', email: 'persona@example.com' } : null,
     bootstrapError: false,
     logout: vi.fn(),
     refreshCurrentUser: vi.fn(),
-  }),
-}));
+  });
+  return {
+    AuthProvider: ({ children }: { children: ReactNode }) => children,
+    useAuth: authState,
+    useOptionalAuth: authState,
+  };
+});
 
 // Pages that fetch on mount (Dashboard, Nutrition) are stubbed so this routing
 // smoke test stays hermetic (no real network). The Dashboard (FOR-51) composes
