@@ -70,6 +70,21 @@ public class StoreProductService {
         .orElse(null);
   }
 
+  private static final java.util.regex.Pattern MERCADONA_PRODUCT_URL =
+      java.util.regex.Pattern.compile(
+          "^https?://tienda\\.mercadona\\.es/product/([0-9]+(?:\\.[0-9]+)?)");
+
+  private static String resolveExternalId(String store, String currentExternalId, String url) {
+    if (currentExternalId != null && !currentExternalId.isBlank()) {
+      return currentExternalId;
+    }
+    if (!"MERCADONA".equals(store) || url == null) {
+      return currentExternalId;
+    }
+    var matcher = MERCADONA_PRODUCT_URL.matcher(url.trim());
+    return matcher.find() ? matcher.group(1) : currentExternalId;
+  }
+
   private void requireKnownStore(String store) {
     if (stores.find(store).isEmpty()) {
       throw new ValidationException("No existe la tienda: " + store);
@@ -126,6 +141,7 @@ public class StoreProductService {
   public CatalogStoreProduct update(String id, CatalogStoreProduct product) {
     CatalogStoreProduct current = getById(id);
     requireKnownStore(product.store());
+    String externalId = resolveExternalId(product.store(), current.externalId(), product.url());
     CatalogStoreProduct stored =
         new CatalogStoreProduct(
             id,
@@ -137,7 +153,7 @@ public class StoreProductService {
             product.url(),
             product.category(),
             product.notes(),
-            current.externalId(),
+            externalId,
             product.imageUrl(),
             // Owned by the shop, like the name and the price: an edit does not move a product to a
             // different shelf of Mercadona's, so the stored answer stands until a refresh.
