@@ -13,6 +13,7 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -110,6 +111,27 @@ public class JdbcMealLogRepository implements MealLogRepository {
             "DELETE FROM meal_log_entry WHERE user_id = ? AND id = ? AND nutrition_plan_meal_id IS NULL",
             userId,
             id)
+        == 1;
+  }
+
+  @Override
+  public Optional<StoredMealLogEntry> findByOwnerAndId(UUID userId, UUID id) {
+    return jdbcTemplate
+        .query(
+            "SELECT id, log_date, meal_type, food_item_id, name, kcal, protein_g, carbs_g, fat_g,"
+                + " fiber_g, sugars_g, sodium_mg, saturated_fat_g, nutrition_plan_meal_id, quantity_g"
+                + " FROM meal_log_entry WHERE user_id = ? AND id = ?",
+            ROW_MAPPER,
+            userId,
+            id)
+        .stream()
+        .findFirst();
+  }
+
+  @Override
+  public boolean deleteByOwnerAndId(UUID userId, UUID id) {
+    return jdbcTemplate.update(
+            "DELETE FROM meal_log_entry WHERE user_id = ? AND id = ?", userId, id)
         == 1;
   }
 

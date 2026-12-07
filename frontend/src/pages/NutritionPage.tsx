@@ -227,16 +227,18 @@ function NutritionDayView({ date, label, isToday, logging, onCloseLog }: Nutriti
                       {MEAL_LABELS[entry.mealType] ?? entry.mealType} · {measure(entry.kcal)} kcal
                     </p>
                   </div>
-                  {entry.editable && (
+                  {(entry.editable || entry.deletable) && (
                     <div className={styles.journalActions}>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        aria-label={`Editar ${entry.name}`}
-                        onClick={() => setEditing(entry)}
-                      >
-                        Editar
-                      </Button>
+                      {entry.editable && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          aria-label={`Editar ${entry.name}`}
+                          onClick={() => setEditing(entry)}
+                        >
+                          Editar
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="ghost"

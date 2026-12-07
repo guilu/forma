@@ -96,6 +96,7 @@ public record DayConsumptionResponse(
       String name,
       int kcal,
       boolean editable,
+      boolean deletable,
       String foodItemId,
       Integer grams,
       double proteinG,
@@ -124,18 +125,27 @@ public record DayConsumptionResponse(
   }
 
   public static DayConsumptionResponse from(DayConsumption view) {
+    java.util.Set<String> activePlannedMealIds =
+        view.plannedMeals().stream()
+            .map(dev.diegobarrioh.forma.application.PlannedMealStatus::plannedMealId)
+            .collect(java.util.stream.Collectors.toSet());
     List<EntrySummary> entries =
         view.entries().stream()
             .map(
                 stored -> {
                   var entry = stored.entry();
                   var totals = entry.totals();
+                  boolean isEditable = entry.plannedMealId() == null;
+                  boolean isDeletable =
+                      isEditable
+                          || !activePlannedMealIds.contains(entry.plannedMealId().toString());
                   return new EntrySummary(
                       stored.id(),
                       entry.mealType().name(),
                       entry.name(),
                       totals.calories(),
-                      entry.plannedMealId() == null,
+                      isEditable,
+                      isDeletable,
                       entry.foodItemId(),
                       entry.quantityG(),
                       totals.proteinG(),

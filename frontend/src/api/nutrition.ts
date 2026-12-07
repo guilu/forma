@@ -150,6 +150,7 @@ export interface LoggedEntry {
   readonly name: string;
   readonly kcal: number;
   readonly editable?: boolean;
+  readonly deletable?: boolean;
   readonly foodItemId?: string | null;
   readonly grams?: number | null;
   readonly proteinG?: number;

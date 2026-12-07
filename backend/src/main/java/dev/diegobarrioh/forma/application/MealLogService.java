@@ -116,9 +116,29 @@ public class MealLogService {
   }
 
   public void deleteManual(UUID id) {
-    if (!repository.deleteManual(currentUserProvider.currentUserId(), id)) {
-      throw new NotFoundException("No se encontró la entrada del diario.");
+    UUID userId = currentUserProvider.currentUserId();
+    if (repository.deleteManual(userId, id)) {
+      return;
     }
+    Optional<StoredMealLogEntry> stored = repository.findByOwnerAndId(userId, id);
+    if (stored.isPresent() && stored.get().entry().plannedMealId() != null) {
+      MealLogEntry entry = stored.get().entry();
+      LocalDate date = entry.date();
+      String plannedMealId = entry.plannedMealId().toString();
+      boolean activeOnDate =
+          planDays
+              .dayForDate(userId, date)
+              .or(() -> planDays.dayOfType(userId, dayTypes.resolve(date)))
+              .map(
+                  day ->
+                      day.meals().stream()
+                          .anyMatch(m -> m.id() != null && m.id().toString().equals(plannedMealId)))
+              .orElse(false);
+      if (!activeOnDate && repository.deleteByOwnerAndId(userId, id)) {
+        return;
+      }
+    }
+    throw new NotFoundException("No se encontró la entrada del diario.");
   }
 
   private MealLogEntry entryFrom(LogMealCommand command) {
