@@ -8,8 +8,8 @@ import java.util.UUID;
 /**
  * Port for persisting and reading logged meal entries (FOR-127). Owned by the application/domain
  * side; adapters implement it (ADR-001). Every method is owner-scoped (ADR-002) — the caller always
- * supplies the owner id, the adapter never returns another owner's rows. Entries are ordinarily
- * append-only; the explicit planned-meal delete supports correcting the UI's completion toggle.
+ * supplies the owner id, the adapter never returns another owner's rows. The manual entry mutations
+ * are scoped to entries without a planned meal.
  *
  * <p>{@code userId} is a real account id (FOR-145b-1, migration V27) — {@code
  * meal_log_entry.user_id UUID}, FK-referencing {@code users(id)}.
@@ -24,6 +24,10 @@ public interface MealLogRepository {
 
   /** Persists a new entry for {@code userId}, generating and returning its id. */
   StoredMealLogEntry save(UUID userId, MealLogEntry entry);
+
+  boolean updateManual(UUID userId, UUID id, MealLogEntry entry);
+
+  boolean deleteManual(UUID userId, UUID id);
 
   void deleteByOwnerDateAndPlannedMeal(UUID userId, LocalDate date, UUID plannedMealId);
 }

@@ -24,8 +24,8 @@ import org.springframework.stereotype.Repository;
  *
  * <p>Plain JDBC via {@link JdbcTemplate} — no ORM (ADR-003), following {@link JdbcGoalRepository}'s
  * per-owner list-of-rows shape. Rows are ordered by {@code logged_at} so entries always come back
- * in the order they were logged, never re-ordered or overwritten (spec FOR-127 edge case: "Multiple
- * entries same meal/day → all counted; never overwrite").
+ * in the order they were logged, without reordering when corrected (spec FOR-127 edge case:
+ * "Multiple entries same meal/day → all counted; never overwrite").
  *
  * <p><b>Key nutrients (FOR-134, V17).</b> {@link MealLogEntry#keyNutrients()} is a snapshot
  * computed once at logging time (from the FOR-30 catalog food, or the free entry's provided values)
@@ -58,7 +58,8 @@ public class JdbcMealLogRepository implements MealLogRepository {
                       nullableDouble(rs, "sugars_g"),
                       nullableInteger(rs, "sodium_mg"),
                       nullableDouble(rs, "saturated_fat_g")),
-                  nullableUuid(rs, "nutrition_plan_meal_id")));
+                  nullableUuid(rs, "nutrition_plan_meal_id"),
+                  nullableInteger(rs, "quantity_g")));
 
   private final JdbcTemplate jdbcTemplate;
 
@@ -70,7 +71,7 @@ public class JdbcMealLogRepository implements MealLogRepository {
   public List<StoredMealLogEntry> findByOwnerAndDate(UUID userId, LocalDate date) {
     return jdbcTemplate.query(
         "SELECT id, log_date, meal_type, food_item_id, name, kcal, protein_g, carbs_g, fat_g,"
-            + " fiber_g, sugars_g, sodium_mg, saturated_fat_g, nutrition_plan_meal_id"
+            + " fiber_g, sugars_g, sodium_mg, saturated_fat_g, nutrition_plan_meal_id, quantity_g"
             + " FROM meal_log_entry WHERE user_id = ? AND log_date = ? ORDER BY logged_at, id",
         ROW_MAPPER,
         userId,
@@ -80,33 +81,56 @@ public class JdbcMealLogRepository implements MealLogRepository {
   @Override
   public StoredMealLogEntry save(UUID userId, MealLogEntry entry) {
     UUID id = UUID.randomUUID();
-    KeyNutrientTotals keyNutrients = entry.keyNutrients();
     jdbcTemplate.update(
-        "INSERT INTO meal_log_entry"
-            + " (id, user_id, log_date, meal_type, food_item_id, name, kcal, protein_g,"
-            + " carbs_g, fat_g, fiber_g, sugars_g, sodium_mg, saturated_fat_g,"
-            + " nutrition_plan_meal_id)"
-            + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (ps) -> {
-          ps.setObject(1, id);
-          ps.setObject(2, userId);
-          ps.setDate(3, Date.valueOf(entry.date()));
-          ps.setString(4, entry.mealType().name());
-          ps.setString(5, entry.foodItemId());
-          ps.setString(6, entry.name());
-          ps.setInt(7, entry.totals().calories());
-          ps.setBigDecimal(8, BigDecimal.valueOf(entry.totals().proteinG()));
-          ps.setBigDecimal(9, BigDecimal.valueOf(entry.totals().carbsG()));
-          ps.setBigDecimal(10, BigDecimal.valueOf(entry.totals().fatG()));
-          setNullableDouble(ps, 11, keyNutrients.fiberG());
-          setNullableDouble(ps, 12, keyNutrients.sugarsG());
-          setNullableInteger(ps, 13, keyNutrients.sodiumMg());
-          setNullableDouble(ps, 14, keyNutrients.saturatedFatG());
-          // Which planned meal this was (V55). Null for most entries: an unplanned snack, a free
-          // entry, or anything logged by an account with no plan at all.
-          ps.setObject(15, entry.plannedMealId());
+        "INSERT INTO meal_log_entry (meal_type, food_item_id, name, kcal, protein_g,"
+            + " carbs_g, fat_g, fiber_g, sugars_g, sodium_mg, saturated_fat_g, quantity_g,"
+            + " log_date, user_id, id, nutrition_plan_meal_id)"
+            + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ps -> {
+          bindEntry(ps, entry, userId, id);
+          ps.setObject(16, entry.plannedMealId());
         });
     return new StoredMealLogEntry(id.toString(), entry);
+  }
+
+  @Override
+  public boolean updateManual(UUID userId, UUID id, MealLogEntry entry) {
+    return jdbcTemplate.update(
+            "UPDATE meal_log_entry SET meal_type = ?, food_item_id = ?, name = ?, kcal = ?, protein_g = ?,"
+                + " carbs_g = ?, fat_g = ?, fiber_g = ?, sugars_g = ?, sodium_mg = ?, saturated_fat_g = ?,"
+                + " quantity_g = ? WHERE log_date = ? AND user_id = ? AND id = ?"
+                + " AND nutrition_plan_meal_id IS NULL",
+            ps -> bindEntry(ps, entry, userId, id))
+        == 1;
+  }
+
+  @Override
+  public boolean deleteManual(UUID userId, UUID id) {
+    return jdbcTemplate.update(
+            "DELETE FROM meal_log_entry WHERE user_id = ? AND id = ? AND nutrition_plan_meal_id IS NULL",
+            userId,
+            id)
+        == 1;
+  }
+
+  private static void bindEntry(
+      java.sql.PreparedStatement ps, MealLogEntry entry, UUID userId, UUID id) throws SQLException {
+    KeyNutrientTotals nutrients = entry.keyNutrients();
+    ps.setString(1, entry.mealType().name());
+    ps.setString(2, entry.foodItemId());
+    ps.setString(3, entry.name());
+    ps.setInt(4, entry.totals().calories());
+    ps.setBigDecimal(5, BigDecimal.valueOf(entry.totals().proteinG()));
+    ps.setBigDecimal(6, BigDecimal.valueOf(entry.totals().carbsG()));
+    ps.setBigDecimal(7, BigDecimal.valueOf(entry.totals().fatG()));
+    setNullableDouble(ps, 8, nutrients.fiberG());
+    setNullableDouble(ps, 9, nutrients.sugarsG());
+    setNullableInteger(ps, 10, nutrients.sodiumMg());
+    setNullableDouble(ps, 11, nutrients.saturatedFatG());
+    setNullableInteger(ps, 12, entry.quantityG());
+    ps.setDate(13, Date.valueOf(entry.date()));
+    ps.setObject(14, userId);
+    ps.setObject(15, id);
   }
 
   @Override

@@ -136,6 +136,16 @@ class WeeklyHistoryServiceTest {
     }
 
     @Override
+    public boolean updateManual(UUID userId, UUID id, MealLogEntry entry) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public boolean deleteManual(UUID userId, UUID id) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void deleteByOwnerDateAndPlannedMeal(UUID userId, LocalDate date, UUID plannedMealId) {
       rows.removeIf(
           row ->

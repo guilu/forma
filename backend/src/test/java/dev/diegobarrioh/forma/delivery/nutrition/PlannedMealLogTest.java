@@ -2,8 +2,10 @@ package dev.diegobarrioh.forma.delivery.nutrition;
 
 import static dev.diegobarrioh.forma.support.AuthTestSupport.asUser;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -58,6 +60,69 @@ class PlannedMealLogTest {
   @Autowired private PlanAcceptanceRepository acceptances;
 
   @Test
+  void correctsAndDeletesAnUnplannedEntryForItsOwnerOnly() throws Exception {
+    String date = "2025-01-07";
+    String draft =
+        """
+        {"date":"%s","mealType":"BREAKFAST","foodItemId":"oats","grams":40}
+        """
+            .formatted(date);
+    String response =
+        mockMvc
+            .perform(
+                post(LOG)
+                    .with(asUser(SOMEBODY, "somebody@forma.test"))
+                    .with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(draft))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String path = LOG + "/" + objectMapper.readTree(response).get("id").asText();
+
+    mockMvc
+        .perform(get(CONSUMPTION).with(asUser(SOMEBODY, "somebody@forma.test")).param("date", date))
+        .andExpect(jsonPath("$.entries[0].grams").value(40))
+        .andExpect(jsonPath("$.entries[0].editable").value(true));
+
+    String corrected = draft.replace("40", "80");
+    mockMvc
+        .perform(
+            put(path)
+                .with(asUser(SOMEBODY_ELSE, "other@forma.test"))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(corrected))
+        .andExpect(status().isNotFound());
+    mockMvc
+        .perform(delete(path).with(asUser(SOMEBODY_ELSE, "other@forma.test")).with(csrf()))
+        .andExpect(status().isNotFound());
+    mockMvc
+        .perform(
+            put(path)
+                .with(asUser(SOMEBODY, "somebody@forma.test"))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(corrected))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.kcal").value(296));
+
+    mockMvc
+        .perform(get(CONSUMPTION).with(asUser(SOMEBODY, "somebody@forma.test")).param("date", date))
+        .andExpect(jsonPath("$.consumed.kcal").value(296))
+        .andExpect(jsonPath("$.entries[0].grams").value(80));
+
+    mockMvc
+        .perform(delete(path).with(asUser(SOMEBODY, "somebody@forma.test")).with(csrf()))
+        .andExpect(status().isNoContent());
+    mockMvc
+        .perform(get(CONSUMPTION).with(asUser(SOMEBODY, "somebody@forma.test")).param("date", date))
+        .andExpect(jsonPath("$.consumed.kcal").value(0))
+        .andExpect(jsonPath("$.entries").isEmpty());
+  }
+
+  @Test
   void anEntryRemembersWhichPlannedMealItWas() throws Exception {
     String mealId = plannedStrengthMeal();
 
@@ -81,6 +146,7 @@ class PlannedMealLogTest {
                 .with(asUser(SOMEBODY, "somebody@forma.test"))
                 .param("date", "2026-07-14"))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.entries[0].editable").value(false))
         .andExpect(jsonPath("$.plannedMeals[0].id").value(mealId))
         .andExpect(jsonPath("$.plannedMeals[0].name").value("Comida"))
         .andExpect(jsonPath("$.plannedMeals[0].state").value("EATEN"));

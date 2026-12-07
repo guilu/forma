@@ -37,7 +37,10 @@ export async function stubApi(page: Page): Promise<void> {
   // source modules are served from `/src/api/…`, and a looser glob answers
   // those with JSON too — the page then loads no JavaScript at all.
   await page.route('**/api/v1/**', async (route) => {
-    const { status, body } = fixtureFor(new URL(route.request().url()).pathname);
+    const { status, body } = fixtureFor(
+      new URL(route.request().url()).pathname,
+      route.request().method(),
+    );
     await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   });
 }
