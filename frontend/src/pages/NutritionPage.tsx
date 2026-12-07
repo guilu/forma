@@ -196,21 +196,13 @@ function NutritionDayView({ date, label, isToday, logging, onCloseLog }: Nutriti
 
   return (
     <>
-      <div className={styles.viewToggle}>
-        <Button
-          type="button"
-          variant={viewMode === 'day' ? 'primary' : 'secondary'}
-          onClick={() => setViewMode('day')}
-        >
-          Día
-        </Button>
-        <Button
-          type="button"
-          variant={viewMode === 'week' ? 'primary' : 'secondary'}
-          onClick={() => setViewMode('week')}
-        >
+      <div role="tablist" aria-label="Vista de nutrición" className={styles.viewTabs}>
+        <Chip semantics="tab" selected={viewMode === 'day'} onClick={() => setViewMode('day')}>
+          {isToday ? 'Hoy' : 'Día'}
+        </Chip>
+        <Chip semantics="tab" selected={viewMode === 'week'} onClick={() => setViewMode('week')}>
           Semana
-        </Button>
+        </Chip>
       </div>
       {viewMode === 'week' ? (
         <NutritionWeekView date={date} />
