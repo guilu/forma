@@ -21,6 +21,8 @@ import java.util.List;
  *     if it ever happens a day with one bad line should still render the rest
  * @param ingredients the underlying catalog foods and grams required by this line (one entry for a
  *     food item, or the scaled recipe ingredients for a dish)
+ * @param foodGroupId the {@code food_group} this line is drawn with, or null when there is none to
+ *     say: the food is unclassified or gone. For a dish it is the group of its heaviest ingredient
  */
 public record ResolvedItem(
     /**
@@ -36,7 +38,8 @@ public record ResolvedItem(
     boolean optional,
     String notes,
     String unresolved,
-    List<IngredientNeed> ingredients) {
+    List<IngredientNeed> ingredients,
+    String foodGroupId) {
 
   /** One catalog food and its required grams for this planned line. */
   public record IngredientNeed(String foodId, double grams) {}
@@ -58,6 +61,24 @@ public record ResolvedItem(
         notes,
         unresolved,
         foodId == null ? List.of() : List.of(new IngredientNeed(foodId, grams)));
+  }
+
+  public ResolvedItem(
+      String foodId,
+      String label,
+      double grams,
+      NutritionTotals totals,
+      boolean optional,
+      String notes,
+      String unresolved,
+      List<IngredientNeed> ingredients) {
+    this(foodId, label, grams, totals, optional, notes, unresolved, ingredients, null);
+  }
+
+  /** This line, drawn with the given food group. */
+  public ResolvedItem withFoodGroup(String group) {
+    return new ResolvedItem(
+        foodId, label, grams, totals, optional, notes, unresolved, ingredients, group);
   }
 
   public ResolvedItem {

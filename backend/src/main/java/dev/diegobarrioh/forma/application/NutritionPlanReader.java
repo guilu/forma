@@ -234,13 +234,14 @@ public class NutritionPlanReader
         NutritionCalculator.itemTotals(
             new MealItem(item.foodId(), Math.max(1, (int) Math.round(grams))), foods);
     return new ResolvedItem(
-        item.foodId(),
-        food.get().name(),
-        round1(grams),
-        totals,
-        item.optional(),
-        item.preparationNotes(),
-        null);
+            item.foodId(),
+            food.get().name(),
+            round1(grams),
+            totals,
+            item.optional(),
+            item.preparationNotes(),
+            null)
+        .withFoodGroup(foods.foodGroupOf(item.foodId()));
   }
 
   private ResolvedItem resolveRecipe(PlanItem item) {
@@ -263,14 +264,27 @@ public class NutritionPlanReader
                         round1(ingredient.grams().doubleValue() * servingRatio)))
             .toList();
     return new ResolvedItem(
-        null,
-        dish.recipe().name(),
-        round1(grams),
-        totals,
-        item.optional(),
-        item.preparationNotes(),
-        null,
-        ingredients);
+            null,
+            dish.recipe().name(),
+            round1(grams),
+            totals,
+            item.optional(),
+            item.preparationNotes(),
+            null,
+            ingredients)
+        .withFoodGroup(groupOf(dish));
+  }
+
+  /**
+   * A dish is drawn as what most of it is: the group of its heaviest ingredient. A chicken and rice
+   * bowl is weighed mostly in rice, and that is a fair picture of it; listing every ingredient's
+   * group would turn one line into a row of glyphs.
+   */
+  private String groupOf(ResolvedRecipe dish) {
+    return dish.recipe().ingredients().stream()
+        .max(Comparator.comparing(RecipeIngredient::grams))
+        .map(ingredient -> foods.foodGroupOf(ingredient.foodId()))
+        .orElse(null);
   }
 
   /**

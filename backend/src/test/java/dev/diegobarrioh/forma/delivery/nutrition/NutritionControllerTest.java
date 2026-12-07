@@ -118,7 +118,11 @@ class NutritionControllerTest {
         // Un ítem no resuelto transporta el id ausente en vez de fingir cero gramos (FOR-728 D5).
         .andExpect(jsonPath("$.meals[0].items[0].unresolved").value("oats-legacy-id"))
         // El ítem resuelto de la segunda comida no lleva marca de no-resuelto.
-        .andExpect(jsonPath("$.meals[1].items[0].unresolved").doesNotExist());
+        .andExpect(jsonPath("$.meals[1].items[0].unresolved").doesNotExist())
+        // El grupo del alimento viaja como código, para dibujar la línea con su glifo.
+        .andExpect(jsonPath("$.meals[0].items[0].foodGroup").value("CARBOHIDRATO"))
+        // Sin clasificar no es un grupo vacío: el campo no aparece.
+        .andExpect(jsonPath("$.meals[1].items[0].foodGroup").doesNotExist());
   }
 
   @Test
@@ -274,13 +278,14 @@ class NutritionControllerTest {
                 // purpose to prove `unresolved` alone drives the response's unresolved item
                 // (review finding #13).
                 new ResolvedItem(
-                    "oats",
-                    "Copos de avena",
-                    120,
-                    new NutritionTotals(444, 15.6, 72.0, 8.4),
-                    false,
-                    "a fuego lento",
-                    "oats-legacy-id")));
+                        "oats",
+                        "Copos de avena",
+                        120,
+                        new NutritionTotals(444, 15.6, 72.0, 8.4),
+                        false,
+                        "a fuego lento",
+                        "oats-legacy-id")
+                    .withFoodGroup("CARBOHIDRATO")));
     ResolvedMeal recovery =
         new ResolvedMeal(
             UUID.randomUUID(),

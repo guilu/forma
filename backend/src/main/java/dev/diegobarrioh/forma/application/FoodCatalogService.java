@@ -55,6 +55,18 @@ public class FoodCatalogService implements FoodLookup {
   }
 
   /**
+   * The {@code food_group} a food is filed under (V43), or {@code null} while nobody has classified
+   * it.
+   *
+   * <p>Not on {@link FoodItem} for the same reason as {@link #preparationOf}: the calculations have
+   * no use for it. The nutrition day asks, so each line of a meal can be drawn with its group's
+   * glyph.
+   */
+  public String foodGroupOf(String foodId) {
+    return repository.findById(foodId).map(CatalogFood::foodGroupId).orElse(null);
+  }
+
+  /**
    * The persisted row as nutrition values.
    *
    * <p>{@link CatalogFood} carries the row as stored, nulls and all; {@link FoodItem} is what the

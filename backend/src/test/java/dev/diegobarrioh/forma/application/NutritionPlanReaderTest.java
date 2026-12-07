@@ -114,6 +114,18 @@ class NutritionPlanReaderTest {
   }
 
   /**
+   * Each line carries its food's group (V43), so the screen can draw it with that group's glyph.
+   */
+  @Test
+  void filesEachLineUnderItsFoodsGroup() {
+    ResolvedDay day = baseDayOfType(NutritionDayType.RUNNING);
+
+    assertThat(day.meals().getFirst().items())
+        .extracting(ResolvedItem::foodGroupId)
+        .containsExactly("CARBOHIDRATO", "FRUTA", "PROTEINA");
+  }
+
+  /**
    * Skippable is a stored fact now, not `mealType == POST_WORKOUT` decided in the delivery layer.
    */
   @Test
