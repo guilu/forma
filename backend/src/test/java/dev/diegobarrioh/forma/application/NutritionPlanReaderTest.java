@@ -306,6 +306,16 @@ class NutritionPlanReaderTest {
     assertThat(reader.ownsPlannedMeal(USER, UUID.randomUUID())).isFalse();
   }
 
+  @Test
+  void activePlanDaysReturnsAllSevenDaysOfASingleWeekTemplateWithoutStartDate() {
+    startTheSeededPlan();
+
+    List<ResolvedDay> week = reader.activePlanDays(USER);
+
+    assertThat(week).hasSize(7);
+    assertThat(week).extracting(ResolvedDay::dayNumber).containsExactly(1, 2, 3, 4, 5, 6, 7);
+  }
+
   /**
    * Switches on the plan the migrations seed as a DRAFT (V58), for tests that are about what the
    * ACTIVE plan answers rather than about the acceptance itself.

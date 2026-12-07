@@ -31,7 +31,20 @@ public final class GroceryQuantityCalculator {
    * @return al menos 1, siempre
    */
   public static int packagesFor(double neededGrams, BigDecimal packageAmount, String packageUnit) {
-    Double packageGrams = gramsPerPackage(packageAmount, packageUnit);
+    Double packageGrams = gramsPerPackage(packageAmount, packageUnit, false);
+    if (packageGrams == null || packageGrams <= 0 || neededGrams <= 0) {
+      return 1;
+    }
+    return (int) Math.max(1, Math.ceil(neededGrams / packageGrams));
+  }
+
+  /**
+   * Variante para planificación de compra semanal que también estima envases en litros ({@code L})
+   * asumiendo ~1000 g/L cuando el plan requiere más volumen que un envase.
+   */
+  public static int packagesForCovering(
+      double neededGrams, BigDecimal packageAmount, String packageUnit) {
+    Double packageGrams = gramsPerPackage(packageAmount, packageUnit, true);
     if (packageGrams == null || packageGrams <= 0 || neededGrams <= 0) {
       return 1;
     }
@@ -45,15 +58,17 @@ public final class GroceryQuantityCalculator {
    * litro de aceite no, así que tratar el volumen como masa metería un error de casi el 10% en el
    * aceite para ahorrarse una unidad — y las unidades sueltas («12 uds» de huevos) no se convierten
    * en gramos de ninguna manera sensata sin saber lo que pesa un huevo. En ambos casos la respuesta
-   * honesta es que este cálculo no aplica.
+   * honesta es que este cálculo no aplica salvo cuando {@code approximateVolume} está habilitado
+   * para estimar botellas en la compra semanal.
    */
-  private static Double gramsPerPackage(BigDecimal amount, String unit) {
+  private static Double gramsPerPackage(BigDecimal amount, String unit, boolean approximateVolume) {
     if (amount == null || unit == null) {
       return null;
     }
     return switch (unit.toUpperCase(Locale.ROOT)) {
       case "G" -> amount.doubleValue();
       case "KG" -> amount.doubleValue() * 1000;
+      case "L" -> approximateVolume ? amount.doubleValue() * 1000 : null;
       default -> null;
     };
   }

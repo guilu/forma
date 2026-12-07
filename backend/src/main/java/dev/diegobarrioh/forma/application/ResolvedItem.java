@@ -1,6 +1,7 @@
 package dev.diegobarrioh.forma.application;
 
 import dev.diegobarrioh.forma.domain.NutritionTotals;
+import java.util.List;
 
 /**
  * One line of a planned meal, worked out against today's catalog (V53/V54).
@@ -18,6 +19,8 @@ import dev.diegobarrioh.forma.domain.NutritionTotals;
  * @param unresolved the id that could not be found, or null when everything resolved. A line whose
  *     food has gone is carried rather than thrown: the foreign key should make it impossible, and
  *     if it ever happens a day with one bad line should still render the rest
+ * @param ingredients the underlying catalog foods and grams required by this line (one entry for a
+ *     food item, or the scaled recipe ingredients for a dish)
  */
 public record ResolvedItem(
     /**
@@ -32,4 +35,32 @@ public record ResolvedItem(
     NutritionTotals totals,
     boolean optional,
     String notes,
-    String unresolved) {}
+    String unresolved,
+    List<IngredientNeed> ingredients) {
+
+  /** One catalog food and its required grams for this planned line. */
+  public record IngredientNeed(String foodId, double grams) {}
+
+  public ResolvedItem(
+      String foodId,
+      String label,
+      double grams,
+      NutritionTotals totals,
+      boolean optional,
+      String notes,
+      String unresolved) {
+    this(
+        foodId,
+        label,
+        grams,
+        totals,
+        optional,
+        notes,
+        unresolved,
+        foodId == null ? List.of() : List.of(new IngredientNeed(foodId, grams)));
+  }
+
+  public ResolvedItem {
+    ingredients = ingredients == null ? List.of() : List.copyOf(ingredients);
+  }
+}

@@ -56,4 +56,13 @@ class GroceryQuantityCalculatorTest {
   void neverAsksForLessThanOne() {
     assertThat(GroceryQuantityCalculator.packagesFor(0, new BigDecimal("500"), "G")).isEqualTo(1);
   }
+
+  /** Para líquidos en la compra semanal, estima botellas de 1 L (~1000 g/L) redondeando arriba. */
+  @Test
+  void packagesForCoveringEstimatesLitersForWeeklyShopping() {
+    assertThat(GroceryQuantityCalculator.packagesForCovering(1500, new BigDecimal("1"), "L"))
+        .isEqualTo(2);
+    assertThat(GroceryQuantityCalculator.packagesForCovering(500, new BigDecimal("1"), "L"))
+        .isEqualTo(1);
+  }
 }

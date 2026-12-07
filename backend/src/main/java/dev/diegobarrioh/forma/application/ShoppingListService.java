@@ -1,6 +1,8 @@
 package dev.diegobarrioh.forma.application;
 
 import dev.diegobarrioh.forma.application.ShoppingListView.Entry;
+import dev.diegobarrioh.forma.domain.FoodItem;
+import dev.diegobarrioh.forma.domain.FoodLookup;
 import dev.diegobarrioh.forma.domain.GroceryQuantityCalculator;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingList;
@@ -20,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -66,6 +69,7 @@ public class ShoppingListService {
   private final CurrentUserProvider currentUserProvider;
   private final StoreProductRepository storeProductRepository;
   private final PlannedWeekSource plannedWeek;
+  private final FoodLookup foodLookup;
 
   public ShoppingListService(
       ShoppingListRepository listRepository,
@@ -74,12 +78,32 @@ public class ShoppingListService {
       CurrentUserProvider currentUserProvider,
       StoreProductRepository storeProductRepository,
       PlannedWeekSource plannedWeek) {
+    this(
+        listRepository,
+        productRepository,
+        budgetService,
+        currentUserProvider,
+        storeProductRepository,
+        plannedWeek,
+        foodId -> Optional.empty());
+  }
+
+  @Autowired
+  public ShoppingListService(
+      ShoppingListRepository listRepository,
+      ShoppingProductRepository productRepository,
+      ShoppingBudgetService budgetService,
+      CurrentUserProvider currentUserProvider,
+      StoreProductRepository storeProductRepository,
+      PlannedWeekSource plannedWeek,
+      FoodLookup foodLookup) {
     this.listRepository = listRepository;
     this.productRepository = productRepository;
     this.budgetService = budgetService;
     this.currentUserProvider = currentUserProvider;
     this.storeProductRepository = storeProductRepository;
     this.plannedWeek = plannedWeek;
+    this.foodLookup = foodLookup;
   }
 
   /**
@@ -197,8 +221,10 @@ public class ShoppingListService {
     for (ResolvedDay day : plannedWeek.activePlanDays(userId)) {
       for (ResolvedMeal meal : day.meals()) {
         for (ResolvedItem item : meal.items()) {
-          if (item.foodId() != null) {
-            gramsByFood.merge(item.foodId(), item.grams(), Double::sum);
+          for (ResolvedItem.IngredientNeed need : item.ingredients()) {
+            if (need.foodId() != null && need.grams() > 0) {
+              gramsByFood.merge(need.foodId(), need.grams(), Double::sum);
+            }
           }
         }
       }
@@ -209,19 +235,31 @@ public class ShoppingListService {
 
     Map<String, CatalogStoreProduct> catalogByFood = new LinkedHashMap<>();
     for (CatalogStoreProduct product : storeProductRepository.findAll(null)) {
-      if (product.foodId() != null) {
-        // El primero que cubra ese alimento. Hay una cadena sola hoy; cuando haya más, esta es la
-        // línea que leerá en cuál compra cada cual.
+      if (product.foodId() != null && product.available()) {
+        // El primero disponible que cubra ese alimento. Hay una cadena sola hoy; cuando haya más,
+        // esta es la línea que leerá en cuál compra cada cual.
         catalogByFood.putIfAbsent(product.foodId(), product);
       }
     }
-    Map<String, String> ownIdByStoreProduct =
-        productRepository.findAllByOwner(userId).stream()
+    List<StoredShoppingProduct> ownerProducts = productRepository.findAllByOwner(userId);
+    Map<String, StoredShoppingProduct> ownByStoreProduct =
+        ownerProducts.stream()
             .filter(stored -> stored.product().storeProductId() != null)
             .collect(
                 Collectors.toMap(
                     stored -> stored.product().storeProductId(),
-                    StoredShoppingProduct::id,
+                    stored -> stored,
+                    (first, second) -> first));
+    Map<String, StoredShoppingProduct> customByFood =
+        ownerProducts.stream()
+            .filter(
+                stored ->
+                    stored.product().storeProductId() == null
+                        && stored.product().linkedFoodItemId() != null)
+            .collect(
+                Collectors.toMap(
+                    stored -> stored.product().linkedFoodItemId(),
+                    stored -> stored,
                     (first, second) -> first));
 
     List<ShoppingListItem> items = new ArrayList<>();
@@ -229,17 +267,28 @@ public class ShoppingListService {
         (foodId, grams) -> {
           CatalogStoreProduct product = catalogByFood.get(foodId);
           if (product == null) {
+            StoredShoppingProduct custom = customByFood.get(foodId);
+            if (custom != null) {
+              BigDecimal customPrice = custom.product().estimatedPriceEur();
+              items.add(
+                  new ShoppingListItem(custom.id(), 1, customPrice, false, ShoppingUnit.UD, null));
+              return;
+            }
             // Sin precio: nadie lo ha dicho, y un cero diría que sale gratis.
             items.add(new ShoppingListItem(foodId, 1, null, false, ShoppingUnit.UD, null));
             return;
           }
           int packages =
-              GroceryQuantityCalculator.packagesFor(
+              GroceryQuantityCalculator.packagesForCovering(
                   grams, product.packageAmount(), product.packageUnit());
-          BigDecimal price = product.priceEur();
+          StoredShoppingProduct own = ownByStoreProduct.get(product.id());
+          BigDecimal price =
+              own != null && own.product().estimatedPriceEur() != null
+                  ? own.product().estimatedPriceEur()
+                  : product.priceEur();
           items.add(
               new ShoppingListItem(
-                  ownIdByStoreProduct.getOrDefault(product.id(), product.id()),
+                  own != null ? own.id() : product.id(),
                   packages,
                   price == null ? null : price.multiply(BigDecimal.valueOf(packages)),
                   false,
@@ -295,7 +344,10 @@ public class ShoppingListService {
       StoredShoppingListItem stored, Map<String, StoredShoppingProduct> productsById) {
     String productId = stored.item().productId();
     StoredShoppingProduct product = productsById.get(productId);
-    String productName = product == null ? productId : product.product().name();
+    String productName =
+        product != null
+            ? product.product().name()
+            : foodLookup.findById(productId).map(FoodItem::name).orElse(productId);
     ShoppingCategory category =
         product == null ? ShoppingCategory.OTROS : product.product().category();
     // Servings only surface for items whose product is genuinely linked to a nutrition food
