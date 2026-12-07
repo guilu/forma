@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
-import { Icon } from '../../components/Icon';
+import { ProductThumb } from '../../components/ProductThumb';
 import { WidgetLoading } from '../../components/WidgetLoading';
 import { getShoppingList, type ShoppingList } from '../../api/shopping';
 import { shortUnitLabel, splitProductName } from '../shoppingDisplay';
@@ -56,28 +56,6 @@ export function ShoppingWidget() {
     >
       {renderContent(state)}
     </WidgetSection>
-  );
-}
-
-function ProductThumb({ imageUrl }: { readonly imageUrl?: string | null }) {
-  const [failed, setFailed] = useState(false);
-  if (imageUrl && !failed) {
-    return (
-      <span className={styles.itemIcon} aria-hidden="true">
-        <img
-          src={imageUrl}
-          alt=""
-          className={styles.itemThumb}
-          loading="lazy"
-          onError={() => setFailed(true)}
-        />
-      </span>
-    );
-  }
-  return (
-    <span className={styles.itemIcon} aria-hidden="true">
-      <Icon name="shopping" size={16} />
-    </span>
   );
 }
 

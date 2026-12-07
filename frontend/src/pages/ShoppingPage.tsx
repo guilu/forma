@@ -10,6 +10,7 @@ import { IconButton } from '../components/IconButton';
 import { LoadingState } from '../components/LoadingState';
 import { MetricCard } from '../components/MetricCard';
 import { Modal } from '../components/Modal';
+import { ProductThumb } from '../components/ProductThumb';
 import { useNotify } from '../components/NotificationProvider';
 import { SavedIndicator } from '../components/SavedIndicator';
 import { TextField } from '../components/FormField';
@@ -449,20 +450,27 @@ function renderContent(
                 {group.items.map((item) => (
                   <li key={item.id} className={styles.item}>
                     <span className={styles.product}>
-                      <span className={item.checked ? styles.checkedName : styles.productName}>
-                        {item.productName}
-                      </span>
-                      {(item.servings != null || item.packageSize || item.unitPriceEur != null) && (
-                        <span className={styles.servings}>
-                          {[
-                            item.packageSize,
-                            item.unitPriceEur != null ? `${euro(item.unitPriceEur)}/ud` : undefined,
-                            item.servings != null ? `${item.servings} raciones` : undefined,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
+                      <ProductThumb imageUrl={item.imageUrl} />
+                      <span className={styles.productText}>
+                        <span className={item.checked ? styles.checkedName : styles.productName}>
+                          {item.productName}
                         </span>
-                      )}
+                        {(item.servings != null ||
+                          item.packageSize ||
+                          item.unitPriceEur != null) && (
+                          <span className={styles.servings}>
+                            {[
+                              item.packageSize,
+                              item.unitPriceEur != null
+                                ? `${euro(item.unitPriceEur)}/ud`
+                                : undefined,
+                              item.servings != null ? `${item.servings} raciones` : undefined,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        )}
+                      </span>
                     </span>
 
                     {/* Quantity +/- controls (FOR-109/FOR-118): only catalog-backed
