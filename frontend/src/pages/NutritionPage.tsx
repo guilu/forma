@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useOptionalAuth } from '../auth/AuthContext';
 import { Button } from '../components/Button';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { TextField } from '../components/FormField';
@@ -26,6 +27,7 @@ import {
   type PlannedMealState,
 } from '../api/nutrition';
 import { LogMealForm } from './nutrition/LogMealForm';
+import { AdminPage } from './AdminPage';
 import { formatShortDate } from './dateLabel';
 import { localIsoDate } from './localIsoDate';
 import { usePlannedMealToggle } from './usePlannedMealToggle';
@@ -117,10 +119,12 @@ interface NutritionDayViewProps {
 
 function NutritionDayView({ date, label, isToday, logging, onCloseLog }: NutritionDayViewProps) {
   const notify = useNotify();
+  const auth = useOptionalAuth();
+  const isAdmin = auth?.user?.role === 'ADMIN';
   const [retryToken, setRetryToken] = useState(0);
   const [state, setState] = useState<State>({ status: 'loading' });
   const [consumption, setConsumption] = useState<DayConsumption | undefined>(undefined);
-  const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
+  const [viewMode, setViewMode] = useState<'day' | 'week' | 'admin'>('day');
   const [editing, setEditing] = useState<LoggedEntry>();
   const [deleting, setDeleting] = useState<LoggedEntry>();
   const [deletePending, setDeletePending] = useState(false);
@@ -203,8 +207,19 @@ function NutritionDayView({ date, label, isToday, logging, onCloseLog }: Nutriti
         <Chip semantics="tab" selected={viewMode === 'week'} onClick={() => setViewMode('week')}>
           Semana
         </Chip>
+        {isAdmin && (
+          <Chip
+            semantics="tab"
+            selected={viewMode === 'admin'}
+            onClick={() => setViewMode('admin')}
+          >
+            Administrar
+          </Chip>
+        )}
       </div>
-      {viewMode === 'week' ? (
+      {viewMode === 'admin' && isAdmin ? (
+        <AdminPage embedded />
+      ) : viewMode === 'week' ? (
         <NutritionWeekView date={date} />
       ) : (
         renderContent(state, consumption, () => setRetryToken((token) => token + 1), {
@@ -213,7 +228,7 @@ function NutritionDayView({ date, label, isToday, logging, onCloseLog }: Nutriti
         })
       )}
 
-      {consumption && (
+      {viewMode !== 'admin' && consumption && (
         <Card title="Comidas registradas" headingLevel={2}>
           {consumption.entries.length === 0 ? (
             <p className={styles.subtitle}>Todavía no hay comidas registradas para este día.</p>

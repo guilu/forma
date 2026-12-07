@@ -35,18 +35,18 @@ import styles from './AdminPage.module.css';
  */
 const TABS = [
   { key: 'macros', label: 'Macros', action: '+ Alimento' },
+  // No add action: the set of categories is closed by the database's own
+  // constraints, so this tab renames and re-draws them and nothing else.
+  { key: 'categorias', label: 'Categorías', action: undefined },
   { key: 'compra', label: 'Compra', action: '+ Producto' },
   // Recetas are built FROM the food catalog, so they sit after it: a dish cannot
   // exist before the foods it is made of.
   { key: 'recetas', label: 'Recetas', action: '+ Receta' },
-  // No add action: the set of categories is closed by the database's own
-  // constraints, so this tab renames and re-draws them and nothing else.
-  { key: 'categorias', label: 'Categorías', action: undefined },
 ] as const;
 
 type TabKey = (typeof TABS)[number]['key'];
 
-export function AdminPage() {
+export function AdminPage({ embedded = false }: { readonly embedded?: boolean }) {
   const [active, setActive] = useState<TabKey>('macros');
   // The add action lives in the header, beside the title, so it does not push the
   // table a row down on a phone. Only this component knows which tab is open, so
@@ -64,7 +64,11 @@ export function AdminPage() {
     <div className={styles.wrapper}>
       <header className={styles.header}>
         <div className={styles.titles}>
-          <h1 className={styles.title}>Administrar</h1>
+          {embedded ? (
+            <h2 className={styles.title}>Administrar</h2>
+          ) : (
+            <h1 className={styles.title}>Administrar</h1>
+          )}
           <p className={styles.subtitle}>Catálogos compartidos por toda la aplicación.</p>
         </div>
         {tab.action && (

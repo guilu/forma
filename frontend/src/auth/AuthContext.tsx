@@ -99,6 +99,10 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
+export function useOptionalAuth(): AuthState | null {
+  return useContext(AuthContext);
+}
+
 export function useAuth(): AuthState {
   const context = useContext(AuthContext);
   if (!context) throw new Error('useAuth must be used within an AuthProvider');
