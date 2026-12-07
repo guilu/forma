@@ -88,6 +88,36 @@ export function getNutritionDay(
   return client.request<NutritionDay>(`/api/v1/nutrition/days/${encodeURIComponent(type)}`);
 }
 
+/** Fetches the planned nutrition day for an exact calendar date (`YYYY-MM-DD`). */
+export function getNutritionDayByDate(
+  date: string,
+  client: ApiClient = apiClient,
+): Promise<NutritionDay> {
+  return client.request<NutritionDay>(`/api/v1/nutrition/day?date=${encodeURIComponent(date)}`);
+}
+
+export interface NutritionWeekDay {
+  readonly weekNumber: number;
+  readonly dayNumber: number;
+  readonly date: string;
+  readonly day: NutritionDay;
+}
+
+export interface NutritionWeek {
+  readonly weekStartDate: string;
+  readonly weekNumber: number | null;
+  readonly days: readonly NutritionWeekDay[];
+}
+
+/** Fetches all planned days for the calendar week containing `date`. */
+export function getNutritionWeek(
+  date?: string,
+  client: ApiClient = apiClient,
+): Promise<NutritionWeek> {
+  const query = date ? `?date=${encodeURIComponent(date)}` : '';
+  return client.request<NutritionWeek>(`/api/v1/nutrition/week${query}`);
+}
+
 /**
  * What a day's consumption looks like (FOR-127/FOR-134, plan adherence added by
  * V55).

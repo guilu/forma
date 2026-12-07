@@ -313,4 +313,24 @@ class NutritionControllerTest {
         TargetComparison.of(totals, targets),
         List.of(breakfast, recovery));
   }
+
+  @Test
+  void returnsPlannedDayAndWeekByDate() throws Exception {
+    java.time.LocalDate date = java.time.LocalDate.of(2026, 7, 8);
+    when(planReader.dayForDate(SOMEBODY, date)).thenReturn(Optional.of(runningDay()));
+    when(planReader.weekForDate(SOMEBODY, date)).thenReturn(List.of(runningDay()));
+
+    mockMvc
+        .perform(get("/api/v1/nutrition/day?date=2026-07-08"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.type").value("RUNNING"))
+        .andExpect(jsonPath("$.meals[0].name").value("Desayuno"));
+
+    mockMvc
+        .perform(get("/api/v1/nutrition/week?date=2026-07-08"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.weekStartDate").value("2026-07-06"))
+        .andExpect(jsonPath("$.days[0].dayNumber").value(1))
+        .andExpect(jsonPath("$.days[0].day.type").value("RUNNING"));
+  }
 }

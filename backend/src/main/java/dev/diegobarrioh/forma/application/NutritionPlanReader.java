@@ -12,6 +12,7 @@ import dev.diegobarrioh.forma.domain.UserProfile;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -114,6 +115,69 @@ public class NutritionPlanReader
   @Override
   public Optional<ResolvedDay> dayOfType(UUID userId, NutritionDayType type) {
     return findDayByType(userId, type);
+  }
+
+  /**
+   * What the active plan says about {@code date}: matches exact calendar date when the plan has a
+   * {@code startDate} covering {@code date}, or falls back to week 1's matching weekday for
+   * single-week templates / undated plans.
+   */
+  @Override
+  public Optional<ResolvedDay> dayForDate(UUID userId, LocalDate date) {
+    if (date == null) {
+      return Optional.empty();
+    }
+    return plans
+        .findActive(userId)
+        .flatMap(
+            plan -> {
+              if (plan.startDate() != null) {
+                Optional<PlanDay> exact =
+                    plan.days().stream()
+                        .filter(
+                            day ->
+                                day.dateWithin(plan.startDate())
+                                    .filter(d -> d.equals(date))
+                                    .isPresent())
+                        .findFirst();
+                if (exact.isPresent()) {
+                  return exact.map(day -> resolve(plan, day));
+                }
+              }
+              boolean isSingleWeek = plan.days().stream().allMatch(day -> day.weekNumber() == 1);
+              if (isSingleWeek || plan.startDate() == null) {
+                int targetDayNumber = date.getDayOfWeek().getValue();
+                return plan.days().stream()
+                    .filter(day -> day.weekNumber() == 1 && day.dayNumber() == targetDayNumber)
+                    .findFirst()
+                    .map(day -> resolve(plan, day));
+              }
+              return Optional.empty();
+            });
+  }
+
+  /** The 7 days of the active plan for the calendar week containing {@code date}. */
+  public List<ResolvedDay> weekForDate(UUID userId, LocalDate date) {
+    LocalDate target = date != null ? date : LocalDate.now(clock);
+    return plans
+        .findActive(userId)
+        .map(
+            plan -> {
+              List<PlanDay> dated =
+                  PlanWeekSelector.currentWeek(plan.days(), plan.startDate(), target);
+              List<PlanDay> selected =
+                  !dated.isEmpty()
+                      ? dated
+                      : (plan.days().stream().allMatch(day -> day.weekNumber() == 1)
+                              || plan.startDate() == null)
+                          ? plan.days().stream().filter(day -> day.weekNumber() == 1).toList()
+                          : List.of();
+              return selected.stream()
+                  .sorted(Comparator.comparingInt(PlanDay::dayNumber))
+                  .map(day -> resolve(plan, day))
+                  .toList();
+            })
+        .orElse(List.of());
   }
 
   /**

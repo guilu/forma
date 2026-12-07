@@ -1,6 +1,7 @@
 package dev.diegobarrioh.forma.application;
 
 import dev.diegobarrioh.forma.domain.NutritionDayType;
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,4 +26,12 @@ public interface PlannedDaySource {
    * @return empty when the user has no active plan, or none of it classifies a day that way
    */
   Optional<ResolvedDay> dayOfType(UUID userId, NutritionDayType type);
+
+  /**
+   * The planned day matching {@code date} in the user's active plan (by calendar date for
+   * multi-week plans, or by weekday for single-week templates).
+   */
+  default Optional<ResolvedDay> dayForDate(UUID userId, LocalDate date) {
+    return Optional.empty();
+  }
 }

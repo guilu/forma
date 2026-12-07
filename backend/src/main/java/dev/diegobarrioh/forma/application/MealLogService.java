@@ -187,8 +187,9 @@ public class MealLogService {
     // The target comes from the user's ACTIVE PLAN rather than from constants in the jar (V53/V54).
     // Same shape of answer as before — a target for this kind of day, or null — but it is now a
     // target somebody can edit, and null is now a real state (no plan yet) rather than a fail-safe.
+    UUID userId = currentUserProvider.currentUserId();
     Optional<ResolvedDay> planned =
-        planDays.dayOfType(currentUserProvider.currentUserId(), dayType);
+        planDays.dayForDate(userId, date).or(() -> planDays.dayOfType(userId, dayType));
     MacroTargets target = planned.map(ResolvedDay::targets).orElse(null);
     TargetComparison comparison = TargetComparison.of(consumed, target);
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
+import { Chip } from '../components/Chip';
 import { NutritionRings, RING_ARCS } from '../components/NutritionRings';
 import { measure, grams } from '../format/measures';
 import { NoPlanEmptyState } from '../components/NoPlanEmptyState';
@@ -12,10 +13,12 @@ import { Modal } from '../components/Modal';
 import { useNotify } from '../components/NotificationProvider';
 import {
   getDayConsumption,
-  getNutritionDay,
+  getNutritionDayByDate,
+  getNutritionWeek,
   type DayConsumption,
   type NutritionDay,
   type NutritionMeal,
+  type NutritionWeek,
   type PlannedMealState,
 } from '../api/nutrition';
 import { LogMealForm } from './nutrition/LogMealForm';
@@ -75,6 +78,7 @@ export function NutritionPage() {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [consumption, setConsumption] = useState<DayConsumption | undefined>(undefined);
   const [logging, setLogging] = useState(false);
+  const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
 
   const reloadConsumption = useCallback(() => {
     return getDayConsumption(todayIso).then((day) => {
@@ -102,7 +106,7 @@ export function NutritionPage() {
           setState({ status: 'empty' });
           return undefined;
         }
-        return getNutritionDay(day.dayType.toLowerCase());
+        return getNutritionDayByDate(todayIso);
       })
       .then((day) => {
         if (active && day) {
@@ -117,13 +121,15 @@ export function NutritionPage() {
     return () => {
       active = false;
     };
-  }, [reloadConsumption, retryToken]);
+  }, [reloadConsumption, retryToken, todayIso]);
 
   return (
     <div className={styles.wrapper}>
       <header className={styles.header}>
         <div className={styles.titles}>
-          <h1 className={styles.title}>Tu Nutrición de Hoy</h1>
+          <h1 className={styles.title}>
+            {viewMode === 'week' ? 'Menú semanal' : 'Tu Nutrición de Hoy'}
+          </h1>
           <p className={styles.subtitle}>{todayLabel} · Sigue el plan para alcanzar tu objetivo.</p>
         </div>
         <Button variant="accent" type="button" onClick={() => setLogging(true)}>
@@ -131,10 +137,23 @@ export function NutritionPage() {
         </Button>
       </header>
 
-      {renderContent(state, consumption, () => setRetryToken((token) => token + 1), {
-        marking,
-        onToggle: toggleEaten,
-      })}
+      <div role="tablist" aria-label="Vista de nutrición" className={styles.viewTabs}>
+        <Chip semantics="tab" selected={viewMode === 'day'} onClick={() => setViewMode('day')}>
+          Hoy
+        </Chip>
+        <Chip semantics="tab" selected={viewMode === 'week'} onClick={() => setViewMode('week')}>
+          Semana
+        </Chip>
+      </div>
+
+      {viewMode === 'week' ? (
+        <NutritionWeekView date={todayIso} />
+      ) : (
+        renderContent(state, consumption, () => setRetryToken((token) => token + 1), {
+          marking,
+          onToggle: toggleEaten,
+        })
+      )}
 
       {/* El único acceso a los planes: no está en la navegación lateral, así que quitarlo de aquí
           los dejaría inalcanzables. */}
@@ -409,5 +428,97 @@ function MealCard({
         </span>
       </label>
     </article>
+  );
+}
+
+const WEEKDAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+const DAY_TYPE_LABELS: Record<string, string> = {
+  RUNNING: 'Carrera',
+  STRENGTH: 'Fuerza',
+  REST: 'Descanso',
+};
+
+function NutritionWeekView({ date }: { readonly date: string }) {
+  const [week, setWeek] = useState<NutritionWeek>();
+  const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading');
+
+  useEffect(() => {
+    let active = true;
+    setStatus('loading');
+    getNutritionWeek(date)
+      .then((data) => {
+        if (active) {
+          setWeek(data);
+          setStatus('ready');
+        }
+      })
+      .catch(() => {
+        if (active) setStatus('error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [date]);
+
+  if (status === 'loading') {
+    return <LoadingState message="Cargando el menú semanal…" />;
+  }
+  if (status === 'error' || !week) {
+    return <ErrorState message="No se pudo cargar el menú de esta semana." />;
+  }
+  if (week.days.length === 0) {
+    return <NoPlanEmptyState />;
+  }
+
+  return (
+    <section className={styles.meals} aria-label="Menú semanal">
+      <div className={styles.mealsHead}>
+        <h2 className={styles.mealsTitle}>
+          {week.weekNumber ? `Semana ${week.weekNumber} del plan` : 'Menú de la semana'}
+        </h2>
+        <p className={styles.mealsCount}>{week.days.length} días</p>
+      </div>
+      <ol className={styles.mealList}>
+        {week.days.map((entry) => {
+          const dayLabel = WEEKDAY_NAMES[entry.dayNumber - 1] ?? `Día ${entry.dayNumber}`;
+          const typeLabel = DAY_TYPE_LABELS[entry.day.type] ?? entry.day.type;
+          const targetKcal = entry.day.targets?.calories ?? 0;
+          const totalKcal = entry.day.totals?.calories ?? 0;
+          return (
+            <li key={`${entry.weekNumber}-${entry.dayNumber}`}>
+              <Card>
+                <div className={styles.weekDayHeader}>
+                  <div>
+                    <h3 className={styles.mealName}>
+                      {dayLabel} · {typeLabel}
+                    </h3>
+                    <p className={styles.subtitle}>
+                      {measure(totalKcal)} kcal
+                      {targetKcal > 0 ? ` / ${measure(targetKcal)} kcal objetivo` : ''} · P{' '}
+                      {measure(entry.day.totals.proteinG)}g · C {measure(entry.day.totals.carbsG)}g
+                      · G {measure(entry.day.totals.fatG)}g
+                    </p>
+                  </div>
+                </div>
+                {entry.day.notes && <p className={styles.dayNotes}>{entry.day.notes}</p>}
+                <ul className={styles.itemList}>
+                  {entry.day.meals.map((meal) => (
+                    <li key={meal.id} className={styles.item}>
+                      <span className={styles.itemFood}>
+                        <strong>{MEAL_LABELS[meal.mealType] ?? meal.mealType}:</strong>{' '}
+                        {meal.items.length > 0
+                          ? meal.items.map((it) => `${it.food} ${grams(it.quantityG)}`).join(', ')
+                          : (meal.instructions ?? meal.name)}
+                      </span>
+                      <span className={styles.itemNote}>{measure(meal.totals.calories)} kcal</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }

@@ -316,6 +316,22 @@ class NutritionPlanReaderTest {
     assertThat(week).extracting(ResolvedDay::dayNumber).containsExactly(1, 2, 3, 4, 5, 6, 7);
   }
 
+  @Test
+  void dayForDateResolvesExactWeekdayInsteadOfFirstMatchingDayType() {
+    startTheSeededPlan();
+
+    // Wednesday (dayNumber = 3) in V56 has "Running suave", whereas Monday (dayNumber = 1) has
+    // "Running 4-5 km".
+    ResolvedDay wednesday =
+        reader.dayForDate(USER, java.time.LocalDate.of(2026, 7, 8)).orElseThrow();
+    assertThat(wednesday.dayNumber()).isEqualTo(3);
+    assertThat(wednesday.notes()).isEqualTo("Running suave");
+
+    List<ResolvedDay> week = reader.weekForDate(USER, java.time.LocalDate.of(2026, 7, 8));
+    assertThat(week).hasSize(7);
+    assertThat(week).extracting(ResolvedDay::dayNumber).containsExactly(1, 2, 3, 4, 5, 6, 7);
+  }
+
   /**
    * Switches on the plan the migrations seed as a DRAFT (V58), for tests that are about what the
    * ACTIVE plan answers rather than about the acceptance itself.

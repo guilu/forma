@@ -6,7 +6,8 @@ import { NutritionPage } from './NutritionPage';
 import { NotificationProvider } from '../components/NotificationProvider';
 import {
   getDayConsumption,
-  getNutritionDay,
+  getNutritionDayByDate,
+  getNutritionWeek,
   logPlannedMealAsPlanned,
   unmarkPlannedMeal,
   type DayConsumption,
@@ -15,13 +16,16 @@ import {
 
 vi.mock('../api/nutrition', () => ({
   getNutritionDay: vi.fn(),
+  getNutritionDayByDate: vi.fn(),
+  getNutritionWeek: vi.fn(),
   getDayConsumption: vi.fn(),
   logMeal: vi.fn(),
   logPlannedMealAsPlanned: vi.fn(),
   unmarkPlannedMeal: vi.fn(),
 }));
 
-const getDayMock = vi.mocked(getNutritionDay);
+const getDayMock = vi.mocked(getNutritionDayByDate);
+const getWeekMock = vi.mocked(getNutritionWeek);
 const getConsumptionMock = vi.mocked(getDayConsumption);
 const logAsPlannedMock = vi.mocked(logPlannedMealAsPlanned);
 const unmarkMock = vi.mocked(unmarkPlannedMeal);
@@ -156,10 +160,10 @@ describe('NutritionPage', () => {
    * the plan is asked for THAT. This is what stops the two halves of the page describing different
    * days, which is exactly what the old selector allowed.
    */
-  it('asks the plan for the kind of day the server says today is', async () => {
+  it('asks the plan for today by exact date instead of only day type', async () => {
     renderPage();
 
-    await waitFor(() => expect(getDayMock).toHaveBeenCalledWith('strength'));
+    await waitFor(() => expect(getDayMock).toHaveBeenCalledWith('2026-08-07'));
     expect(screen.queryByRole('radiogroup', { name: 'Tipo de día' })).not.toBeInTheDocument();
   });
 
@@ -516,5 +520,25 @@ describe('NutritionPage', () => {
     renderPage();
 
     expect(await screen.findByText('sin azúcar')).toBeInTheDocument();
+  });
+
+  it('switches to the weekly menu tab and displays each planned day', async () => {
+    getWeekMock.mockResolvedValue({
+      weekStartDate: '2026-08-03',
+      weekNumber: 1,
+      days: [
+        { weekNumber: 1, dayNumber: 1, date: '2026-08-03', day: { ...richDay, type: 'RUNNING' } },
+        { weekNumber: 1, dayNumber: 3, date: '2026-08-05', day: strengthDay },
+      ],
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Bowl de Yogur Proteico y Fruta');
+
+    await user.click(screen.getByRole('tab', { name: 'Semana' }));
+
+    expect(await screen.findByRole('heading', { name: 'Semana 1 del plan' })).toBeInTheDocument();
+    expect(screen.getByText(/Lunes · Carrera/)).toBeInTheDocument();
+    expect(screen.getByText(/Miércoles · Fuerza/)).toBeInTheDocument();
   });
 });

@@ -452,6 +452,18 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
     },
   ],
   ['/api/v1/nutrition/days/running', NUTRITION_DAY],
+  ['/api/v1/nutrition/day', NUTRITION_DAY],
+  [
+    '/api/v1/nutrition/week',
+    {
+      weekStartDate: '2026-08-03',
+      weekNumber: 1,
+      days: [
+        { weekNumber: 1, dayNumber: 1, date: '2026-08-03', day: NUTRITION_DAY },
+        { weekNumber: 1, dayNumber: 2, date: '2026-08-04', day: NUTRITION_DAY },
+      ],
+    },
+  ],
   // Matched on the pathname, so the `?date=` the page sends does not have to be guessed here.
   ['/api/v1/nutrition/consumption', NUTRITION_CONSUMPTION],
   ['/api/v1/nutrition/plans', NUTRITION_PLANS],
