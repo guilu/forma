@@ -60,6 +60,11 @@ public class NutritionPlanService {
         .orElseThrow(() -> new NotFoundException("No existe el plan: " + planId));
   }
 
+  /** One of this user's plans, or empty when absent or owned by somebody else. */
+  public Optional<NutritionPlan> findOptional(UUID userId, UUID planId) {
+    return repository.findById(userId, planId);
+  }
+
   /** The plan this user is currently following, if they have one. */
   public Optional<NutritionPlan> findActive(UUID userId) {
     return repository.findActive(userId);

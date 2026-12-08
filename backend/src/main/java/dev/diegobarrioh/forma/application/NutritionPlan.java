@@ -2,6 +2,7 @@ package dev.diegobarrioh.forma.application;
 
 import dev.diegobarrioh.forma.domain.MainGoal;
 import dev.diegobarrioh.forma.domain.PlanStatus;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
@@ -29,6 +30,8 @@ import java.util.UUID;
  * @param targets what it was asked to hit; never null, possibly unset
  * @param generation how it came to exist; never null
  * @param days its days, in order
+ * @param updatedAt when the plan was last written or had its status changed; null before
+ *     persistence
  */
 public record NutritionPlan(
     UUID id,
@@ -41,7 +44,35 @@ public record NutritionPlan(
     LocalDate endDate,
     PlanTargets targets,
     PlanGeneration generation,
-    List<PlanDay> days) {
+    List<PlanDay> days,
+    Instant updatedAt) {
+
+  public NutritionPlan(
+      UUID id,
+      UUID userId,
+      String name,
+      String description,
+      MainGoal objective,
+      PlanStatus status,
+      LocalDate startDate,
+      LocalDate endDate,
+      PlanTargets targets,
+      PlanGeneration generation,
+      List<PlanDay> days) {
+    this(
+        id,
+        userId,
+        name,
+        description,
+        objective,
+        status,
+        startDate,
+        endDate,
+        targets,
+        generation,
+        days,
+        null);
+  }
 
   public NutritionPlan {
     Objects.requireNonNull(userId, "userId must not be null");
