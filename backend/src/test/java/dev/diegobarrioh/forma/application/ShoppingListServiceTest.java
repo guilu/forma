@@ -669,15 +669,20 @@ class ShoppingListServiceTest {
     }
   }
 
-  /** Un producto del catálogo que cubre un alimento, con el envase que declara la tienda. */
+  /** Un producto del catálogo que cubre un alimento, con nombre y envase configurables. */
   private static CatalogStoreProduct catalogProductFor(
-      String id, String foodId, String packageAmount, String packageUnit, String price) {
+      String id,
+      String name,
+      String foodId,
+      String packageAmount,
+      String packageUnit,
+      String price) {
     return new CatalogStoreProduct(
         id,
         "MERCADONA",
-        "Producto " + id,
+        name,
         foodId,
-        packageAmount + " " + packageUnit,
+        packageAmount == null || packageUnit == null ? null : packageAmount + " " + packageUnit,
         price == null ? null : new BigDecimal(price),
         null,
         ShoppingCategory.CEREALES_Y_LEGUMBRES,
@@ -691,6 +696,12 @@ class ShoppingListServiceTest {
         true,
         null,
         null);
+  }
+
+  /** Un producto del catálogo que cubre un alimento, con el envase que declara la tienda. */
+  private static CatalogStoreProduct catalogProductFor(
+      String id, String foodId, String packageAmount, String packageUnit, String price) {
+    return catalogProductFor(id, "Producto " + id, foodId, packageAmount, packageUnit, price);
   }
 
   private static ResolvedDay dayEating(String foodId, double grams) {
@@ -923,6 +934,102 @@ class ShoppingListServiceTest {
               assertThat(item.productName()).isEqualTo("Lentejas");
               assertThat(item.estimatedCostEur()).isNull();
             });
+  }
+
+  /**
+   * Con dos productos para el mismo alimento y uno sin cantidad declarada, gana siempre el que
+   * declara un envase convertible a gramos, sin importar el orden devuelto por el repositorio.
+   *
+   * <p>Caso banana: 360 g con envases de 0.170 kg son siempre 3 envases, nunca 1.
+   */
+  @Test
+  void prefersProductWithConvertiblePackageOverUnquantifiedDuplicateRegardlessOfOrder() {
+    CatalogStoreProduct withoutAmount =
+        catalogProductFor("mercadona-3819", "Plátanos", "banana", null, null, "0.36");
+    CatalogStoreProduct withWeight =
+        catalogProductFor("mercadona-banana", "Plátanos", "banana", "0.170", "KG", "0.36");
+    List<ResolvedDay> week = List.of(dayEating("banana", 360));
+
+    ShoppingListView unquantifiedFirst =
+        serviceFollowing(week, List.of(withoutAmount, withWeight)).regenerate();
+    ShoppingListView quantifiedFirst =
+        serviceFollowing(week, List.of(withWeight, withoutAmount)).regenerate();
+
+    for (ShoppingListView view : List.of(unquantifiedFirst, quantifiedFirst)) {
+      assertThat(view.items())
+          .singleElement()
+          .satisfies(
+              item -> {
+                assertThat(item.productId()).isEqualTo("mercadona-banana");
+                assertThat(item.quantity()).isEqualTo(3);
+              });
+    }
+  }
+
+  /**
+   * Un producto con envase convertible gana también frente a otro que ordena antes por nombre pero
+   * no declara peso (caso almonds-walnuts).
+   */
+  @Test
+  void prefersConvertiblePackageOverAlphabeticallyEarlierProductWithoutAmount() {
+    CatalogStoreProduct unquantifiedEarlierName =
+        catalogProductFor(
+            "mercadona-almendra",
+            "Almendra natural Hacendado",
+            "almonds-walnuts",
+            null,
+            null,
+            "2.90");
+    CatalogStoreProduct quantifiedLaterName =
+        catalogProductFor(
+            "mercadona-almonds-walnuts",
+            "Cocktail frutos secos",
+            "almonds-walnuts",
+            "200",
+            "G",
+            "2.50");
+    List<ResolvedDay> week = List.of(dayEating("almonds-walnuts", 350));
+
+    ShoppingListView view =
+        serviceFollowing(week, List.of(unquantifiedEarlierName, quantifiedLaterName)).regenerate();
+
+    assertThat(view.items())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.productId()).isEqualTo("mercadona-almonds-walnuts");
+              assertThat(item.quantity()).isEqualTo(2);
+            });
+  }
+
+  /**
+   * Si varios productos disponibles tienen envase convertible para el mismo alimento, el desempate
+   * por {@code id} garantiza el mismo resultado en cualquier orden y al regenerar dos veces.
+   */
+  @Test
+  void breaksTiesDeterministicallyByIdAndRepeatsIdenticalResult() {
+    CatalogStoreProduct higherId =
+        catalogProductFor("mercadona-banana-z", "Plátanos", "banana", "0.500", "KG", "1.10");
+    CatalogStoreProduct lowerId =
+        catalogProductFor("mercadona-banana-a", "Plátanos", "banana", "0.170", "KG", "0.36");
+    List<ResolvedDay> week = List.of(dayEating("banana", 360));
+
+    ShoppingListService svcReverseOrder = serviceFollowing(week, List.of(higherId, lowerId));
+    ShoppingListView firstRun = svcReverseOrder.regenerate();
+    ShoppingListView secondRun = svcReverseOrder.regenerate();
+    ShoppingListView forwardOrderRun =
+        serviceFollowing(week, List.of(lowerId, higherId)).regenerate();
+
+    for (ShoppingListView view : List.of(firstRun, secondRun, forwardOrderRun)) {
+      assertThat(view.items())
+          .singleElement()
+          .satisfies(
+              item -> {
+                assertThat(item.productId()).isEqualTo("mercadona-banana-a");
+                assertThat(item.quantity()).isEqualTo(3);
+                assertThat(item.estimatedCostEur()).isEqualByComparingTo("1.08");
+              });
+    }
   }
 
   @Test

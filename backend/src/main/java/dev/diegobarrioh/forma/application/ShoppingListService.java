@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +63,18 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class ShoppingListService {
+
+  /**
+   * Orden de preferencia cuando varios productos disponibles cubren el mismo alimento: primero los
+   * que declaran un envase convertible a gramos (para calcular envases reales en vez de caer a 1),
+   * y a igualdad, desempate estable por {@code id}.
+   */
+  private static final Comparator<CatalogStoreProduct> PREFERRED_CATALOG_PRODUCT =
+      Comparator.comparing(
+              (CatalogStoreProduct product) ->
+                  !GroceryQuantityCalculator.isCoverablePackage(
+                      product.packageAmount(), product.packageUnit()))
+          .thenComparing(CatalogStoreProduct::id, Comparator.nullsLast(Comparator.naturalOrder()));
 
   private final ShoppingListRepository listRepository;
   private final ShoppingProductRepository productRepository;
@@ -241,9 +254,14 @@ public class ShoppingListService {
     Map<String, CatalogStoreProduct> catalogByFood = new LinkedHashMap<>();
     for (CatalogStoreProduct product : storeProductRepository.findAll(null)) {
       if (product.foodId() != null && product.available()) {
-        // El primero disponible que cubra ese alimento. Hay una cadena sola hoy; cuando haya más,
-        // esta es la línea que leerá en cuál compra cada cual.
-        catalogByFood.putIfAbsent(product.foodId(), product);
+        // Entre varios productos disponibles para el mismo alimento, preferimos el que declara un
+        // envase convertible a gramos y desempatamos de forma estable por id para no depender del
+        // orden de la consulta.
+        catalogByFood.merge(
+            product.foodId(),
+            product,
+            (current, candidate) ->
+                PREFERRED_CATALOG_PRODUCT.compare(candidate, current) < 0 ? candidate : current);
       }
     }
     List<StoredShoppingProduct> ownerProducts = productRepository.findAllByOwner(userId);
