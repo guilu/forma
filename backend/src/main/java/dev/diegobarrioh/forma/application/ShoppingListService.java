@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,12 +57,24 @@ import org.springframework.stereotype.Service;
  * regeneration aggregates their required grams and asks for enough whole catalog packages to cover
  * them. Until the remaining plan-to-shopping rules are specified, a plan with no resolvable food
  * items falls back to the previous catalog behavior: one item per product, quantity 1 and the
- * product's current estimated price. In either path checked state resets, {@code
- * weekStartDate}/{@code status} stay unchanged, and the items plus {@code generatedAt} are
- * replaced.
+ * product's current estimated price. In either path checked state resets, {@code status} stays
+ * unchanged, {@code weekStartDate} advances to the Monday of the current UTC week, and the items
+ * plus {@code generatedAt} are replaced.
  */
 @Service
 public class ShoppingListService {
+
+  /**
+   * Orden de preferencia cuando varios productos disponibles cubren el mismo alimento: primero los
+   * que declaran un envase convertible a gramos (para calcular envases reales en vez de caer a 1),
+   * y a igualdad, desempate estable por {@code id}.
+   */
+  private static final Comparator<CatalogStoreProduct> PREFERRED_CATALOG_PRODUCT =
+      Comparator.comparing(
+              (CatalogStoreProduct product) ->
+                  !GroceryQuantityCalculator.isCoverablePackage(
+                      product.packageAmount(), product.packageUnit()))
+          .thenComparing(CatalogStoreProduct::id, Comparator.nullsLast(Comparator.naturalOrder()));
 
   private final ShoppingListRepository listRepository;
   private final ShoppingProductRepository productRepository;
@@ -162,10 +175,10 @@ public class ShoppingListService {
 
   /**
    * Rebuilds the active list from the active nutrition plan when it yields food items, otherwise
-   * from the current product catalog. Resets checked state and stamps a new {@code generatedAt}. An
-   * empty product catalog produces a valid, empty list (spec edge case).
-   *
-   * @throws NotFoundException if there is no active list to regenerate
+   * from the current product catalog. Resets checked state, updates {@code weekStartDate} to the
+   * Monday of the current UTC week and stamps a new {@code generatedAt}. An empty product catalog
+   * produces a valid, empty list (spec edge case). An account without an active list gets one
+   * created.
    */
   public ShoppingListView regenerate() {
     UUID userId = currentUserProvider.currentUserId();
@@ -240,9 +253,14 @@ public class ShoppingListService {
     Map<String, CatalogStoreProduct> catalogByFood = new LinkedHashMap<>();
     for (CatalogStoreProduct product : storeProductRepository.findAll(null)) {
       if (product.foodId() != null && product.available()) {
-        // El primero disponible que cubra ese alimento. Hay una cadena sola hoy; cuando haya más,
-        // esta es la línea que leerá en cuál compra cada cual.
-        catalogByFood.putIfAbsent(product.foodId(), product);
+        // Entre varios productos disponibles para el mismo alimento, preferimos el que declara un
+        // envase convertible a gramos y desempatamos de forma estable por id para no depender del
+        // orden de la consulta.
+        catalogByFood.merge(
+            product.foodId(),
+            product,
+            (current, candidate) ->
+                PREFERRED_CATALOG_PRODUCT.compare(candidate, current) < 0 ? candidate : current);
       }
     }
     List<StoredShoppingProduct> ownerProducts = productRepository.findAllByOwner(userId);

@@ -30,8 +30,9 @@ public interface ShoppingListRepository {
   Optional<StoredShoppingListItem> setChecked(UUID userId, String itemId, boolean checked);
 
   /**
-   * Replaces {@code userId}'s active list's items and stamps {@code generatedAt} (FOR-109); empty
-   * if that owner has no active list to regenerate.
+   * Replaces {@code userId}'s active list's items, updates {@code week_start_date} to the Monday of
+   * {@code generatedAt}'s UTC week and stamps {@code generatedAt} (FOR-109), creating the first
+   * active list if that owner has none yet.
    */
   Optional<ActiveShoppingList> regenerate(
       UUID userId, List<ShoppingListItem> items, Instant generatedAt);

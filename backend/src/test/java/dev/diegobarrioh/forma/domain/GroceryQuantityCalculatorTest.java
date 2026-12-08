@@ -65,4 +65,19 @@ class GroceryQuantityCalculatorTest {
     assertThat(GroceryQuantityCalculator.packagesForCovering(500, new BigDecimal("1"), "L"))
         .isEqualTo(1);
   }
+
+  /** Solo los envases con cantidad positiva en G, KG o L sirven para calcular envases semanales. */
+  @Test
+  void isCoverablePackageRecognizesConvertibleUnitsWithPositiveAmount() {
+    assertThat(GroceryQuantityCalculator.isCoverablePackage(new BigDecimal("0.170"), "KG"))
+        .isTrue();
+    assertThat(GroceryQuantityCalculator.isCoverablePackage(new BigDecimal("200"), "g")).isTrue();
+    assertThat(GroceryQuantityCalculator.isCoverablePackage(new BigDecimal("1"), "L")).isTrue();
+
+    assertThat(GroceryQuantityCalculator.isCoverablePackage(null, null)).isFalse();
+    assertThat(GroceryQuantityCalculator.isCoverablePackage(new BigDecimal("500"), null)).isFalse();
+    assertThat(GroceryQuantityCalculator.isCoverablePackage(new BigDecimal("0"), "G")).isFalse();
+    assertThat(GroceryQuantityCalculator.isCoverablePackage(new BigDecimal("-1"), "KG")).isFalse();
+    assertThat(GroceryQuantityCalculator.isCoverablePackage(new BigDecimal("12"), "UD")).isFalse();
+  }
 }

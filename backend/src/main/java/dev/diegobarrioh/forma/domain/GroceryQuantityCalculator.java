@@ -52,6 +52,15 @@ public final class GroceryQuantityCalculator {
   }
 
   /**
+   * Indica si el envase declara una cantidad positiva y una unidad que {@link #packagesForCovering}
+   * puede convertir a gramos ({@code G}, {@code KG} o {@code L}).
+   */
+  public static boolean isCoverablePackage(BigDecimal packageAmount, String packageUnit) {
+    Double packageGrams = gramsPerPackage(packageAmount, packageUnit, true);
+    return packageGrams != null && packageGrams > 0;
+  }
+
+  /**
    * Los gramos que trae un envase, o {@code null} cuando no se puede saber.
    *
    * <p>Solo se convierten las unidades de masa. Un litro de leche pesa aproximadamente un kilo y un
