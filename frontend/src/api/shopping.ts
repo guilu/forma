@@ -33,12 +33,17 @@ export interface ShoppingItem {
    * fixtures predating this field across the app don't need updating.
    */
   readonly productUrl?: string | null;
+  readonly packageSize?: string | null;
+  readonly unitPriceEur?: number | null;
+  readonly imageUrl?: string | null;
 }
 
 /** Weekly + monthly budget. */
 export interface ShoppingBudget {
   readonly weeklyEur: number;
   readonly monthlyEur: number;
+  readonly weeklyThresholdEur?: number;
+  readonly overThreshold?: boolean;
 }
 
 /** The weekly shopping list with its budget. */
@@ -159,5 +164,12 @@ export function updateShoppingProduct(
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
+  });
+}
+
+/** Removes an item from the active shopping list (e.g. already in pantry). */
+export function deleteShoppingItem(itemId: string, client: ApiClient = apiClient): Promise<void> {
+  return client.request<void>(`/api/v1/shopping/list/items/${encodeURIComponent(itemId)}`, {
+    method: 'DELETE',
   });
 }

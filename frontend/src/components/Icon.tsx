@@ -76,7 +76,11 @@ const PATHS: Record<IconName, string> = {
   coffee: 'M18 8h1a3 3 0 0 1 0 6h-1M3 8h15v7a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4zM7 2v3M11 2v3M15 2v3',
   measurements: 'M3 12h4l3 7 4-14 3 7h4',
   training: 'M6 6v12M18 6v12M4 9h2v6H4zM18 9h2v6h-2zM6 12h12',
-  nutrition: 'M12 3c4 0 6 3 6 7a6 6 0 0 1-12 0c0-4 2-7 6-7zM12 3v6',
+  /* An apple with a leaf. The earlier one — a round outline with a straight
+     stem down its middle — read as a stopwatch in the sidebar; the dip at the
+     top and the leaf are what make it fruit at 18px. */
+  nutrition:
+    'M12 7c-2-1.5-6-1.5-7.5 1.5S4 16 7 19c1.5 1.5 3 1.5 5 .5 2 1 3.5 1 5-.5 3-3 4-8 2.5-11S14 5.5 12 7zM12 7c0-2 1-3.5 3-4',
   shopping:
     'M4 4h2l2 12h10l2-8H7M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM17 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
   progress: 'M4 20V4M4 20h16M8 16l4-5 3 3 5-7',

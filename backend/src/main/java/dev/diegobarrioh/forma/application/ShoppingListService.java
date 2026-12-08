@@ -1,6 +1,8 @@
 package dev.diegobarrioh.forma.application;
 
 import dev.diegobarrioh.forma.application.ShoppingListView.Entry;
+import dev.diegobarrioh.forma.domain.FoodItem;
+import dev.diegobarrioh.forma.domain.FoodLookup;
 import dev.diegobarrioh.forma.domain.GroceryQuantityCalculator;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingList;
@@ -20,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -66,6 +69,7 @@ public class ShoppingListService {
   private final CurrentUserProvider currentUserProvider;
   private final StoreProductRepository storeProductRepository;
   private final PlannedWeekSource plannedWeek;
+  private final FoodLookup foodLookup;
 
   public ShoppingListService(
       ShoppingListRepository listRepository,
@@ -74,12 +78,32 @@ public class ShoppingListService {
       CurrentUserProvider currentUserProvider,
       StoreProductRepository storeProductRepository,
       PlannedWeekSource plannedWeek) {
+    this(
+        listRepository,
+        productRepository,
+        budgetService,
+        currentUserProvider,
+        storeProductRepository,
+        plannedWeek,
+        foodId -> Optional.empty());
+  }
+
+  @Autowired
+  public ShoppingListService(
+      ShoppingListRepository listRepository,
+      ShoppingProductRepository productRepository,
+      ShoppingBudgetService budgetService,
+      CurrentUserProvider currentUserProvider,
+      StoreProductRepository storeProductRepository,
+      PlannedWeekSource plannedWeek,
+      FoodLookup foodLookup) {
     this.listRepository = listRepository;
     this.productRepository = productRepository;
     this.budgetService = budgetService;
     this.currentUserProvider = currentUserProvider;
     this.storeProductRepository = storeProductRepository;
     this.plannedWeek = plannedWeek;
+    this.foodLookup = foodLookup;
   }
 
   /**
@@ -94,8 +118,10 @@ public class ShoppingListService {
     ActiveShoppingList active = current.get();
 
     Map<String, StoredShoppingProduct> productsById = productsById(userId);
+    Map<String, String> imageUrls = imageUrlsByProductOrFood();
 
-    var entries = active.items().stream().map(stored -> toEntry(stored, productsById)).toList();
+    var entries =
+        active.items().stream().map(stored -> toEntry(stored, productsById, imageUrls)).toList();
 
     return new ShoppingListView(
         active.weekStartDate(),
@@ -194,11 +220,15 @@ public class ShoppingListService {
    */
   private List<ShoppingListItem> itemsFromActivePlan(UUID userId) {
     Map<String, Double> gramsByFood = new LinkedHashMap<>();
+    Map<String, Integer> servingsByFood = new LinkedHashMap<>();
     for (ResolvedDay day : plannedWeek.activePlanDays(userId)) {
       for (ResolvedMeal meal : day.meals()) {
         for (ResolvedItem item : meal.items()) {
-          if (item.foodId() != null) {
-            gramsByFood.merge(item.foodId(), item.grams(), Double::sum);
+          for (ResolvedItem.IngredientNeed need : item.ingredients()) {
+            if (need.foodId() != null && need.grams() > 0) {
+              gramsByFood.merge(need.foodId(), need.grams(), Double::sum);
+              servingsByFood.merge(need.foodId(), 1, Integer::sum);
+            }
           }
         }
       }
@@ -209,42 +239,68 @@ public class ShoppingListService {
 
     Map<String, CatalogStoreProduct> catalogByFood = new LinkedHashMap<>();
     for (CatalogStoreProduct product : storeProductRepository.findAll(null)) {
-      if (product.foodId() != null) {
-        // El primero que cubra ese alimento. Hay una cadena sola hoy; cuando haya más, esta es la
-        // línea que leerá en cuál compra cada cual.
+      if (product.foodId() != null && product.available()) {
+        // El primero disponible que cubra ese alimento. Hay una cadena sola hoy; cuando haya más,
+        // esta es la línea que leerá en cuál compra cada cual.
         catalogByFood.putIfAbsent(product.foodId(), product);
       }
     }
-    Map<String, String> ownIdByStoreProduct =
-        productRepository.findAllByOwner(userId).stream()
+    List<StoredShoppingProduct> ownerProducts = productRepository.findAllByOwner(userId);
+    Map<String, StoredShoppingProduct> ownByStoreProduct =
+        ownerProducts.stream()
             .filter(stored -> stored.product().storeProductId() != null)
             .collect(
                 Collectors.toMap(
                     stored -> stored.product().storeProductId(),
-                    StoredShoppingProduct::id,
+                    stored -> stored,
+                    (first, second) -> first));
+    Map<String, StoredShoppingProduct> customByFood =
+        ownerProducts.stream()
+            .filter(
+                stored ->
+                    stored.product().storeProductId() == null
+                        && stored.product().linkedFoodItemId() != null)
+            .collect(
+                Collectors.toMap(
+                    stored -> stored.product().linkedFoodItemId(),
+                    stored -> stored,
                     (first, second) -> first));
 
     List<ShoppingListItem> items = new ArrayList<>();
     gramsByFood.forEach(
         (foodId, grams) -> {
+          Integer weeklyServings = servingsByFood.get(foodId);
           CatalogStoreProduct product = catalogByFood.get(foodId);
           if (product == null) {
+            StoredShoppingProduct custom = customByFood.get(foodId);
+            if (custom != null) {
+              BigDecimal customPrice = custom.product().estimatedPriceEur();
+              items.add(
+                  new ShoppingListItem(
+                      custom.id(), 1, customPrice, false, ShoppingUnit.UD, weeklyServings));
+              return;
+            }
             // Sin precio: nadie lo ha dicho, y un cero diría que sale gratis.
-            items.add(new ShoppingListItem(foodId, 1, null, false, ShoppingUnit.UD, null));
+            items.add(
+                new ShoppingListItem(foodId, 1, null, false, ShoppingUnit.UD, weeklyServings));
             return;
           }
           int packages =
-              GroceryQuantityCalculator.packagesFor(
+              GroceryQuantityCalculator.packagesForCovering(
                   grams, product.packageAmount(), product.packageUnit());
-          BigDecimal price = product.priceEur();
+          StoredShoppingProduct own = ownByStoreProduct.get(product.id());
+          BigDecimal price =
+              own != null && own.product().estimatedPriceEur() != null
+                  ? own.product().estimatedPriceEur()
+                  : product.priceEur();
           items.add(
               new ShoppingListItem(
-                  ownIdByStoreProduct.getOrDefault(product.id(), product.id()),
+                  own != null ? own.id() : product.id(),
                   packages,
                   price == null ? null : price.multiply(BigDecimal.valueOf(packages)),
                   false,
                   ShoppingUnit.UD,
-                  null));
+                  weeklyServings));
         });
     return items;
   }
@@ -286,16 +342,45 @@ public class ShoppingListService {
         .orElseThrow(() -> new NotFoundException("No existe el artículo: " + itemId));
   }
 
+  /** Removes an item from the caller's active list (e.g. already available in pantry). */
+  public void deleteItem(String itemId) {
+    if (!listRepository.deleteItem(currentUserProvider.currentUserId(), itemId)) {
+      throw new NotFoundException("No existe el artículo: " + itemId);
+    }
+  }
+
   private Map<String, StoredShoppingProduct> productsById(UUID userId) {
     return productRepository.findAllByOwner(userId).stream()
         .collect(Collectors.toMap(StoredShoppingProduct::id, stored -> stored));
   }
 
+  private Map<String, String> imageUrlsByProductOrFood() {
+    if (storeProductRepository == null) {
+      return Map.of();
+    }
+    Map<String, String> urls = new java.util.HashMap<>();
+    for (CatalogStoreProduct sp : storeProductRepository.findAll(null)) {
+      if (sp.imageUrl() == null || sp.imageUrl().isBlank()) {
+        continue;
+      }
+      urls.put(sp.id(), sp.imageUrl());
+      if (sp.foodId() != null) {
+        urls.putIfAbsent("food:" + sp.foodId(), sp.imageUrl());
+      }
+    }
+    return urls;
+  }
+
   private Entry toEntry(
-      StoredShoppingListItem stored, Map<String, StoredShoppingProduct> productsById) {
+      StoredShoppingListItem stored,
+      Map<String, StoredShoppingProduct> productsById,
+      Map<String, String> imageUrls) {
     String productId = stored.item().productId();
     StoredShoppingProduct product = productsById.get(productId);
-    String productName = product == null ? productId : product.product().name();
+    String productName =
+        product != null
+            ? product.product().name()
+            : foodLookup.findById(productId).map(FoodItem::name).orElse(productId);
     ShoppingCategory category =
         product == null ? ShoppingCategory.OTROS : product.product().category();
     // Servings only surface for items whose product is genuinely linked to a nutrition food
@@ -320,6 +405,12 @@ public class ShoppingListService {
                     .estimatedPriceEur()
                     .multiply(BigDecimal.valueOf(stored.item().quantity()))
                     .setScale(2, RoundingMode.HALF_UP);
+    String packageSize = product == null ? null : product.product().packageSize();
+    BigDecimal unitPriceEur = product == null ? null : product.product().estimatedPriceEur();
+    String imageUrl = imageUrls.get(productId);
+    if (imageUrl == null && product != null && product.product().linkedFoodItemId() != null) {
+      imageUrl = imageUrls.get("food:" + product.product().linkedFoodItemId());
+    }
     return new Entry(
         stored.id(),
         productId,
@@ -331,6 +422,9 @@ public class ShoppingListService {
         stored.item().checked(),
         stored.item().unit(),
         servings,
-        productUrl);
+        productUrl,
+        packageSize,
+        unitPriceEur,
+        imageUrl);
   }
 }

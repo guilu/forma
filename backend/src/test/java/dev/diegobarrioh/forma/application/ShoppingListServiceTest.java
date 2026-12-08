@@ -568,6 +568,11 @@ class ShoppingListServiceTest {
       }
       return Optional.of(new StoredShoppingListItem(itemId, item));
     }
+
+    @Override
+    public boolean deleteItem(UUID userId, String itemId) {
+      return itemsById.remove(itemId) != null;
+    }
   }
 
   private static final class FakeProductRepository implements ShoppingProductRepository {
@@ -838,5 +843,85 @@ class ShoppingListServiceTest {
     ShoppingListService service = serviceFollowing(List.of(), List.of(catalogProduct("x")));
 
     assertThat(service.regenerate().items()).isNotEmpty();
+  }
+
+  @Test
+  void expandsRecipeIngredientsIntoShoppingListPackages() {
+    ResolvedMeal dishMeal =
+        new ResolvedMeal(
+            UUID.randomUUID(),
+            MealType.LUNCH,
+            "Guiso de arroz",
+            null,
+            false,
+            null,
+            MacroTargets.none(),
+            new NutritionTotals(0, 0, 0, 0),
+            List.of(
+                new ResolvedItem(
+                    null,
+                    "Guiso de arroz",
+                    300,
+                    new NutritionTotals(0, 0, 0, 0),
+                    false,
+                    null,
+                    null,
+                    List.of(
+                        new ResolvedItem.IngredientNeed("rice", 600),
+                        new ResolvedItem.IngredientNeed("chicken", 1200)))));
+    ResolvedDay day =
+        new ResolvedDay(
+            NutritionDayType.RUNNING,
+            1,
+            1,
+            null,
+            null,
+            MacroTargets.none(),
+            new NutritionTotals(0, 0, 0, 0),
+            null,
+            List.of(dishMeal));
+
+    ShoppingListService service =
+        serviceFollowing(
+            List.of(day),
+            List.of(
+                catalogProductFor("mercadona-rice", "rice", "1", "KG", "1.20"),
+                catalogProductFor("mercadona-chicken", "chicken", "0.5", "KG", "3.33")));
+
+    ShoppingListView view = service.regenerate();
+
+    assertThat(view.items()).hasSize(2);
+    assertThat(view.items().get(0).quantity()).isEqualTo(1);
+    assertThat(view.items().get(1).quantity()).isEqualTo(3);
+  }
+
+  @Test
+  void resolvesUncataloguedFoodNameFromFoodCatalog() {
+    ShoppingListService service =
+        new ShoppingListService(
+            lists,
+            products,
+            new ShoppingBudgetService(products, () -> USER_ID),
+            () -> USER_ID,
+            new SingleProductCatalog(
+                catalogProductFor("mercadona-oats", "oats", "0.8", "KG", "1.30")),
+            userId -> List.of(dayEating("lentils", 200)),
+            foodId ->
+                "lentils".equals(foodId)
+                    ? Optional.of(
+                        new dev.diegobarrioh.forma.domain.FoodItem(
+                            "lentils", "Lentejas", 350, 24.0, 60.0, 1.5, 100))
+                    : Optional.empty());
+
+    ShoppingListView view = service.regenerate();
+
+    assertThat(view.items())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.productId()).isEqualTo("lentils");
+              assertThat(item.productName()).isEqualTo("Lentejas");
+              assertThat(item.estimatedCostEur()).isNull();
+            });
   }
 }

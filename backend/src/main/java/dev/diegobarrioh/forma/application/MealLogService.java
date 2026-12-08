@@ -116,9 +116,29 @@ public class MealLogService {
   }
 
   public void deleteManual(UUID id) {
-    if (!repository.deleteManual(currentUserProvider.currentUserId(), id)) {
-      throw new NotFoundException("No se encontró la entrada del diario.");
+    UUID userId = currentUserProvider.currentUserId();
+    if (repository.deleteManual(userId, id)) {
+      return;
     }
+    Optional<StoredMealLogEntry> stored = repository.findByOwnerAndId(userId, id);
+    if (stored.isPresent() && stored.get().entry().plannedMealId() != null) {
+      MealLogEntry entry = stored.get().entry();
+      LocalDate date = entry.date();
+      String plannedMealId = entry.plannedMealId().toString();
+      boolean activeOnDate =
+          planDays
+              .dayForDate(userId, date)
+              .or(() -> planDays.dayOfType(userId, dayTypes.resolve(date)))
+              .map(
+                  day ->
+                      day.meals().stream()
+                          .anyMatch(m -> m.id() != null && m.id().toString().equals(plannedMealId)))
+              .orElse(false);
+      if (!activeOnDate && repository.deleteByOwnerAndId(userId, id)) {
+        return;
+      }
+    }
+    throw new NotFoundException("No se encontró la entrada del diario.");
   }
 
   private MealLogEntry entryFrom(LogMealCommand command) {
@@ -210,8 +230,9 @@ public class MealLogService {
     // The target comes from the user's ACTIVE PLAN rather than from constants in the jar (V53/V54).
     // Same shape of answer as before — a target for this kind of day, or null — but it is now a
     // target somebody can edit, and null is now a real state (no plan yet) rather than a fail-safe.
+    UUID userId = currentUserProvider.currentUserId();
     Optional<ResolvedDay> planned =
-        planDays.dayOfType(currentUserProvider.currentUserId(), dayType);
+        planDays.dayForDate(userId, date).or(() -> planDays.dayOfType(userId, dayType));
     MacroTargets target = planned.map(ResolvedDay::targets).orElse(null);
     TargetComparison comparison = TargetComparison.of(consumed, target);
 

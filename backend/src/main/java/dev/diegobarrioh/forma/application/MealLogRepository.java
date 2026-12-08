@@ -3,6 +3,7 @@ package dev.diegobarrioh.forma.application;
 import dev.diegobarrioh.forma.domain.MealLogEntry;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -28,6 +29,14 @@ public interface MealLogRepository {
   boolean updateManual(UUID userId, UUID id, MealLogEntry entry);
 
   boolean deleteManual(UUID userId, UUID id);
+
+  default Optional<StoredMealLogEntry> findByOwnerAndId(UUID userId, UUID id) {
+    return Optional.empty();
+  }
+
+  default boolean deleteByOwnerAndId(UUID userId, UUID id) {
+    return false;
+  }
 
   void deleteByOwnerDateAndPlannedMeal(UUID userId, LocalDate date, UUID plannedMealId);
 }

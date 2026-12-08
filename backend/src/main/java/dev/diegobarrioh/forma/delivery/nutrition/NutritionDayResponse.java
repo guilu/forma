@@ -122,11 +122,17 @@ public record NutritionDayResponse(
       Totals totals,
       List<Item> items) {}
 
+  /**
+   * @param foodGroup the code of the food group this line is drawn with (V43), or absent when the
+   *     food is unclassified. A code, not a glyph: how a group reads is edited in one place and
+   *     every screen looks it up there, so renaming it never needs this response to change
+   */
   public record Item(
       String food,
       int quantityG,
       @JsonInclude(JsonInclude.Include.NON_NULL) String preparationNotes,
-      @JsonInclude(JsonInclude.Include.NON_NULL) String unresolved) {}
+      @JsonInclude(JsonInclude.Include.NON_NULL) String unresolved,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String foodGroup) {}
 
   /**
    * Empty day: the requested type with zeroed targets/totals and no meals.
@@ -180,6 +186,11 @@ public record NutritionDayResponse(
   private static Item item(ResolvedItem item) {
     // Grams are rounded for the wire: the plan holds a tenth of a gram of precision so a portion
     // can be counted exactly, and nobody weighs oats to a decimal.
-    return new Item(item.label(), (int) Math.round(item.grams()), item.notes(), item.unresolved());
+    return new Item(
+        item.label(),
+        (int) Math.round(item.grams()),
+        item.notes(),
+        item.unresolved(),
+        item.foodGroupId());
   }
 }

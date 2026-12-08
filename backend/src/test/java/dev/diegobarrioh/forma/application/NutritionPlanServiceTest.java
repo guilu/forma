@@ -15,6 +15,7 @@ import dev.diegobarrioh.forma.domain.PlanOrigin;
 import dev.diegobarrioh.forma.domain.PlanRequestStatus;
 import dev.diegobarrioh.forma.domain.PlanStatus;
 import dev.diegobarrioh.forma.domain.Sex;
+import dev.diegobarrioh.forma.support.AuthTestSupport;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -51,6 +52,8 @@ class NutritionPlanServiceTest {
   private static final UUID SOMEBODY_ELSE = UUID.fromString("99999999-9999-9999-9999-999999999999");
 
   @Autowired private NutritionPlanService service;
+  @Autowired private PlanDayScalingService scaling;
+  @Autowired private NutritionPlanReader reader;
   @Autowired private PlanRequestRepository planRequests;
   @Autowired private JdbcTemplate jdbcTemplate;
 
@@ -466,6 +469,37 @@ class NutritionPlanServiceTest {
         new PlanTargets(2200, 2400, 165.0, 250.0, 65.0),
         new PlanGeneration(PlanOrigin.AI, "Genera una semana", "{\"model\":\"claude-opus-5\"}"),
         List.of(dayOne(), dayTwo()));
+  }
+
+  @Test
+  void scalesGramBasedItemsToTargetKcalWhileKeepingPortionsIntact() {
+    AuthTestSupport.authenticateThreadAsPlaceholderUser();
+    try {
+      NutritionPlan stored = service.create(weekOf(USER, "Plan escalable"));
+
+      NutritionPlan scaled = scaling.scaleDayToTarget(USER, stored.id(), 1, 1, null);
+      PlanDay scaledDayOne =
+          scaled.days().stream().filter(d -> d.dayNumber() == 1).findFirst().orElseThrow();
+      PlanItem oats = scaledDayOne.meals().get(0).items().get(0);
+      PlanItem banana = scaledDayOne.meals().get(0).items().get(1);
+      PlanItem rice = scaledDayOne.meals().get(1).items().get(0);
+
+      assertThat(banana.amount()).isEqualTo(1.0);
+      assertThat(oats.amount()).isGreaterThan(60.0);
+      assertThat(rice.amount()).isGreaterThan(80.0);
+      assertThat(oats.amount() % 5.0).isZero();
+      assertThat(rice.amount() % 5.0).isZero();
+
+      ResolvedDay resolved =
+          reader.days(USER, stored.id()).stream()
+              .filter(d -> d.dayNumber() == 1)
+              .findFirst()
+              .orElseThrow();
+      assertThat(resolved.totals().calories())
+          .isCloseTo(2320, org.assertj.core.data.Offset.offset(60));
+    } finally {
+      org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
   }
 
   private static PlanDay dayOne() {

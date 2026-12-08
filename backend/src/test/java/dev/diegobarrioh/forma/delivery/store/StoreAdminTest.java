@@ -42,7 +42,7 @@ class StoreAdminTest {
         .andExpect(jsonPath("$[?(@.id=='MERCADONA')].name").value("Mercadona"))
         .andExpect(jsonPath("$[?(@.id=='OTRAS')].website").value(org.hamcrest.Matchers.hasSize(1)))
         // "Otras" belongs last however the names sort.
-        .andExpect(jsonPath("$[2].id").value("OTRAS"));
+        .andExpect(jsonPath("$[1].id").value("OTRAS"));
   }
 
   /**

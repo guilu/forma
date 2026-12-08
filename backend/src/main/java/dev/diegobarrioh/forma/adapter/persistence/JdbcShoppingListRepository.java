@@ -148,6 +148,18 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
     return findItemRow(userId, UUID.fromString(itemId));
   }
 
+  @Override
+  public boolean deleteItem(UUID userId, String itemId) {
+    UUID itemUuid = UUID.fromString(itemId);
+    int deleted =
+        jdbcTemplate.update(
+            "DELETE FROM shopping_list_items WHERE id = ? AND shopping_list_id IN"
+                + " (SELECT id FROM shopping_lists WHERE user_id = ?)",
+            itemUuid,
+            userId);
+    return deleted > 0;
+  }
+
   /**
    * Crea la lista activa de la semana en curso.
    *

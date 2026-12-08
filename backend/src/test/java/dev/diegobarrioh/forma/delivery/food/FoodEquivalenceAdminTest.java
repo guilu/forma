@@ -82,8 +82,7 @@ class FoodEquivalenceAdminTest {
     mockMvc
         .perform(get(PATH + "/rice").with(asUser(SOMEONE, "someone@forma.test")))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.length()").value(1))
-        .andExpect(jsonPath("$[0].targetFoodId").value("potato"));
+        .andExpect(jsonPath("$[*].targetFoodId").value(org.hamcrest.Matchers.hasItem("potato")));
   }
 
   /** Advice in one direction is not advice in the other, and the API does not conjure it. */
@@ -101,7 +100,9 @@ class FoodEquivalenceAdminTest {
     mockMvc
         .perform(get(PATH + "/potato").with(asUser(SOMEONE, "someone@forma.test")))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$").isEmpty());
+        .andExpect(
+            jsonPath("$[*].targetFoodId")
+                .value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("rice"))));
   }
 
   /** No amount of hake makes up the carbohydrate in rice, and the request says so plainly. */

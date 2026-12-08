@@ -28,12 +28,15 @@ vi.mock('../api/plans', () => ({
   getPlan: vi.fn(),
   createPlan: vi.fn(),
   updatePlan: vi.fn(),
+  scalePlanDay: vi.fn(),
   activatePlan: vi.fn(),
   changePlanStatus: vi.fn(),
   deletePlan: vi.fn(),
 }));
 vi.mock('../api/foods', () => ({ listFoods: vi.fn() }));
 vi.mock('../api/servings', () => ({ listServings: vi.fn() }));
+vi.mock('../api/recipes', () => ({ listRecipes: vi.fn().mockResolvedValue([]) }));
+vi.mock('../api/equivalences', () => ({ listEquivalences: vi.fn().mockResolvedValue([]) }));
 
 const listMock = vi.mocked(listPlans);
 const getMock = vi.mocked(getPlan);
@@ -344,7 +347,11 @@ describe('PlansPage — the user’s own nutrition plans', () => {
         'plan-1',
         expect.objectContaining({
           targets: expect.objectContaining({ kcalMin: null }),
-          days: [expect.objectContaining({ targets: { calories: null } })],
+          days: [
+            expect.objectContaining({
+              targets: expect.objectContaining({ calories: null }),
+            }),
+          ],
         }),
       ),
     );

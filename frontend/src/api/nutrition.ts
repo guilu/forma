@@ -17,6 +17,12 @@ export interface NutritionItem {
    * so this field is what tells the screen not to print a confident "0g".
    */
   readonly unresolved?: string;
+  /**
+   * The code of the food group this line is filed under (`CARBOHIDRATO`, `FRUTA`…), absent while the
+   * food is unclassified. For a dish, its heaviest ingredient's group. A code rather than a glyph:
+   * how a group is drawn is edited in Administrar, and every screen looks it up there.
+   */
+  readonly foodGroup?: string;
 }
 
 /** A meal in the day's flow; `optional` marks a skippable item (e.g. post-run recovery). */
@@ -88,6 +94,36 @@ export function getNutritionDay(
   return client.request<NutritionDay>(`/api/v1/nutrition/days/${encodeURIComponent(type)}`);
 }
 
+/** Fetches the planned nutrition day for an exact calendar date (`YYYY-MM-DD`). */
+export function getNutritionDayByDate(
+  date: string,
+  client: ApiClient = apiClient,
+): Promise<NutritionDay> {
+  return client.request<NutritionDay>(`/api/v1/nutrition/day?date=${encodeURIComponent(date)}`);
+}
+
+export interface NutritionWeekDay {
+  readonly weekNumber: number;
+  readonly dayNumber: number;
+  readonly date: string;
+  readonly day: NutritionDay;
+}
+
+export interface NutritionWeek {
+  readonly weekStartDate: string;
+  readonly weekNumber: number | null;
+  readonly days: readonly NutritionWeekDay[];
+}
+
+/** Fetches all planned days for the calendar week containing `date`. */
+export function getNutritionWeek(
+  date?: string,
+  client: ApiClient = apiClient,
+): Promise<NutritionWeek> {
+  const query = date ? `?date=${encodeURIComponent(date)}` : '';
+  return client.request<NutritionWeek>(`/api/v1/nutrition/week${query}`);
+}
+
 /**
  * What a day's consumption looks like (FOR-127/FOR-134, plan adherence added by
  * V55).
@@ -120,6 +156,7 @@ export interface LoggedEntry {
   readonly name: string;
   readonly kcal: number;
   readonly editable?: boolean;
+  readonly deletable?: boolean;
   readonly foodItemId?: string | null;
   readonly grams?: number | null;
   readonly proteinG?: number;

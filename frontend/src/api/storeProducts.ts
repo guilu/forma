@@ -195,6 +195,8 @@ export interface StoreSuggestion {
   /** The shop's own id for that shelf — the name is to read, this is to link by. */
   readonly storeCategoryExternalId?: string;
   readonly imageUrl?: string;
+  readonly packageAmount?: number;
+  readonly packageUnit?: string;
 }
 
 /**

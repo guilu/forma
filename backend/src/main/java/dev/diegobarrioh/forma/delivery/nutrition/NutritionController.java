@@ -86,6 +86,32 @@ public class NutritionController {
         .orElseGet(() -> NutritionDayResponse.empty(dayType));
   }
 
+  /** Returns the planned day matching {@code date} (defaults to today) from the active plan. */
+  @GetMapping("/day")
+  public NutritionDayResponse dayByDate(
+      @RequestParam(value = "date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          LocalDate date) {
+    LocalDate targetDate = date != null ? date : LocalDate.now();
+    return planReader
+        .dayForDate(currentUserProvider.currentUserId(), targetDate)
+        .map(
+            resolved ->
+                NutritionDayResponse.from(
+                    resolved.dayType() != null ? resolved.dayType() : NutritionDayType.REST,
+                    resolved))
+        .orElseGet(() -> NutritionDayResponse.empty(NutritionDayType.REST));
+  }
+
+  /** Returns all planned days for the calendar week containing {@code date} (defaults to today). */
+  @GetMapping("/week")
+  public NutritionWeekResponse weekByDate(
+      @RequestParam(value = "date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          LocalDate date) {
+    LocalDate targetDate = date != null ? date : LocalDate.now();
+    return NutritionWeekResponse.from(
+        targetDate, planReader.weekForDate(currentUserProvider.currentUserId(), targetDate));
+  }
+
   /** Logs a consumed meal entry (catalog food + portions, or free/ad-hoc macros) (FOR-127). */
   @PostMapping("/log")
   @ResponseStatus(HttpStatus.CREATED)

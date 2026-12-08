@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useOptionalAuth } from '../auth/AuthContext';
 import { Button } from '../components/Button';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { TextField } from '../components/FormField';
 import { Card } from '../components/Card';
+import { Chip } from '../components/Chip';
 import { NutritionRings, RING_ARCS } from '../components/NutritionRings';
 import { measure, grams } from '../format/measures';
 import { NoPlanEmptyState } from '../components/NoPlanEmptyState';
@@ -15,17 +17,21 @@ import { useNotify } from '../components/NotificationProvider';
 import {
   deleteLoggedMeal,
   getDayConsumption,
-  getNutritionDay,
+  getNutritionDayByDate,
+  getNutritionWeek,
   type DayConsumption,
   type LoggedEntry,
   type NutritionDay,
   type NutritionMeal,
+  type NutritionWeek,
   type PlannedMealState,
 } from '../api/nutrition';
 import { LogMealForm } from './nutrition/LogMealForm';
+import { AdminPage } from './AdminPage';
 import { formatShortDate } from './dateLabel';
 import { localIsoDate } from './localIsoDate';
 import { usePlannedMealToggle } from './usePlannedMealToggle';
+import { useCategoryDisplays } from './admin/useCategoryDisplays';
 import styles from './NutritionPage.module.css';
 
 /** Today's plan and the journal of actual consumption for the selected date. */
@@ -114,12 +120,16 @@ interface NutritionDayViewProps {
 
 function NutritionDayView({ date, label, isToday, logging, onCloseLog }: NutritionDayViewProps) {
   const notify = useNotify();
+  const auth = useOptionalAuth();
+  const isAdmin = auth?.user?.role === 'ADMIN';
   const [retryToken, setRetryToken] = useState(0);
   const [state, setState] = useState<State>({ status: 'loading' });
   const [consumption, setConsumption] = useState<DayConsumption | undefined>(undefined);
+  const [viewMode, setViewMode] = useState<'day' | 'week' | 'admin'>('day');
   const [editing, setEditing] = useState<LoggedEntry>();
   const [deleting, setDeleting] = useState<LoggedEntry>();
   const [deletePending, setDeletePending] = useState(false);
+  const foodGroups = useCategoryDisplays('FOOD');
 
   const latestRead = useRef(0);
   const reloadConsumption = useCallback(() => {
@@ -153,7 +163,7 @@ function NutritionDayView({ date, label, isToday, logging, onCloseLog }: Nutriti
           setState({ status: 'empty' });
           return undefined;
         }
-        return getNutritionDay(day.dayType.toLowerCase());
+        return getNutritionDayByDate(date);
       })
       .then((day) => {
         if (active && day) {
@@ -192,12 +202,36 @@ function NutritionDayView({ date, label, isToday, logging, onCloseLog }: Nutriti
 
   return (
     <>
-      {renderContent(state, consumption, () => setRetryToken((token) => token + 1), {
-        marking,
-        onToggle: toggleEaten,
-      })}
+      <div role="tablist" aria-label="Vista de nutrición" className={styles.viewTabs}>
+        <Chip semantics="tab" selected={viewMode === 'day'} onClick={() => setViewMode('day')}>
+          {isToday ? 'Hoy' : 'Día'}
+        </Chip>
+        <Chip semantics="tab" selected={viewMode === 'week'} onClick={() => setViewMode('week')}>
+          Semana
+        </Chip>
+        {isAdmin && (
+          <Chip
+            semantics="tab"
+            selected={viewMode === 'admin'}
+            onClick={() => setViewMode('admin')}
+          >
+            Administrar
+          </Chip>
+        )}
+      </div>
+      {viewMode === 'admin' && isAdmin ? (
+        <AdminPage embedded />
+      ) : viewMode === 'week' ? (
+        <NutritionWeekView date={date} />
+      ) : (
+        renderContent(state, consumption, () => setRetryToken((token) => token + 1), {
+          marking,
+          onToggle: toggleEaten,
+          glyphOf: foodGroups.glyph,
+        })
+      )}
 
-      {consumption && (
+      {viewMode !== 'admin' && consumption && (
         <Card title="Comidas registradas" headingLevel={2}>
           {consumption.entries.length === 0 ? (
             <p className={styles.subtitle}>Todavía no hay comidas registradas para este día.</p>
@@ -211,16 +245,18 @@ function NutritionDayView({ date, label, isToday, logging, onCloseLog }: Nutriti
                       {MEAL_LABELS[entry.mealType] ?? entry.mealType} · {measure(entry.kcal)} kcal
                     </p>
                   </div>
-                  {entry.editable && (
+                  {(entry.editable || entry.deletable) && (
                     <div className={styles.journalActions}>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        aria-label={`Editar ${entry.name}`}
-                        onClick={() => setEditing(entry)}
-                      >
-                        Editar
-                      </Button>
+                      {entry.editable && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          aria-label={`Editar ${entry.name}`}
+                          onClick={() => setEditing(entry)}
+                        >
+                          Editar
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="ghost"
@@ -309,6 +345,8 @@ interface MealActions {
   /** The meal whose request is in flight, so only its own control shows the wait. */
   readonly marking: ReadonlySet<string>;
   readonly onToggle: (meal: NutritionMeal, eaten: boolean) => void;
+  /** The glyph each food group is drawn with, as edited in Administrar. */
+  readonly glyphOf: GlyphLookup;
 }
 
 function renderContent(
@@ -374,6 +412,7 @@ function renderContent(
             <li key={meal.id}>
               <MealCard
                 meal={meal}
+                glyphOf={actions.glyphOf}
                 state={states.get(meal.id)}
                 marking={actions.marking.has(meal.id)}
                 onMark={() => actions.onToggle(meal, states.get(meal.id) === 'EATEN')}
@@ -461,11 +500,13 @@ function DayProgress({
  */
 function MealCard({
   meal,
+  glyphOf,
   state,
   marking,
   onMark,
 }: {
   readonly meal: NutritionMeal;
+  readonly glyphOf: GlyphLookup;
   readonly state: PlannedMealState['state'] | undefined;
   readonly marking: boolean;
   readonly onMark: () => void;
@@ -476,12 +517,28 @@ function MealCard({
   const title = mealTitle ?? mealTypeLabel;
   // Hide the type line when it would duplicate the h3 heading (FOR-728 D7).
   const showTypeLine = mealTitle !== null;
+  const glyphs = mealGlyphs(meal.items, glyphOf);
 
   return (
     <article className={eaten ? `${styles.mealCard} ${styles.mealDone}` : styles.mealCard}>
-      {/* Sin foto: ningún endpoint la tiene. El marco se queda con el glifo. */}
-      <span className={styles.mealPhoto} aria-hidden="true">
-        <Icon name="nutrition" size={22} />
+      {/* Sin foto: ningún endpoint la tiene. En su lugar, los glifos de los grupos de alimento
+          de la comida, que son datos editables en Administrar y no un dibujo fijo aquí. */}
+      <span
+        className={styles.mealPhoto}
+        data-count={glyphs.length === 0 ? 1 : glyphs.length}
+        aria-hidden="true"
+      >
+        {glyphs.length === 0 ? (
+          <span className={styles.mealGlyph}>
+            <Icon name="nutrition" size={22} />
+          </span>
+        ) : (
+          glyphs.map((glyph) => (
+            <span key={glyph} className={styles.mealGlyph}>
+              {glyph}
+            </span>
+          ))
+        )}
       </span>
       <div className={styles.mealBody}>
         {showTypeLine && <p className={styles.mealType}>{mealTypeLabel}</p>}
@@ -515,13 +572,12 @@ function MealCard({
             </li>
           ))}
         </ul>
-        <p className={styles.chips}>
-          <span className={styles.chipKcal}>{meal.totals.calories} kcal</span>
-          <span className={`${styles.chip} ${styles.chipProtein}`}>{meal.totals.proteinG}g P</span>
-          <span className={`${styles.chip} ${styles.chipCarbs}`}>{meal.totals.carbsG}g C</span>
-          <span className={`${styles.chip} ${styles.chipFat}`}>{meal.totals.fatG}g G</span>
-        </p>
       </div>
+      <p className={styles.mealKcal}>
+        <span className={styles.mealKcalValue}>{measure(meal.totals.calories)}</span>
+        <span className={styles.mealKcalUnit}>kcal</span>
+      </p>
+      <MealMacros totals={meal.totals} targets={meal.targets} />
       <label className={styles.check}>
         <input
           type="checkbox"
@@ -542,5 +598,165 @@ function MealCard({
         </span>
       </label>
     </article>
+  );
+}
+
+type GlyphLookup = (code: string | undefined, fallback: string) => string;
+
+/** At most three: past that the frame is a smudge, and the list beside it already names them all. */
+const MAX_MEAL_GLYPHS = 3;
+
+/**
+ * The distinct glyphs of a meal's food groups, in the order its lines name them. A line with no
+ * group, or a group with no glyph, adds nothing rather than a placeholder.
+ */
+function mealGlyphs(items: readonly NutritionMeal['items'][number][], glyphOf: GlyphLookup) {
+  const glyphs: string[] = [];
+  for (const item of items) {
+    const glyph = glyphOf(item.foodGroup, '');
+    if (glyph && !glyphs.includes(glyph)) glyphs.push(glyph);
+    if (glyphs.length === MAX_MEAL_GLYPHS) break;
+  }
+  return glyphs;
+}
+
+const MEAL_MACROS = [
+  { key: 'proteinG', short: 'P', label: 'Proteínas', kcalPerGram: 4, className: 'macroProtein' },
+  { key: 'carbsG', short: 'C', label: 'Carbohidratos', kcalPerGram: 4, className: 'macroCarbs' },
+  { key: 'fatG', short: 'G', label: 'Grasas', kcalPerGram: 9, className: 'macroFat' },
+] as const;
+
+/**
+ * A meal's three macros, each with a bar for its share of the meal's energy.
+ *
+ * <p>The share, not progress against a target: most meals have no target of their own, and a bar
+ * that meant "of the goal" on one card and "of the meal" on the next would say two things in the
+ * same shape. Progress against the day's target is what the rings above are for. When the meal
+ * does set a target, it is printed beside the figure.
+ */
+function MealMacros({
+  totals,
+  targets,
+}: {
+  readonly totals: NutritionMeal['totals'];
+  readonly targets: NutritionMeal['targets'];
+}) {
+  const energy = MEAL_MACROS.reduce((sum, m) => sum + totals[m.key] * m.kcalPerGram, 0);
+  return (
+    <ul className={styles.mealMacros} aria-label="Reparto de macros de la comida">
+      {MEAL_MACROS.map((macro) => {
+        const share = energy > 0 ? (totals[macro.key] * macro.kcalPerGram) / energy : 0;
+        const target = targets?.[macro.key];
+        return (
+          <li key={macro.key} className={`${styles.mealMacro} ${styles[macro.className]}`}>
+            <span className={styles.mealMacroName}>
+              <span aria-hidden="true">{macro.short}</span>
+              <span className={styles.srOnly}>{macro.label}</span>
+            </span>
+            <span className={styles.mealMacroValue}>
+              {measure(totals[macro.key])} g
+              {target != null && (
+                <span className={styles.mealMacroGoal}> / {measure(target)} g</span>
+              )}
+            </span>
+            <span className={styles.mealMacroBar} aria-hidden="true">
+              <span style={{ width: `${Math.round(share * 100)}%` }} />
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const WEEKDAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+const DAY_TYPE_LABELS: Record<string, string> = {
+  RUNNING: 'Carrera',
+  STRENGTH: 'Fuerza',
+  REST: 'Descanso',
+};
+
+function NutritionWeekView({ date }: { readonly date: string }) {
+  const [week, setWeek] = useState<NutritionWeek>();
+  const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading');
+
+  useEffect(() => {
+    let active = true;
+    setStatus('loading');
+    getNutritionWeek(date)
+      .then((data) => {
+        if (active) {
+          setWeek(data);
+          setStatus('ready');
+        }
+      })
+      .catch(() => {
+        if (active) setStatus('error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [date]);
+
+  if (status === 'loading') {
+    return <LoadingState message="Cargando el menú semanal…" />;
+  }
+  if (status === 'error' || !week) {
+    return <ErrorState message="No se pudo cargar el menú de esta semana." />;
+  }
+  if (week.days.length === 0) {
+    return <NoPlanEmptyState />;
+  }
+
+  return (
+    <section className={styles.meals} aria-label="Menú semanal">
+      <div className={styles.mealsHead}>
+        <h2 className={styles.mealsTitle}>
+          {week.weekNumber ? `Semana ${week.weekNumber} del plan` : 'Menú de la semana'}
+        </h2>
+        <p className={styles.mealsCount}>{week.days.length} días</p>
+      </div>
+      <ol className={styles.mealList}>
+        {week.days.map((entry) => {
+          const dayLabel = WEEKDAY_NAMES[entry.dayNumber - 1] ?? `Día ${entry.dayNumber}`;
+          const typeLabel = DAY_TYPE_LABELS[entry.day.type] ?? entry.day.type;
+          const targetKcal = entry.day.targets?.calories ?? 0;
+          const totalKcal = entry.day.totals?.calories ?? 0;
+          return (
+            <li key={`${entry.weekNumber}-${entry.dayNumber}`}>
+              <Card>
+                <div className={styles.weekDayHeader}>
+                  <div>
+                    <h3 className={styles.mealName}>
+                      {dayLabel} · {typeLabel}
+                    </h3>
+                    <p className={styles.subtitle}>
+                      {measure(totalKcal)} kcal
+                      {targetKcal > 0 ? ` / ${measure(targetKcal)} kcal objetivo` : ''} · P{' '}
+                      {measure(entry.day.totals.proteinG)}g · C {measure(entry.day.totals.carbsG)}g
+                      · G {measure(entry.day.totals.fatG)}g
+                    </p>
+                  </div>
+                </div>
+                {entry.day.notes && <p className={styles.dayNotes}>{entry.day.notes}</p>}
+                <ul className={styles.itemList}>
+                  {entry.day.meals.map((meal) => (
+                    <li key={meal.id} className={styles.item}>
+                      <span className={styles.itemFood}>
+                        <strong>{MEAL_LABELS[meal.mealType] ?? meal.mealType}:</strong>{' '}
+                        {meal.items.length > 0
+                          ? meal.items.map((it) => `${it.food} ${grams(it.quantityG)}`).join(', ')
+                          : (meal.instructions ?? meal.name)}
+                      </span>
+                      <span className={styles.itemNote}>{measure(meal.totals.calories)} kcal</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }

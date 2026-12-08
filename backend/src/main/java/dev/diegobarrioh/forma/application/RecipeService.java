@@ -4,9 +4,14 @@ import dev.diegobarrioh.forma.domain.FoodItem;
 import dev.diegobarrioh.forma.domain.MealItem;
 import dev.diegobarrioh.forma.domain.NutritionCalculator;
 import dev.diegobarrioh.forma.domain.NutritionTotals;
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -25,15 +30,24 @@ public class RecipeService {
 
   private final RecipeRepository repository;
   private final FoodCatalogService foods;
+  private final StoreProductRepository storeProducts;
 
   public RecipeService(RecipeRepository repository, FoodCatalogService foods) {
+    this(repository, foods, null);
+  }
+
+  @Autowired
+  public RecipeService(
+      RecipeRepository repository, FoodCatalogService foods, StoreProductRepository storeProducts) {
     this.repository = repository;
     this.foods = foods;
+    this.storeProducts = storeProducts;
   }
 
   /** Every recipe, each with what it works out to. */
   public List<ResolvedRecipe> findAll() {
-    return repository.findAll().stream().map(this::resolve).toList();
+    Map<String, Double> pricePerGram = loadPricePerGram();
+    return repository.findAll().stream().map(recipe -> resolve(recipe, pricePerGram)).toList();
   }
 
   /**
@@ -43,7 +57,8 @@ public class RecipeService {
    */
   public ResolvedRecipe findById(String id) {
     return resolve(
-        repository.find(id).orElseThrow(() -> new NotFoundException("No existe la receta: " + id)));
+        repository.find(id).orElseThrow(() -> new NotFoundException("No existe la receta: " + id)),
+        loadPricePerGram());
   }
 
   /**
@@ -59,7 +74,7 @@ public class RecipeService {
     }
     requireUsableIngredients(recipe);
     repository.save(recipe);
-    return resolve(recipe);
+    return resolve(recipe, loadPricePerGram());
   }
 
   /**
@@ -84,7 +99,7 @@ public class RecipeService {
             recipe.createdAt(),
             recipe.updatedAt());
     repository.save(stored);
-    return resolve(stored);
+    return resolve(stored, loadPricePerGram());
   }
 
   /**
@@ -105,9 +120,11 @@ public class RecipeService {
    * the foreign key should make it impossible, and if it ever happens a dish with one bad line
    * should still render the rest instead of disappearing.
    */
-  private ResolvedRecipe resolve(Recipe recipe) {
+  private ResolvedRecipe resolve(Recipe recipe, Map<String, Double> pricePerGram) {
     List<MealItem> items = new ArrayList<>();
     List<String> unknown = new ArrayList<>();
+    double estimatedCost = 0.0;
+    boolean hasPricedIngredient = false;
     for (RecipeIngredient ingredient : recipe.ingredients()) {
       Optional<FoodItem> food = foods.findById(ingredient.foodId());
       if (food.isEmpty()) {
@@ -121,10 +138,59 @@ public class RecipeService {
               ingredient.foodId(),
               Math.max(
                   1, ingredient.grams().setScale(0, java.math.RoundingMode.HALF_UP).intValue())));
+      Double ppg = pricePerGram.get(ingredient.foodId());
+      if (ppg != null) {
+        estimatedCost += ingredient.grams().doubleValue() * ppg;
+        hasPricedIngredient = true;
+      }
     }
     NutritionTotals total = totalsOf(items);
+    Double totalCostEur = hasPricedIngredient ? round2(estimatedCost) : null;
+    Double perServingCostEur =
+        hasPricedIngredient ? round2(estimatedCost / recipe.servings()) : null;
     return new ResolvedRecipe(
-        recipe, total, perServing(total, recipe.servings()), List.copyOf(unknown));
+        recipe,
+        total,
+        perServing(total, recipe.servings()),
+        List.copyOf(unknown),
+        totalCostEur,
+        perServingCostEur);
+  }
+
+  private Map<String, Double> loadPricePerGram() {
+    if (storeProducts == null) {
+      return Map.of();
+    }
+    Map<String, Double> result = new HashMap<>();
+    for (CatalogStoreProduct product : storeProducts.findAll(null)) {
+      if (!product.available()
+          || product.foodId() == null
+          || product.priceEur() == null
+          || product.packageAmount() == null
+          || product.packageUnit() == null) {
+        continue;
+      }
+      double grams = packageGrams(product.packageAmount(), product.packageUnit());
+      if (grams <= 0) {
+        continue;
+      }
+      double ppg = product.priceEur().doubleValue() / grams;
+      result.merge(product.foodId(), ppg, Math::min);
+    }
+    return result;
+  }
+
+  private static double packageGrams(BigDecimal amount, String unit) {
+    double value = amount.doubleValue();
+    return switch (unit.trim().toLowerCase(Locale.ROOT)) {
+      case "g" -> value;
+      case "kg", "l" -> value * 1000.0;
+      default -> 0.0;
+    };
+  }
+
+  private static double round2(double value) {
+    return Math.round(value * 100.0) / 100.0;
   }
 
   private NutritionTotals totalsOf(List<MealItem> items) {

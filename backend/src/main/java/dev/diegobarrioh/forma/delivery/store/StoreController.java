@@ -34,10 +34,13 @@ public class StoreController {
     this.categories = categories;
   }
 
-  /** Every chain, in the order they should be shown. */
+  /** Every enabled chain, in the order they should be shown. */
   @GetMapping
   public List<StoreResponse> list() {
-    return stores.findAll().stream().map(StoreResponse::from).toList();
+    return stores.findAll().stream()
+        .filter(dev.diegobarrioh.forma.application.Store::enabled)
+        .map(StoreResponse::from)
+        .toList();
   }
 
   /**

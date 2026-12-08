@@ -4,6 +4,21 @@
   gap: var(--space-5);
 }
 
+.viewTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.weekDayHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
 /* Título y acción comparten fila a cualquier ancho (FOR-193), como el resto de cabeceras. */
 .header {
   display: flex;
@@ -150,11 +165,18 @@
   font-style: italic;
 }
 
+/*
+ * Cinco columnas en escritorio — glifos, alimentos, kcal, macros y casilla — para que la tarjeta
+ * use el ancho que tiene en vez de dejar media fila en blanco. En móvil se pliega en dos filas que
+ * comparten columnas (ver el @media de abajo).
+ */
 .mealCard {
-  display: flex;
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr) auto minmax(9rem, 13rem) auto;
+  grid-template-areas: 'photo body kcal macros check';
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3);
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border);
   border-left: 3px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -167,18 +189,45 @@
   border-left-color: var(--color-accent);
 }
 
+/* Hasta tres glifos en una rejilla de 2×2: uno solo ocupa el marco entero, dos van en diagonal y
+   tres hacen un triángulo. */
 .mealPhoto {
+  grid-area: photo;
   display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
   place-items: center;
-  width: 3.25rem;
-  height: 3.25rem;
-  flex-shrink: 0;
+  width: 5rem;
+  height: 5rem;
+  padding: var(--space-1);
+  box-sizing: border-box;
   border-radius: var(--radius-md);
   background-color: var(--color-surface-muted);
   color: var(--color-text-muted);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.mealPhoto[data-count='1'] .mealGlyph {
+  grid-area: 1 / 1 / 3 / 3;
+  font-size: 2.25rem;
+}
+
+.mealPhoto[data-count='2'] .mealGlyph:nth-child(2) {
+  grid-area: 2 / 2;
+}
+
+.mealPhoto[data-count='3'] .mealGlyph:nth-child(3) {
+  grid-area: 2 / 1 / 3 / 3;
+}
+
+.mealGlyph {
+  display: grid;
+  place-items: center;
 }
 
 .mealBody {
+  grid-area: body;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -249,53 +298,115 @@
   color: var(--color-text-muted);
 }
 
-.chips {
+.mealKcal {
+  grid-area: kcal;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: var(--space-1) 0 0;
+  flex-direction: column;
+  align-items: flex-end;
+  margin: 0;
+  line-height: 1.1;
 }
 
-/* Round, like `Badge` — which is the same object, a label that reports a number
-   rather than inviting a tap, and which has been `--radius-full` all along. */
-.chip,
-.chipKcal {
-  padding: 0.125rem var(--space-2);
-  border-radius: var(--radius-full);
-  background-color: var(--color-surface-muted);
-  font-size: var(--font-size-label-sm);
-  font-weight: 600;
-  color: var(--color-text-muted);
+.mealKcalValue {
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  color: var(--color-text);
   font-variant-numeric: tabular-nums;
 }
 
-.chipKcal {
+.mealKcalUnit {
+  font-size: var(--font-size-label-sm);
+  color: var(--color-text-muted);
+}
+
+.mealMacros {
+  grid-area: macros;
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Letra, barra y cifra en una fila. La letra (P/C/G) dice qué macro es: el color acompaña. Las
+   tres filas comparten columnas (subgrid), así que las barras miden lo mismo aunque una cifra sea
+   más ancha que otra. */
+.mealMacro {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-areas: 'name bar value';
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-label-sm);
+}
+
+.mealMacroName {
+  grid-area: name;
+  font-weight: 700;
+  color: var(--macro-color);
+}
+
+.mealMacroValue {
+  grid-area: value;
+  min-width: 3.5rem;
+  text-align: right;
+  font-weight: 600;
   color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-/*
- * Un color por macro, el mismo que su barra y su punto en la tarjeta de arriba. El fondo se saca
- * del propio color con color-mix, así que sigue al tema en vez de fijar dos parejas de literales.
- * La letra final (P/C/G) va en el texto: el color acompaña, no es quien lo dice.
- */
-.chipProtein {
-  color: var(--color-info-strong);
-  background-color: color-mix(in srgb, var(--color-info) 14%, transparent);
+.mealMacroGoal {
+  font-weight: 400;
+  color: var(--color-text-muted);
 }
 
-.chipCarbs {
-  color: var(--color-accent-strong);
-  background-color: color-mix(in srgb, var(--color-accent) 14%, transparent);
+.mealMacroBar {
+  grid-area: bar;
+  height: 0.375rem;
+  border-radius: var(--radius-full);
+  background-color: var(--color-surface-muted);
+  overflow: hidden;
 }
 
-.chipFat {
-  color: var(--color-warning);
-  background-color: color-mix(in srgb, var(--color-warning-graphic) 16%, transparent);
+.mealMacroBar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--macro-color);
+}
+
+/* Los mismos colores que los anillos de arriba (RING_ARCS). */
+.macroProtein {
+  --macro-color: var(--color-info);
+}
+
+.macroCarbs {
+  --macro-color: var(--color-accent);
+}
+
+.macroFat {
+  --macro-color: var(--color-warning-graphic);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* --- La casilla de "hecha" --- */
 
 .check {
+  grid-area: check;
   display: flex;
   align-items: center;
   flex-shrink: 0;
@@ -377,9 +488,66 @@
     align-items: stretch;
   }
 
-  /* La foto se va antes que el texto: es el elemento que menos dice de los tres. */
+  /*
+   * Dos filas que comparten columnas: arriba glifos y alimentos, abajo las kcal bajo los glifos y
+   * los macros bajo los alimentos, así cada columna empieza en el mismo sitio en las dos filas.
+   * La casilla se queda arriba a la derecha, al lado del nombre de la comida que marca.
+   */
+  .mealCard {
+    grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      'photo body check'
+      'kcal macros macros';
+    align-items: start;
+    gap: var(--space-3);
+    padding: var(--space-3);
+  }
+
+  /* La raya que separa las dos filas, de borde a borde de la tarjeta. */
+  .mealCard::before {
+    content: '';
+    grid-row: 2;
+    grid-column: 1 / -1;
+    align-self: start;
+    margin: calc(var(--space-3) / -2) calc(var(--space-3) * -1) 0;
+    border-top: 1px solid var(--color-border);
+  }
+
   .mealPhoto {
-    display: none;
+    width: 3.5rem;
+    height: 3.5rem;
+    font-size: 1.125rem;
+  }
+
+  .mealPhoto[data-count='1'] .mealGlyph {
+    font-size: 1.75rem;
+  }
+
+  .mealKcal {
+    align-items: flex-start;
+  }
+
+  .mealKcalValue {
+    font-size: var(--font-size-lg);
+  }
+
+  .mealMacros {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  /* Cada macro en su columna: letra y cifra arriba, la barra debajo a todo su ancho. */
+  .mealMacro {
+    grid-column: auto;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'name value'
+      'bar bar';
+    gap: var(--space-1);
+  }
+
+  .mealMacroValue {
+    text-align: left;
   }
 }
 

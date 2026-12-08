@@ -114,6 +114,18 @@ class NutritionPlanReaderTest {
   }
 
   /**
+   * Each line carries its food's group (V43), so the screen can draw it with that group's glyph.
+   */
+  @Test
+  void filesEachLineUnderItsFoodsGroup() {
+    ResolvedDay day = baseDayOfType(NutritionDayType.RUNNING);
+
+    assertThat(day.meals().getFirst().items())
+        .extracting(ResolvedItem::foodGroupId)
+        .containsExactly("CARBOHIDRATO", "FRUTA", "PROTEINA");
+  }
+
+  /**
    * Skippable is a stored fact now, not `mealType == POST_WORKOUT` decided in the delivery layer.
    */
   @Test
@@ -304,6 +316,32 @@ class NutritionPlanReaderTest {
             reader.ownsPlannedMeal(UUID.fromString("99999999-9999-9999-9999-999999999999"), mealId))
         .isFalse();
     assertThat(reader.ownsPlannedMeal(USER, UUID.randomUUID())).isFalse();
+  }
+
+  @Test
+  void activePlanDaysReturnsAllSevenDaysOfASingleWeekTemplateWithoutStartDate() {
+    startTheSeededPlan();
+
+    List<ResolvedDay> week = reader.activePlanDays(USER);
+
+    assertThat(week).hasSize(7);
+    assertThat(week).extracting(ResolvedDay::dayNumber).containsExactly(1, 2, 3, 4, 5, 6, 7);
+  }
+
+  @Test
+  void dayForDateResolvesExactWeekdayInsteadOfFirstMatchingDayType() {
+    startTheSeededPlan();
+
+    // Wednesday (dayNumber = 3) in V56 has "Running suave", whereas Monday (dayNumber = 1) has
+    // "Running 4-5 km".
+    ResolvedDay wednesday =
+        reader.dayForDate(USER, java.time.LocalDate.of(2026, 7, 8)).orElseThrow();
+    assertThat(wednesday.dayNumber()).isEqualTo(3);
+    assertThat(wednesday.notes()).isEqualTo("Running suave");
+
+    List<ResolvedDay> week = reader.weekForDate(USER, java.time.LocalDate.of(2026, 7, 8));
+    assertThat(week).hasSize(7);
+    assertThat(week).extracting(ResolvedDay::dayNumber).containsExactly(1, 2, 3, 4, 5, 6, 7);
   }
 
   /**

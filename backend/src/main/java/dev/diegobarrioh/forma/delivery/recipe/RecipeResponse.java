@@ -23,6 +23,8 @@ public record RecipeResponse(
     List<IngredientResponse> ingredients,
     Totals total,
     Totals perServing,
+    Double estimatedCostEur,
+    Double costPerServingEur,
     /**
      * Ingredients whose food is no longer in the catalog. Should always be empty — a foreign key
      * protects them — and travels so a dish with one bad line still renders instead of vanishing.
@@ -45,6 +47,8 @@ public record RecipeResponse(
             .toList(),
         totals(resolved.total()),
         totals(resolved.perServing()),
+        resolved.estimatedCostEur(),
+        resolved.costPerServingEur(),
         resolved.unknownFoodIds());
   }
 

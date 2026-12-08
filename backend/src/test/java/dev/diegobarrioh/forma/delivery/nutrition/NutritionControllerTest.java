@@ -118,7 +118,11 @@ class NutritionControllerTest {
         // Un ítem no resuelto transporta el id ausente en vez de fingir cero gramos (FOR-728 D5).
         .andExpect(jsonPath("$.meals[0].items[0].unresolved").value("oats-legacy-id"))
         // El ítem resuelto de la segunda comida no lleva marca de no-resuelto.
-        .andExpect(jsonPath("$.meals[1].items[0].unresolved").doesNotExist());
+        .andExpect(jsonPath("$.meals[1].items[0].unresolved").doesNotExist())
+        // El grupo del alimento viaja como código, para dibujar la línea con su glifo.
+        .andExpect(jsonPath("$.meals[0].items[0].foodGroup").value("CARBOHIDRATO"))
+        // Sin clasificar no es un grupo vacío: el campo no aparece.
+        .andExpect(jsonPath("$.meals[1].items[0].foodGroup").doesNotExist());
   }
 
   @Test
@@ -274,13 +278,14 @@ class NutritionControllerTest {
                 // purpose to prove `unresolved` alone drives the response's unresolved item
                 // (review finding #13).
                 new ResolvedItem(
-                    "oats",
-                    "Copos de avena",
-                    120,
-                    new NutritionTotals(444, 15.6, 72.0, 8.4),
-                    false,
-                    "a fuego lento",
-                    "oats-legacy-id")));
+                        "oats",
+                        "Copos de avena",
+                        120,
+                        new NutritionTotals(444, 15.6, 72.0, 8.4),
+                        false,
+                        "a fuego lento",
+                        "oats-legacy-id")
+                    .withFoodGroup("CARBOHIDRATO")));
     ResolvedMeal recovery =
         new ResolvedMeal(
             UUID.randomUUID(),
@@ -312,5 +317,25 @@ class NutritionControllerTest {
         totals,
         TargetComparison.of(totals, targets),
         List.of(breakfast, recovery));
+  }
+
+  @Test
+  void returnsPlannedDayAndWeekByDate() throws Exception {
+    java.time.LocalDate date = java.time.LocalDate.of(2026, 7, 8);
+    when(planReader.dayForDate(SOMEBODY, date)).thenReturn(Optional.of(runningDay()));
+    when(planReader.weekForDate(SOMEBODY, date)).thenReturn(List.of(runningDay()));
+
+    mockMvc
+        .perform(get("/api/v1/nutrition/day?date=2026-07-08"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.type").value("RUNNING"))
+        .andExpect(jsonPath("$.meals[0].name").value("Desayuno"));
+
+    mockMvc
+        .perform(get("/api/v1/nutrition/week?date=2026-07-08"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.weekStartDate").value("2026-07-06"))
+        .andExpect(jsonPath("$.days[0].dayNumber").value(1))
+        .andExpect(jsonPath("$.days[0].day.type").value("RUNNING"));
   }
 }

@@ -10,11 +10,13 @@ import { IconButton } from '../components/IconButton';
 import { LoadingState } from '../components/LoadingState';
 import { MetricCard } from '../components/MetricCard';
 import { Modal } from '../components/Modal';
+import { ProductThumb } from '../components/ProductThumb';
 import { useNotify } from '../components/NotificationProvider';
 import { SavedIndicator } from '../components/SavedIndicator';
 import { TextField } from '../components/FormField';
 import { ApiRequestError } from '../api/client';
 import {
+  deleteShoppingItem,
   getShoppingList,
   listShoppingProducts,
   regenerateShoppingList,
@@ -33,7 +35,7 @@ import {
   filterItemsByCategory,
   groupItemsByCategory,
 } from './shoppingCategories';
-import { formatGeneratedAt, totalServings, unitLabel } from './shoppingDisplay';
+import { formatGeneratedAt, formatWeekRange, totalServings, unitLabel } from './shoppingDisplay';
 import styles from './ShoppingPage.module.css';
 import { euro } from '../format/measures';
 
@@ -164,28 +166,48 @@ export function ShoppingPage() {
     setPendingId(item.id);
     try {
       const result = await updateItemQuantity(item.id, nextQuantity);
-      setState((current) =>
-        current.status === 'ready'
-          ? {
-              status: 'ready',
-              list: {
-                ...current.list,
-                items: current.list.items.map((it) =>
-                  it.id === result.id
-                    ? {
-                        ...it,
-                        quantity: result.quantity,
-                        estimatedCostEur: result.estimatedCostEur,
-                      }
-                    : it,
-                ),
-              },
-            }
-          : current,
-      );
+      try {
+        const refreshed = await getShoppingList();
+        setState({ status: 'ready', list: refreshed });
+      } catch {
+        setState((current) =>
+          current.status === 'ready'
+            ? {
+                status: 'ready',
+                list: {
+                  ...current.list,
+                  items: current.list.items.map((it) =>
+                    it.id === result.id
+                      ? {
+                          ...it,
+                          quantity: result.quantity,
+                          estimatedCostEur: result.estimatedCostEur,
+                        }
+                      : it,
+                  ),
+                },
+              }
+            : current,
+        );
+      }
       notify.success('Cantidad actualizada.');
     } catch (error) {
       setActionError(error instanceof ApiRequestError ? error.message : QUANTITY_ERROR);
+    } finally {
+      setPendingId(undefined);
+    }
+  }
+
+  async function handleDeleteItem(item: ShoppingItem) {
+    setActionError(undefined);
+    setPendingId(item.id);
+    try {
+      await deleteShoppingItem(item.id);
+      const refreshed = await getShoppingList();
+      setState({ status: 'ready', list: refreshed });
+      notify.success('Artículo eliminado de la lista.');
+    } catch (error) {
+      setActionError(error instanceof ApiRequestError ? error.message : MARK_ERROR);
     } finally {
       setPendingId(undefined);
     }
@@ -222,19 +244,8 @@ export function ShoppingPage() {
         </div>
         {state.status === 'ready' && (
           <div className={styles.headerActions}>
-            {/* Week selector — visual only (FOR-164 mockup). There is no
-                per-week navigation endpoint yet, so the arrows are inert
-                decorative affordances (aria-hidden, not focusable) and the
-                label is static; wiring real week navigation is a separate,
-                backend-dependent story. */}
-            <div className={styles.weekSelector} aria-hidden="true">
-              <span className={styles.weekArrow}>
-                <Icon name="chevron" size={16} className={styles.weekArrowPrev} />
-              </span>
-              <span className={styles.weekLabel}>Semana del 8 - 14 Junio 2025</span>
-              <span className={styles.weekArrow}>
-                <Icon name="chevron" size={16} />
-              </span>
+            <div className={styles.weekSelector}>
+              <span className={styles.weekLabel}>{formatWeekRange(state.list.weekStartDate)}</span>
             </div>
             <Button
               variant="secondary"
@@ -261,10 +272,19 @@ export function ShoppingPage() {
         selectedCategory,
         setSelectedCategory,
         changeQuantity,
+        handleDeleteItem,
         () => setConfirmRegenerate(true),
       )}
       {editingItem && (
-        <ProductEditModal item={editingItem} onClose={() => setEditingItem(undefined)} />
+        <ProductEditModal
+          item={editingItem}
+          onClose={() => setEditingItem(undefined)}
+          onSaved={() => {
+            void getShoppingList()
+              .then((list) => setState({ status: 'ready', list }))
+              .catch(() => undefined);
+          }}
+        />
       )}
       {confirmRegenerate && (
         // Destructive-confirmation pattern (FOR-63): regenerating discards
@@ -294,6 +314,7 @@ function renderContent(
   selectedCategory: string,
   onSelectCategory: (category: string) => void,
   onChangeQuantity: (item: ShoppingItem, delta: 1 | -1) => void,
+  onDeleteItem: (item: ShoppingItem) => void,
   onRegenerate: () => void,
 ) {
   if (state.status === 'loading') {
@@ -329,7 +350,11 @@ function renderContent(
           headingLevel={2}
           icon="goals"
           value={euro(budget.weeklyEur)}
-          unit="precio aproximado"
+          unit={
+            budget.overThreshold
+              ? `~${euro(budget.monthlyEur)}/mes · supera ${euro(budget.weeklyThresholdEur ?? 120)}`
+              : `~${euro(budget.monthlyEur)} / mes`
+          }
         />
         {/* "Porciones" aggregate tile (FOR-164 mockup): sums the per-item
             servings the backend returns, skipping non-food items
@@ -425,14 +450,27 @@ function renderContent(
                 {group.items.map((item) => (
                   <li key={item.id} className={styles.item}>
                     <span className={styles.product}>
-                      <span className={item.checked ? styles.checkedName : styles.productName}>
-                        {item.productName}
+                      <ProductThumb imageUrl={item.imageUrl} />
+                      <span className={styles.productText}>
+                        <span className={item.checked ? styles.checkedName : styles.productName}>
+                          {item.productName}
+                        </span>
+                        {(item.servings != null ||
+                          item.packageSize ||
+                          item.unitPriceEur != null) && (
+                          <span className={styles.servings}>
+                            {[
+                              item.packageSize,
+                              item.unitPriceEur != null
+                                ? `${euro(item.unitPriceEur)}/ud`
+                                : undefined,
+                              item.servings != null ? `${item.servings} raciones` : undefined,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        )}
                       </span>
-                      {/* Servings detail (FOR-108/FOR-117): omitted for non-food
-                          items (`servings: null`), never fabricated. */}
-                      {item.servings != null && (
-                        <span className={styles.servings}>{item.servings} raciones</span>
-                      )}
                     </span>
 
                     {/* Quantity +/- controls (FOR-109/FOR-118): only catalog-backed
@@ -496,6 +534,15 @@ function renderContent(
                           <Icon name="externalLink" size={16} />
                         </a>
                       )}
+                      <IconButton
+                        variant="soft"
+                        size="sm"
+                        label={`Quitar ${item.productName}`}
+                        disabled={pendingId === item.id || regenerating}
+                        onClick={() => void onDeleteItem(item)}
+                      >
+                        <Icon name="trash" size={16} />
+                      </IconButton>
                       {/* Checked toggle (FOR-63): a real checkbox styled as the
                           mockup's green "done" square; its accessible name is
                           the product name. */}
@@ -513,12 +560,6 @@ function renderContent(
               </ul>
             </div>
           ))}
-
-          {/* Full-list CTA — visual only (FOR-164 mockup): every item is already
-              rendered, so this is a static footer affordance, not a paginator. */}
-          <Button variant="accent" className={styles.fullListButton}>
-            Ver lista completa ({items.length} productos)
-          </Button>
         </Card>
       )}
     </>
@@ -558,9 +599,11 @@ const PRODUCT_SAVE_ERROR = 'No se pudo guardar el producto. Inténtalo de nuevo.
 function ProductEditModal({
   item,
   onClose,
+  onSaved,
 }: {
   readonly item: ShoppingItem;
   readonly onClose: () => void;
+  readonly onSaved: () => void;
 }) {
   const [state, setState] = useState<ProductState>({ status: 'loading' });
   const [url, setUrl] = useState('');
@@ -624,6 +667,7 @@ function ProductEditModal({
       });
       setState({ status: 'ready', product: updated });
       setSaved(true);
+      onSaved();
     } catch (error) {
       setSaveError(error instanceof ApiRequestError ? error.message : PRODUCT_SAVE_ERROR);
     } finally {

@@ -8,7 +8,8 @@ import {
   deleteLoggedMeal,
   updateLoggedMeal,
   getDayConsumption,
-  getNutritionDay,
+  getNutritionDayByDate,
+  getNutritionWeek,
   logPlannedMealAsPlanned,
   unmarkPlannedMeal,
   type DayConsumption,
@@ -17,6 +18,8 @@ import {
 
 vi.mock('../api/nutrition', () => ({
   getNutritionDay: vi.fn(),
+  getNutritionDayByDate: vi.fn(),
+  getNutritionWeek: vi.fn(),
   getDayConsumption: vi.fn(),
   logMeal: vi.fn(),
   updateLoggedMeal: vi.fn(),
@@ -25,7 +28,18 @@ vi.mock('../api/nutrition', () => ({
   unmarkPlannedMeal: vi.fn(),
 }));
 
-const getDayMock = vi.mocked(getNutritionDay);
+// Cómo se dibuja cada grupo de alimento es un dato de Administrar; la tarjeta lo pide.
+vi.mock('../api/categories', () => ({
+  listCategories: vi.fn().mockResolvedValue([
+    { scope: 'FOOD', code: 'CARBOHIDRATO', label: 'Carbohidrato', icon: '🌾' },
+    { scope: 'FOOD', code: 'PROTEINA', label: 'Proteína', icon: '🍗' },
+    { scope: 'FOOD', code: 'FRUTA', label: 'Fruta', icon: '🍎' },
+    { scope: 'FOOD', code: 'VERDURA', label: 'Verdura', icon: '🥦' },
+  ]),
+}));
+
+const getDayMock = vi.mocked(getNutritionDayByDate);
+const getWeekMock = vi.mocked(getNutritionWeek);
 const getConsumptionMock = vi.mocked(getDayConsumption);
 const logAsPlannedMock = vi.mocked(logPlannedMealAsPlanned);
 const unmarkMock = vi.mocked(unmarkPlannedMeal);
@@ -221,10 +235,10 @@ describe('NutritionPage', () => {
    * the plan is asked for THAT. This is what stops the two halves of the page describing different
    * days, which is exactly what the old selector allowed.
    */
-  it('asks the plan for the kind of day the server says today is', async () => {
+  it('asks the plan for today by exact date instead of only day type', async () => {
     renderPage();
 
-    await waitFor(() => expect(getDayMock).toHaveBeenCalledWith('strength'));
+    await waitFor(() => expect(getDayMock).toHaveBeenCalledWith('2026-08-07'));
     expect(screen.queryByRole('radiogroup', { name: 'Tipo de día' })).not.toBeInTheDocument();
   });
 
@@ -241,20 +255,25 @@ describe('NutritionPage', () => {
   it('shows each macro eaten against its target', async () => {
     renderPage();
 
-    expect(await screen.findByText('140 g')).toBeInTheDocument();
-    expect(screen.getByText('/ 180 g')).toBeInTheDocument();
-    expect(screen.getByText('250 g')).toBeInTheDocument();
-    expect(screen.getByText('/ 320 g')).toBeInTheDocument();
-    expect(screen.getByText('55 g')).toBeInTheDocument();
-    expect(screen.getByText('/ 75 g')).toBeInTheDocument();
+    // Dentro del resumen: cada comida también imprime sus gramos, y una puede coincidir con el día.
+    const summary = within(await screen.findByRole('region', { name: 'Resumen del día' }));
+    expect(await summary.findByText('140 g')).toBeInTheDocument();
+    expect(summary.getByText('/ 180 g')).toBeInTheDocument();
+    expect(summary.getByText('250 g')).toBeInTheDocument();
+    expect(summary.getByText('/ 320 g')).toBeInTheDocument();
+    expect(summary.getByText('55 g')).toBeInTheDocument();
+    expect(summary.getByText('/ 75 g')).toBeInTheDocument();
   });
 
   it('lists the meals with their macros and how many are done', async () => {
     renderPage();
 
-    expect(await screen.findByText('Bowl de Yogur Proteico y Fruta')).toBeInTheDocument();
-    expect(screen.getByText('350 kcal')).toBeInTheDocument();
-    expect(screen.getByText('30g P')).toBeInTheDocument();
+    const heading = await screen.findByRole('heading', { name: 'Bowl de Yogur Proteico y Fruta' });
+    const card = within(heading.closest('article') as HTMLElement);
+    expect(card.getByText('350')).toBeInTheDocument();
+    const macros = within(card.getByRole('list', { name: 'Reparto de macros de la comida' }));
+    expect(macros.getByText('Proteínas')).toBeInTheDocument();
+    expect(macros.getByText('30 g')).toBeInTheDocument();
     expect(screen.getByText('1 de 2 completadas')).toBeInTheDocument();
   });
 
@@ -488,6 +507,41 @@ describe('NutritionPage', () => {
   });
 
   /**
+   * The frame beside each meal draws its food groups' glyphs: one per group, in the order the
+   * lines name them, never more than three — the list beside it already names every food.
+   */
+  it("draws a meal's distinct food-group glyphs, at most three", async () => {
+    getDayMock.mockResolvedValue({
+      ...richDay,
+      meals: [
+        {
+          ...richDay.meals[0],
+          items: [
+            { food: 'Avena', quantityG: 80, foodGroup: 'CARBOHIDRATO' },
+            { food: 'Pan', quantityG: 40, foodGroup: 'CARBOHIDRATO' },
+            { food: 'Whey', quantityG: 30, foodGroup: 'PROTEINA' },
+            { food: 'Plátano', quantityG: 120, foodGroup: 'FRUTA' },
+            { food: 'Espinacas', quantityG: 50, foodGroup: 'VERDURA' },
+          ],
+        },
+        richDay.meals[1],
+      ],
+    });
+    renderPage();
+
+    const first = await screen.findByRole('heading', { name: 'Bowl de Yogur Proteico y Fruta' });
+    const frame = first.closest('article')?.querySelector('[data-count]');
+    await waitFor(() => expect(frame).toHaveTextContent('🌾🍗🍎'));
+    expect(frame).toHaveAttribute('data-count', '3');
+
+    // Sin grupos no hay hueco vacío: el marco se queda con el glifo genérico de nutrición.
+    const second = screen.getByRole('heading', { name: 'Pollo a la Plancha con Boniato' });
+    const plain = second.closest('article')?.querySelector('[data-count]');
+    expect(plain).toHaveAttribute('data-count', '1');
+    expect(plain?.querySelector('svg')).not.toBeNull();
+  });
+
+  /**
    * FOR-728: each item shows `food + quantityG` in grams format without space before the unit,
    * matching the macro chips of the same card (162g P).
    */
@@ -581,5 +635,25 @@ describe('NutritionPage', () => {
     renderPage();
 
     expect(await screen.findByText('sin azúcar')).toBeInTheDocument();
+  });
+
+  it('switches to the weekly menu tab and displays each planned day', async () => {
+    getWeekMock.mockResolvedValue({
+      weekStartDate: '2026-08-03',
+      weekNumber: 1,
+      days: [
+        { weekNumber: 1, dayNumber: 1, date: '2026-08-03', day: { ...richDay, type: 'RUNNING' } },
+        { weekNumber: 1, dayNumber: 3, date: '2026-08-05', day: strengthDay },
+      ],
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Bowl de Yogur Proteico y Fruta');
+
+    await user.click(screen.getByRole('tab', { name: 'Semana' }));
+
+    expect(await screen.findByRole('heading', { name: 'Semana 1 del plan' })).toBeInTheDocument();
+    expect(screen.getByText(/Lunes · Carrera/)).toBeInTheDocument();
+    expect(screen.getByText(/Miércoles · Fuerza/)).toBeInTheDocument();
   });
 });

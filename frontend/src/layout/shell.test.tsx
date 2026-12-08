@@ -294,15 +294,7 @@ describe('application shell', () => {
 
     const menu = screen.getByRole('menu', { name: 'Cuenta' });
     const items = within(menu).getAllByRole('menuitem');
-    expect(items.map((item) => item.textContent?.trim())).toEqual([
-      'Administrar',
-      'Ajustes',
-      'Cerrar sesión',
-    ]);
-    expect(within(menu).getByRole('menuitem', { name: 'Administrar' })).toHaveAttribute(
-      'href',
-      '/app/admin',
-    );
+    expect(items.map((item) => item.textContent?.trim())).toEqual(['Ajustes', 'Cerrar sesión']);
   });
 
   it('does not offer it to an ordinary account', async () => {

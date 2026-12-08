@@ -8,7 +8,7 @@ import { listBodyMeasurements, type BodyMeasurement } from '../api/bodyMeasureme
 import { getTrainingWeek, type TrainingWeek } from '../api/training';
 import {
   getDayConsumption,
-  getNutritionDay,
+  getNutritionDayByDate,
   type DayConsumption,
   type NutritionDay,
 } from '../api/nutrition';
@@ -27,7 +27,7 @@ import { axe } from '../test/axe';
 vi.mock('../api/bodyMeasurements', () => ({ listBodyMeasurements: vi.fn() }));
 vi.mock('../api/training', () => ({ getTrainingWeek: vi.fn() }));
 vi.mock('../api/nutrition', () => ({
-  getNutritionDay: vi.fn(),
+  getNutritionDayByDate: vi.fn(),
   getDayConsumption: vi.fn(),
 }));
 vi.mock('../api/shopping', () => ({ getShoppingList: vi.fn() }));
@@ -36,7 +36,7 @@ vi.mock('../api/insights', () => ({ getWeeklyInsights: vi.fn() }));
 
 const listMock = vi.mocked(listBodyMeasurements);
 const trainingMock = vi.mocked(getTrainingWeek);
-const nutritionMock = vi.mocked(getNutritionDay);
+const nutritionMock = vi.mocked(getNutritionDayByDate);
 const consumptionMock = vi.mocked(getDayConsumption);
 const shoppingMock = vi.mocked(getShoppingList);
 const profileMock = vi.mocked(getProfile);

@@ -12,6 +12,7 @@ import dev.diegobarrioh.forma.domain.UserProfile;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -80,13 +81,28 @@ public class NutritionPlanReader
   public List<ResolvedDay> activePlanDays(UUID userId) {
     return plans
         .findActive(userId)
-        .map(
-            plan ->
-                PlanWeekSelector.currentWeek(plan.days(), plan.startDate(), LocalDate.now(clock))
-                    .stream()
-                    .map(day -> resolve(plan, day))
-                    .toList())
+        .map(plan -> daysForShoppingWeek(plan).stream().map(day -> resolve(plan, day)).toList())
         .orElse(List.of());
+  }
+
+  /**
+   * Selects the active plan's days for the current week.
+   *
+   * <p>When a plan has a {@code startDate} covering the current calendar week, returns that week's
+   * days. For a 1-week weekly template (or a plan without {@code startDate}), falls back to week 1
+   * so seeded and template plans still drive the weekly shopping list.
+   */
+  private List<PlanDay> daysForShoppingWeek(NutritionPlan plan) {
+    List<PlanDay> dated =
+        PlanWeekSelector.currentWeek(plan.days(), plan.startDate(), LocalDate.now(clock));
+    if (!dated.isEmpty()) {
+      return dated;
+    }
+    boolean isSingleWeek = plan.days().stream().allMatch(day -> day.weekNumber() == 1);
+    if (isSingleWeek || plan.startDate() == null) {
+      return plan.days().stream().filter(day -> day.weekNumber() == 1).toList();
+    }
+    return List.of();
   }
 
   /** A whole plan of this user's, worked out. */
@@ -99,6 +115,69 @@ public class NutritionPlanReader
   @Override
   public Optional<ResolvedDay> dayOfType(UUID userId, NutritionDayType type) {
     return findDayByType(userId, type);
+  }
+
+  /**
+   * What the active plan says about {@code date}: matches exact calendar date when the plan has a
+   * {@code startDate} covering {@code date}, or falls back to week 1's matching weekday for
+   * single-week templates / undated plans.
+   */
+  @Override
+  public Optional<ResolvedDay> dayForDate(UUID userId, LocalDate date) {
+    if (date == null) {
+      return Optional.empty();
+    }
+    return plans
+        .findActive(userId)
+        .flatMap(
+            plan -> {
+              if (plan.startDate() != null) {
+                Optional<PlanDay> exact =
+                    plan.days().stream()
+                        .filter(
+                            day ->
+                                day.dateWithin(plan.startDate())
+                                    .filter(d -> d.equals(date))
+                                    .isPresent())
+                        .findFirst();
+                if (exact.isPresent()) {
+                  return exact.map(day -> resolve(plan, day));
+                }
+              }
+              boolean isSingleWeek = plan.days().stream().allMatch(day -> day.weekNumber() == 1);
+              if (isSingleWeek || plan.startDate() == null) {
+                int targetDayNumber = date.getDayOfWeek().getValue();
+                return plan.days().stream()
+                    .filter(day -> day.weekNumber() == 1 && day.dayNumber() == targetDayNumber)
+                    .findFirst()
+                    .map(day -> resolve(plan, day));
+              }
+              return Optional.empty();
+            });
+  }
+
+  /** The 7 days of the active plan for the calendar week containing {@code date}. */
+  public List<ResolvedDay> weekForDate(UUID userId, LocalDate date) {
+    LocalDate target = date != null ? date : LocalDate.now(clock);
+    return plans
+        .findActive(userId)
+        .map(
+            plan -> {
+              List<PlanDay> dated =
+                  PlanWeekSelector.currentWeek(plan.days(), plan.startDate(), target);
+              List<PlanDay> selected =
+                  !dated.isEmpty()
+                      ? dated
+                      : (plan.days().stream().allMatch(day -> day.weekNumber() == 1)
+                              || plan.startDate() == null)
+                          ? plan.days().stream().filter(day -> day.weekNumber() == 1).toList()
+                          : List.of();
+              return selected.stream()
+                  .sorted(Comparator.comparingInt(PlanDay::dayNumber))
+                  .map(day -> resolve(plan, day))
+                  .toList();
+            })
+        .orElse(List.of());
   }
 
   /**
@@ -155,13 +234,14 @@ public class NutritionPlanReader
         NutritionCalculator.itemTotals(
             new MealItem(item.foodId(), Math.max(1, (int) Math.round(grams))), foods);
     return new ResolvedItem(
-        item.foodId(),
-        food.get().name(),
-        round1(grams),
-        totals,
-        item.optional(),
-        item.preparationNotes(),
-        null);
+            item.foodId(),
+            food.get().name(),
+            round1(grams),
+            totals,
+            item.optional(),
+            item.preparationNotes(),
+            null)
+        .withFoodGroup(foods.foodGroupOf(item.foodId()));
   }
 
   private ResolvedItem resolveRecipe(PlanItem item) {
@@ -174,14 +254,37 @@ public class NutritionPlanReader
     // An amount of a dish counts its servings, so the numbers are its per-serving figures scaled.
     double grams = item.amount() * gramsPerServing(dish);
     NutritionTotals totals = scale(dish.perServing(), item.amount());
+    double servingRatio = item.amount() / dish.recipe().servings();
+    List<ResolvedItem.IngredientNeed> ingredients =
+        dish.recipe().ingredients().stream()
+            .map(
+                ingredient ->
+                    new ResolvedItem.IngredientNeed(
+                        ingredient.foodId(),
+                        round1(ingredient.grams().doubleValue() * servingRatio)))
+            .toList();
     return new ResolvedItem(
-        null,
-        dish.recipe().name(),
-        round1(grams),
-        totals,
-        item.optional(),
-        item.preparationNotes(),
-        null);
+            null,
+            dish.recipe().name(),
+            round1(grams),
+            totals,
+            item.optional(),
+            item.preparationNotes(),
+            null,
+            ingredients)
+        .withFoodGroup(groupOf(dish));
+  }
+
+  /**
+   * A dish is drawn as what most of it is: the group of its heaviest ingredient. A chicken and rice
+   * bowl is weighed mostly in rice, and that is a fair picture of it; listing every ingredient's
+   * group would turn one line into a row of glyphs.
+   */
+  private String groupOf(ResolvedRecipe dish) {
+    return dish.recipe().ingredients().stream()
+        .max(Comparator.comparing(RecipeIngredient::grams))
+        .map(ingredient -> foods.foodGroupOf(ingredient.foodId()))
+        .orElse(null);
   }
 
   /**

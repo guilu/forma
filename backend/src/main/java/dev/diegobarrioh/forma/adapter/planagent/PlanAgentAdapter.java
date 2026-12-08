@@ -15,6 +15,8 @@ import dev.diegobarrioh.forma.application.PlanGenerationGateway;
 import dev.diegobarrioh.forma.application.PlanItem;
 import dev.diegobarrioh.forma.application.PlanMeal;
 import dev.diegobarrioh.forma.application.PlanTargets;
+import dev.diegobarrioh.forma.application.RecipeIngredient;
+import dev.diegobarrioh.forma.application.ResolvedRecipe;
 import dev.diegobarrioh.forma.application.UnmatchedItem;
 import dev.diegobarrioh.forma.domain.MacroTargets;
 import dev.diegobarrioh.forma.domain.MainGoal;
@@ -139,9 +141,14 @@ public class PlanAgentAdapter implements PlanGenerationGateway {
       plan.putNull("startDate");
     }
 
-    ArrayNode foods = root.putObject("catalog").putArray("foods");
+    ObjectNode catalogNode = root.putObject("catalog");
+    ArrayNode foods = catalogNode.putArray("foods");
     for (PlanCatalogEntry entry : command.catalog()) {
       foods.add(foodNode(entry));
+    }
+    ArrayNode recipes = catalogNode.putArray("recipes");
+    for (ResolvedRecipe resolved : command.recipes()) {
+      recipes.add(recipeNode(resolved));
     }
 
     try {
@@ -180,6 +187,30 @@ public class PlanAgentAdapter implements PlanGenerationGateway {
       servingNode.put("grams", serving.grams().doubleValue());
       servingNode.put("isDefault", serving.isDefault());
       servings.add(servingNode);
+    }
+    ArrayNode tags = node.putArray("tags");
+    for (String tag : entry.tags()) {
+      tags.add(tag);
+    }
+    return node;
+  }
+
+  private static ObjectNode recipeNode(ResolvedRecipe resolved) {
+    ObjectNode node = MAPPER.createObjectNode();
+    node.put("id", resolved.recipe().id());
+    node.put("name", resolved.recipe().name());
+    node.put("servings", resolved.recipe().servings());
+    ObjectNode perServing = node.putObject("perServing");
+    perServing.put("kcal", resolved.perServing().calories());
+    perServing.put("proteinG", resolved.perServing().proteinG());
+    perServing.put("carbsG", resolved.perServing().carbsG());
+    perServing.put("fatG", resolved.perServing().fatG());
+    ArrayNode ingredients = node.putArray("ingredients");
+    for (RecipeIngredient ingredient : resolved.recipe().ingredients()) {
+      ObjectNode line = MAPPER.createObjectNode();
+      line.put("foodId", ingredient.foodId());
+      line.put("grams", ingredient.grams().doubleValue());
+      ingredients.add(line);
     }
     return node;
   }

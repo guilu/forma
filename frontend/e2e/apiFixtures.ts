@@ -80,8 +80,13 @@ const NUTRITION_DAY = {
       preferredTime: '08:00',
       optional: false,
       instructions: 'avena remojada la noche anterior, sin azúcar añadido',
-      totals: { calories: 296, proteinG: 10.4, carbsG: 48, fatG: 5.6 },
-      items: [{ food: 'Avena', quantityG: 80, preparationNotes: 'con canela' }],
+      totals: { calories: 520, proteinG: 34.5, carbsG: 76, fatG: 7.9 },
+      // Tres grupos distintos, para que la tarjeta dibuje su mosaico de tres glifos.
+      items: [
+        { food: 'Avena', quantityG: 80, preparationNotes: 'con canela', foodGroup: 'CARBOHIDRATO' },
+        { food: 'Plátano', quantityG: 120, foodGroup: 'FRUTA' },
+        { food: 'Whey proteína', quantityG: 30, foodGroup: 'PROTEINA' },
+      ],
     },
     {
       id: 'm2',
@@ -89,11 +94,13 @@ const NUTRITION_DAY = {
       name: 'Comida',
       preferredTime: '14:00',
       optional: false,
-      totals: { calories: 330, proteinG: 62, carbsG: 0, fatG: 7.2 },
+      totals: { calories: 700, proteinG: 70, carbsG: 80, fatG: 10.5 },
       // Un ítem sin resolver: el catálogo perdió el alimento, pero el resto del
       // día se sigue mostrando (FOR-728 D5).
       items: [
-        { food: 'Pollo', quantityG: 200 },
+        { food: 'Pollo', quantityG: 200, foodGroup: 'PROTEINA' },
+        { food: 'Arroz', quantityG: 100, foodGroup: 'CARBOHIDRATO' },
+        { food: 'Verdura variada', quantityG: 300, foodGroup: 'VERDURA' },
         { food: 'lost-food-id', quantityG: 0, unresolved: 'lost-food-id' },
       ],
     },
@@ -464,7 +471,31 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
       ],
     },
   ],
+  // Los grupos de alimento con su glifo: la tarjeta de cada comida los dibuja (V43).
+  [
+    '/api/v1/categories',
+    [
+      { scope: 'FOOD', code: 'CARBOHIDRATO', label: 'Carbohidrato', icon: '🌾' },
+      { scope: 'FOOD', code: 'PROTEINA', label: 'Proteína', icon: '🍗' },
+      { scope: 'FOOD', code: 'FRUTA', label: 'Fruta', icon: '🍎' },
+      { scope: 'FOOD', code: 'VERDURA', label: 'Verdura', icon: '🥦' },
+      { scope: 'FOOD', code: 'GRASA', label: 'Grasa', icon: '🫒' },
+      { scope: 'FOOD', code: 'LACTEO', label: 'Lácteo', icon: '🥛' },
+    ],
+  ],
   ['/api/v1/nutrition/days/running', NUTRITION_DAY],
+  ['/api/v1/nutrition/day', NUTRITION_DAY],
+  [
+    '/api/v1/nutrition/week',
+    {
+      weekStartDate: '2026-08-03',
+      weekNumber: 1,
+      days: [
+        { weekNumber: 1, dayNumber: 1, date: '2026-08-03', day: NUTRITION_DAY },
+        { weekNumber: 1, dayNumber: 2, date: '2026-08-04', day: NUTRITION_DAY },
+      ],
+    },
+  ],
   // Matched on the pathname, so the `?date=` the page sends does not have to be guessed here.
   ['/api/v1/nutrition/consumption', NUTRITION_CONSUMPTION],
   ['/api/v1/nutrition/plans', NUTRITION_PLANS],
@@ -914,6 +945,22 @@ export function fixtureFor(pathname: string, method = 'GET'): FixtureResponse {
   // A2 (D5): restarting the plan cycle returns 204 No Content.
   if (pathname === '/api/v1/training/plan/restart') {
     return { status: 204, body: {} };
+  }
+
+  if (/^\/api\/v1\/shopping\/list\/items\/[^/]+$/.test(pathname) && method === 'DELETE') {
+    return { status: 204, body: undefined };
+  }
+
+  if (pathname === '/api/v1/profile/objectives' && method === 'PATCH') {
+    const profileMatch = FIXTURES.find(([fixturePath]) => fixturePath === '/api/v1/profile');
+    return { status: 200, body: profileMatch ? profileMatch[1] : {} };
+  }
+
+  if (
+    /^\/api\/v1\/nutrition\/plans\/[^/]+\/days\/\d+\/\d+\/scale$/.test(pathname) &&
+    method === 'POST'
+  ) {
+    return { status: 200, body: NUTRITION_PLANS[0] };
   }
 
   const match = FIXTURES.find(([fixturePath]) => pathname === fixturePath);

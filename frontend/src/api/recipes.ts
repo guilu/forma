@@ -38,6 +38,10 @@ export interface Recipe {
   readonly total: RecipeTotals;
   /** The same divided by `servings` — the figure anybody eating it wants. */
   readonly perServing: RecipeTotals;
+  /** Estimated cost of the whole dish in EUR from priced store products. */
+  readonly estimatedCostEur?: number | null;
+  /** Estimated cost per serving in EUR. */
+  readonly costPerServingEur?: number | null;
   /** Ingredients whose food has gone. Should always be empty; a foreign key protects them. */
   readonly unknownFoodIds: readonly string[];
 }

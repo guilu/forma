@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -29,6 +30,8 @@ public class PlanRequestDispatcher {
   private final PlanGenerationGateway agent;
   private final FoodCatalogService foods;
   private final FoodServingRepository servings;
+  private final RecipeService recipes;
+  private final FoodTagService tags;
   private final NutritionPlanService plans;
   private final PlanToleranceAuditor auditor;
   private final ObjectMapper json;
@@ -45,10 +48,27 @@ public class PlanRequestDispatcher {
       ObjectMapper json,
       TransactionTemplate transactions,
       Clock clock) {
+    this(requests, agent, foods, servings, recipes, null, plans, json, transactions, clock);
+  }
+
+  @Autowired
+  public PlanRequestDispatcher(
+      PlanRequestRepository requests,
+      PlanGenerationGateway agent,
+      FoodCatalogService foods,
+      FoodServingRepository servings,
+      RecipeService recipes,
+      FoodTagService tags,
+      NutritionPlanService plans,
+      ObjectMapper json,
+      TransactionTemplate transactions,
+      Clock clock) {
     this.requests = requests;
     this.agent = agent;
     this.foods = foods;
     this.servings = servings;
+    this.recipes = recipes;
+    this.tags = tags;
     this.plans = plans;
     this.auditor =
         new PlanToleranceAuditor(foods, servings, id -> Optional.of(recipes.findById(id)));
@@ -97,10 +117,15 @@ public class PlanRequestDispatcher {
             .map(
                 food -> {
                   var preparation = foods.preparationOf(food.id());
+                  List<String> foodTags =
+                      tags == null
+                          ? List.of()
+                          : tags.tagsOf(food.id()).stream().map(Tag::id).toList();
                   return new PlanCatalogEntry(
                       food,
                       preparation == null ? null : preparation.name(),
-                      servings.findByFood(food.id()));
+                      servings.findByFood(food.id()),
+                      foodTags);
                 })
             .toList();
     return new PlanGenerationCommand(
@@ -125,7 +150,8 @@ public class PlanRequestDispatcher {
             request.mealsPerDay(), request.dietPattern(), request.cuisineStyle()),
         new PlanGenerationCommand.PlanScope(
             request.blockLengthWeeks(), today.with(TemporalAdjusters.next(DayOfWeek.MONDAY))),
-        catalog);
+        catalog,
+        recipes.findAll());
   }
 
   private boolean ingest(
