@@ -87,8 +87,9 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
   }
 
   /**
-   * Replaces the active list's items and stamps {@code generatedAt} (FOR-109): deletes the existing
-   * rows and inserts fresh ones with newly generated ids, matching the "replaces items" requirement
+   * Replaces the active list's items, moves {@code week_start_date} to the Monday of {@code
+   * generatedAt}'s UTC week and stamps {@code generatedAt} (FOR-109): deletes the existing rows and
+   * inserts fresh ones with newly generated ids, matching the "replaces items" requirement
    * (spec.md) rather than trying to diff/merge with the previous list.
    */
   @Override
@@ -119,7 +120,8 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
           item.servings());
     }
     jdbcTemplate.update(
-        "UPDATE shopping_lists SET generated_at = ? WHERE id = ?",
+        "UPDATE shopping_lists SET week_start_date = ?, generated_at = ? WHERE id = ?",
+        mondayOf(generatedAt),
         toOffsetDateTime(generatedAt),
         listId);
     return findActive(userId);

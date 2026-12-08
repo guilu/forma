@@ -122,6 +122,7 @@ class JdbcShoppingListRepositoryTest {
         repository.regenerate(OWNER, newItems, newGeneratedAt).orElseThrow();
 
     assertThat(regenerated.generatedAt()).isEqualTo(newGeneratedAt);
+    assertThat(regenerated.weekStartDate()).isEqualTo(LocalDate.of(2026, 7, 13));
     assertThat(regenerated.items())
         .singleElement()
         .satisfies(
@@ -147,6 +148,28 @@ class JdbcShoppingListRepositoryTest {
             .orElseThrow();
 
     assertThat(regenerated.items()).isEmpty();
+  }
+
+  /**
+   * Regenerar una lista antigua debe mover su {@code week_start_date} al lunes de la semana en
+   * curso (UTC), igual que {@code createActiveList}.
+   */
+  @Test
+  void regenerateUpdatesWeekStartDateToMondayOfGeneratedAtInUtc() {
+    // La lista sembrada es de julio (2026-07-06). El 9 de diciembre de 2026 es miércoles -> lunes
+    // 7.
+    Instant midWeek = Instant.parse("2026-12-09T18:30:00Z");
+
+    ActiveShoppingList regenerated = repository.regenerate(OWNER, List.of(), midWeek).orElseThrow();
+
+    assertThat(regenerated.weekStartDate()).isEqualTo(LocalDate.of(2026, 12, 7));
+    assertThat(repository.findActive(OWNER).orElseThrow().weekStartDate())
+        .isEqualTo(LocalDate.of(2026, 12, 7));
+
+    // Domingo por la noche en UTC sigue perteneciendo a la misma semana (lunes 7, no el 14).
+    Instant sundayNight = Instant.parse("2026-12-13T23:00:00Z");
+    assertThat(repository.regenerate(OWNER, List.of(), sundayNight).orElseThrow().weekStartDate())
+        .isEqualTo(LocalDate.of(2026, 12, 7));
   }
 
   @Test

@@ -56,9 +56,9 @@ import org.springframework.stereotype.Service;
  * regeneration aggregates their required grams and asks for enough whole catalog packages to cover
  * them. Until the remaining plan-to-shopping rules are specified, a plan with no resolvable food
  * items falls back to the previous catalog behavior: one item per product, quantity 1 and the
- * product's current estimated price. In either path checked state resets, {@code
- * weekStartDate}/{@code status} stay unchanged, and the items plus {@code generatedAt} are
- * replaced.
+ * product's current estimated price. In either path checked state resets, {@code status} stays
+ * unchanged, {@code weekStartDate} advances to the Monday of the current UTC week, and the items
+ * plus {@code generatedAt} are replaced.
  */
 @Service
 public class ShoppingListService {
@@ -162,8 +162,9 @@ public class ShoppingListService {
 
   /**
    * Rebuilds the active list from the active nutrition plan when it yields food items, otherwise
-   * from the current product catalog. Resets checked state and stamps a new {@code generatedAt}. An
-   * empty product catalog produces a valid, empty list (spec edge case).
+   * from the current product catalog. Resets checked state, updates {@code weekStartDate} to the
+   * Monday of the current UTC week and stamps a new {@code generatedAt}. An empty product catalog
+   * produces a valid, empty list (spec edge case).
    *
    * @throws NotFoundException if there is no active list to regenerate
    */

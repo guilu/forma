@@ -13,8 +13,10 @@ import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingProduct;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -443,6 +445,7 @@ class ShoppingListServiceTest {
     private boolean orphanProductId = false;
     private List<ShoppingListItem> lastRegeneratedItems;
     private Instant lastRegeneratedAt;
+    private LocalDate weekStartDate = LocalDate.of(2026, 7, 6);
     private Instant generatedAt = GENERATED_AT;
 
     // Mutable "persisted" items, keyed by id, so regenerate/updateQuantity/setChecked/findItem all
@@ -488,12 +491,7 @@ class ShoppingListServiceTest {
               .toList();
       return Optional.of(
           new ActiveShoppingList(
-              "list1",
-              LocalDate.of(2026, 7, 6),
-              ShoppingListStatus.ACTIVE,
-              null,
-              items,
-              generatedAt));
+              "list1", weekStartDate, ShoppingListStatus.ACTIVE, null, items, generatedAt));
     }
 
     @Override
@@ -527,6 +525,8 @@ class ShoppingListServiceTest {
       for (int i = 0; i < items.size(); i++) {
         itemsById.put("regen-" + i, items.get(i));
       }
+      this.weekStartDate =
+          LocalDate.ofInstant(newGeneratedAt, ZoneOffset.UTC).with(DayOfWeek.MONDAY);
       this.generatedAt = newGeneratedAt;
       return findActive(userId);
     }
@@ -923,5 +923,14 @@ class ShoppingListServiceTest {
               assertThat(item.productName()).isEqualTo("Lentejas");
               assertThat(item.estimatedCostEur()).isNull();
             });
+  }
+
+  @Test
+  void regenerateAdvancesWeekStartDateToCurrentUtcWeekMonday() {
+    ShoppingListView view = service.regenerate();
+
+    LocalDate expectedMonday =
+        LocalDate.ofInstant(lists.lastRegeneratedAt(), ZoneOffset.UTC).with(DayOfWeek.MONDAY);
+    assertThat(view.weekStartDate()).isEqualTo(expectedMonday);
   }
 }
