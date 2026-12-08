@@ -4,12 +4,12 @@ import dev.diegobarrioh.forma.application.ActiveShoppingList;
 import dev.diegobarrioh.forma.application.ShoppingListRepository;
 import dev.diegobarrioh.forma.application.StoredShoppingListItem;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
+import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -87,14 +87,19 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
   }
 
   /**
-   * Replaces the active list's items, moves {@code week_start_date} to the Monday of {@code
-   * generatedAt}'s UTC week and stamps {@code generatedAt} (FOR-109): deletes the existing rows and
-   * inserts fresh ones with newly generated ids, matching the "replaces items" requirement
-   * (spec.md) rather than trying to diff/merge with the previous list.
+   * Replaces the active list's items and stamps {@code week_start_date}, {@code generated_at},
+   * {@code source} and {@code source_plan_id}: deletes the existing rows and inserts fresh ones
+   * with newly generated ids, matching the "replaces items" requirement (spec.md) rather than
+   * trying to diff/merge with the previous list.
    */
   @Override
   public Optional<ActiveShoppingList> regenerate(
-      UUID userId, List<ShoppingListItem> items, Instant generatedAt) {
+      UUID userId,
+      List<ShoppingListItem> items,
+      LocalDate weekStartDate,
+      Instant generatedAt,
+      ShoppingListSource source,
+      UUID sourcePlanId) {
     // Sin lista activa se crea una, y ese es el arreglo. Antes se devolvía vacío, que el servicio
     // convertía en un 404: la cuenta no tenía lista, regenerar era la única forma de tenerla, y
     // regenerar exigía tener una. V23 borró las listas sembradas y nadie dejó una puerta para la
@@ -102,7 +107,8 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
     UUID listId =
         findActiveListRow(userId)
             .map(list -> UUID.fromString(list.id()))
-            .orElseGet(() -> createActiveList(userId, generatedAt));
+            .orElseGet(
+                () -> createActiveList(userId, weekStartDate, generatedAt, source, sourcePlanId));
     jdbcTemplate.update("DELETE FROM shopping_list_items WHERE shopping_list_id = ?", listId);
     for (ShoppingListItem item : items) {
       jdbcTemplate.update(
@@ -120,9 +126,12 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
           item.servings());
     }
     jdbcTemplate.update(
-        "UPDATE shopping_lists SET week_start_date = ?, generated_at = ? WHERE id = ?",
-        mondayOf(generatedAt),
+        "UPDATE shopping_lists SET week_start_date = ?, generated_at = ?, source = ?,"
+            + " source_plan_id = ? WHERE id = ?",
+        weekStartDate,
         toOffsetDateTime(generatedAt),
+        source.name(),
+        sourcePlanId,
         listId);
     return findActive(userId);
   }
@@ -163,32 +172,36 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
   }
 
   /**
-   * Crea la lista activa de la semana en curso.
+   * Crea la lista activa para la semana que le indica el servicio.
    *
-   * <p>La semana empieza el lunes, como el calendario de entrenamiento y como las listas sembradas
-   * que esto sustituye: la fecha es lo que ordena las listas de una cuenta, así que dos criterios
-   * distintos las mezclarían.
+   * <p>La fecha ya viene calculada con el mismo {@code Clock} que eligió los días del plan, así que
+   * no se vuelve a derivar aquí con otra zona horaria.
    */
-  private UUID createActiveList(UUID userId, Instant generatedAt) {
+  private UUID createActiveList(
+      UUID userId,
+      LocalDate weekStartDate,
+      Instant generatedAt,
+      ShoppingListSource source,
+      UUID sourcePlanId) {
     UUID listId = UUID.randomUUID();
     jdbcTemplate.update(
-        "INSERT INTO shopping_lists (id, user_id, week_start_date, status, generated_at)"
-            + " VALUES (?, ?, ?, 'ACTIVE', ?)",
+        "INSERT INTO shopping_lists"
+            + " (id, user_id, week_start_date, status, generated_at, source, source_plan_id)"
+            + " VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?)",
         listId,
         userId,
-        mondayOf(generatedAt),
-        toOffsetDateTime(generatedAt));
+        weekStartDate,
+        toOffsetDateTime(generatedAt),
+        source.name(),
+        sourcePlanId);
     return listId;
-  }
-
-  private static LocalDate mondayOf(Instant moment) {
-    return LocalDate.ofInstant(moment, ZoneOffset.UTC).with(DayOfWeek.MONDAY);
   }
 
   private Optional<ActiveList> findActiveListRow(UUID userId) {
     List<ActiveList> lists =
         jdbcTemplate.query(
-            "SELECT id, week_start_date, status, notes, generated_at FROM shopping_lists"
+            "SELECT id, week_start_date, status, notes, generated_at, source, source_plan_id"
+                + " FROM shopping_lists"
                 + " WHERE status = 'ACTIVE' AND user_id = ? ORDER BY week_start_date DESC",
             (rs, rowNum) ->
                 new ActiveList(
@@ -196,7 +209,9 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
                     rs.getObject("week_start_date", LocalDate.class),
                     ShoppingListStatus.valueOf(rs.getString("status")),
                     rs.getString("notes"),
-                    rs.getObject("generated_at", OffsetDateTime.class)),
+                    rs.getObject("generated_at", OffsetDateTime.class),
+                    ShoppingListSource.valueOf(rs.getString("source")),
+                    readNullableUuid(rs, "source_plan_id")),
             userId);
     return lists.isEmpty() ? Optional.empty() : Optional.of(lists.get(0));
   }
@@ -216,7 +231,9 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
         list.status(),
         list.notes(),
         items,
-        list.generatedAt().toInstant());
+        list.generatedAt().toInstant(),
+        list.source(),
+        list.sourcePlanId());
   }
 
   private Optional<StoredShoppingListItem> findItemRow(UUID userId, UUID itemUuid) {
@@ -244,11 +261,18 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
     return rs.wasNull() ? null : value;
   }
 
+  private static UUID readNullableUuid(ResultSet rs, String column) throws SQLException {
+    Object value = rs.getObject(column);
+    return value == null ? null : UUID.fromString(value.toString());
+  }
+
   /** Row of {@code shopping_lists} without its items. */
   private record ActiveList(
       String id,
       LocalDate weekStartDate,
       ShoppingListStatus status,
       String notes,
-      OffsetDateTime generatedAt) {}
+      OffsetDateTime generatedAt,
+      ShoppingListSource source,
+      UUID sourcePlanId) {}
 }

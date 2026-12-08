@@ -6,6 +6,7 @@ import dev.diegobarrioh.forma.application.ActiveShoppingList;
 import dev.diegobarrioh.forma.application.ShoppingListRepository;
 import dev.diegobarrioh.forma.bootstrap.LegacyUserBootstrap;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
+import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -66,6 +67,8 @@ class JdbcShoppingListRepositoryTest {
     assertThat(active.id()).isEqualTo(LIST_ID);
     assertThat(active.weekStartDate()).isEqualTo(LocalDate.of(2026, 7, 6));
     assertThat(active.generatedAt()).isEqualTo(GENERATED_AT.toInstant());
+    assertThat(active.source()).isEqualTo(ShoppingListSource.CATALOG);
+    assertThat(active.sourcePlanId()).isNull();
     assertThat(active.items())
         .singleElement()
         .satisfies(
@@ -113,16 +116,22 @@ class JdbcShoppingListRepositoryTest {
 
   @Test
   void regenerateReplacesItemsAndStampsGeneratedAt() {
+    LocalDate weekStart = LocalDate.of(2026, 7, 13);
     Instant newGeneratedAt = Instant.parse("2026-07-13T09:00:00Z");
     List<ShoppingListItem> newItems =
         List.of(
             new ShoppingListItem("p3", 1, new BigDecimal("2.50"), false, ShoppingUnit.UD, null));
 
     ActiveShoppingList regenerated =
-        repository.regenerate(OWNER, newItems, newGeneratedAt).orElseThrow();
+        repository
+            .regenerate(
+                OWNER, newItems, weekStart, newGeneratedAt, ShoppingListSource.CATALOG, null)
+            .orElseThrow();
 
     assertThat(regenerated.generatedAt()).isEqualTo(newGeneratedAt);
-    assertThat(regenerated.weekStartDate()).isEqualTo(LocalDate.of(2026, 7, 13));
+    assertThat(regenerated.weekStartDate()).isEqualTo(weekStart);
+    assertThat(regenerated.source()).isEqualTo(ShoppingListSource.CATALOG);
+    assertThat(regenerated.sourcePlanId()).isNull();
     assertThat(regenerated.items())
         .singleElement()
         .satisfies(
@@ -144,32 +153,65 @@ class JdbcShoppingListRepositoryTest {
   void regenerateWithEmptyItemsClearsExistingItems() {
     ActiveShoppingList regenerated =
         repository
-            .regenerate(OWNER, List.of(), Instant.parse("2026-07-13T09:00:00Z"))
+            .regenerate(
+                OWNER,
+                List.of(),
+                LocalDate.of(2026, 7, 13),
+                Instant.parse("2026-07-13T09:00:00Z"),
+                ShoppingListSource.CATALOG,
+                null)
             .orElseThrow();
 
     assertThat(regenerated.items()).isEmpty();
   }
 
   /**
-   * Regenerar una lista antigua debe mover su {@code week_start_date} al lunes de la semana en
-   * curso (UTC), igual que {@code createActiveList}.
+   * El repositorio guarda exactamente el {@code weekStartDate} calculado por el servicio con su
+   * {@code Clock} (sin recalcular lunes en UTC), y persiste origen y plan.
    */
   @Test
-  void regenerateUpdatesWeekStartDateToMondayOfGeneratedAtInUtc() {
-    // La lista sembrada es de julio (2026-07-06). El 9 de diciembre de 2026 es miércoles -> lunes
-    // 7.
-    Instant midWeek = Instant.parse("2026-12-09T18:30:00Z");
+  void regeneratePersistsGivenWeekStartDateAndPlanSource() {
+    UUID planId = UUID.randomUUID();
+    jdbcTemplate.update(
+        "INSERT INTO nutrition_plan (id, user_id, name, status, generated_by)"
+            + " VALUES (?, ?, 'Plan de prueba compra', 'DRAFT', 'HUMAN')",
+        planId,
+        OWNER);
+    try {
+      // 2026-12-06T23:30:00Z es lunes 7 de diciembre en Europe/Madrid (domingo 6 en UTC).
+      // El repositorio debe respetar el 2026-12-07 que le entrega el servicio, no moverlo al
+      // 30-nov.
+      LocalDate madridMonday = LocalDate.of(2026, 12, 7);
+      Instant madridMondayInstant = Instant.parse("2026-12-06T23:30:00Z");
 
-    ActiveShoppingList regenerated = repository.regenerate(OWNER, List.of(), midWeek).orElseThrow();
+      ActiveShoppingList regenerated =
+          repository
+              .regenerate(
+                  OWNER,
+                  List.of(),
+                  madridMonday,
+                  madridMondayInstant,
+                  ShoppingListSource.PLAN,
+                  planId)
+              .orElseThrow();
 
-    assertThat(regenerated.weekStartDate()).isEqualTo(LocalDate.of(2026, 12, 7));
-    assertThat(repository.findActive(OWNER).orElseThrow().weekStartDate())
-        .isEqualTo(LocalDate.of(2026, 12, 7));
+      assertThat(regenerated.weekStartDate()).isEqualTo(madridMonday);
+      assertThat(regenerated.source()).isEqualTo(ShoppingListSource.PLAN);
+      assertThat(regenerated.sourcePlanId()).isEqualTo(planId);
 
-    // Domingo por la noche en UTC sigue perteneciendo a la misma semana (lunes 7, no el 14).
-    Instant sundayNight = Instant.parse("2026-12-13T23:00:00Z");
-    assertThat(repository.regenerate(OWNER, List.of(), sundayNight).orElseThrow().weekStartDate())
-        .isEqualTo(LocalDate.of(2026, 12, 7));
+      ActiveShoppingList reread = repository.findActive(OWNER).orElseThrow();
+      assertThat(reread.weekStartDate()).isEqualTo(madridMonday);
+      assertThat(reread.source()).isEqualTo(ShoppingListSource.PLAN);
+      assertThat(reread.sourcePlanId()).isEqualTo(planId);
+
+      // Borrar el plan origen no debe fallar por FK: ON DELETE SET NULL limpia el puntero.
+      jdbcTemplate.update("DELETE FROM nutrition_plan WHERE id = ?", planId);
+      ActiveShoppingList afterPlanDeleted = repository.findActive(OWNER).orElseThrow();
+      assertThat(afterPlanDeleted.source()).isEqualTo(ShoppingListSource.PLAN);
+      assertThat(afterPlanDeleted.sourcePlanId()).isNull();
+    } finally {
+      jdbcTemplate.update("DELETE FROM nutrition_plan WHERE id = ?", planId);
+    }
   }
 
   @Test
@@ -219,6 +261,7 @@ class JdbcShoppingListRepositoryTest {
     jdbcTemplate.update("DELETE FROM shopping_lists");
     assertThat(repository.findActive(OWNER)).isEmpty();
 
+    LocalDate weekStart = LocalDate.of(2026, 8, 3);
     Instant generatedAt = Instant.parse("2026-08-07T10:00:00Z");
     var created =
         repository.regenerate(
@@ -226,12 +269,15 @@ class JdbcShoppingListRepositoryTest {
             List.of(
                 new ShoppingListItem(
                     "p1", 2, new BigDecimal("1.55"), false, ShoppingUnit.UD, null)),
-            generatedAt);
+            weekStart,
+            generatedAt,
+            ShoppingListSource.CATALOG,
+            null);
 
     assertThat(created).isPresent();
     assertThat(created.get().items()).hasSize(1);
-    // La semana empieza en lunes: el 7 de agosto de 2026 es viernes, así que su lunes es el 3.
-    assertThat(created.get().weekStartDate()).isEqualTo(LocalDate.of(2026, 8, 3));
+    assertThat(created.get().weekStartDate()).isEqualTo(weekStart);
+    assertThat(created.get().source()).isEqualTo(ShoppingListSource.CATALOG);
     assertThat(repository.findActive(OWNER)).isPresent();
   }
 
@@ -240,9 +286,12 @@ class JdbcShoppingListRepositoryTest {
    */
   @Test
   void regeneratingAgainKeepsOneActiveList() {
+    LocalDate weekStart = LocalDate.of(2026, 8, 3);
     Instant generatedAt = Instant.parse("2026-08-07T10:00:00Z");
-    repository.regenerate(OWNER, List.of(), generatedAt);
-    repository.regenerate(OWNER, List.of(), generatedAt.plusSeconds(60));
+    repository.regenerate(
+        OWNER, List.of(), weekStart, generatedAt, ShoppingListSource.CATALOG, null);
+    repository.regenerate(
+        OWNER, List.of(), weekStart, generatedAt.plusSeconds(60), ShoppingListSource.CATALOG, null);
 
     assertThat(
             jdbcTemplate.queryForObject(

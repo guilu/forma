@@ -9,18 +9,23 @@ import dev.diegobarrioh.forma.domain.NutritionDayType;
 import dev.diegobarrioh.forma.domain.NutritionTotals;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
+import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingProduct;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
-import java.time.DayOfWeek;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -33,6 +38,9 @@ class ShoppingListServiceTest {
 
   private static final Instant GENERATED_AT = Instant.parse("2026-07-06T08:00:00Z");
   private static final UUID USER_ID = UUID.randomUUID();
+  private static final UUID PLAN_A_ID = UUID.fromString("00000000-0000-4000-8000-0000000000a1");
+  private static final UUID PLAN_B_ID = UUID.fromString("00000000-0000-4000-8000-0000000000a2");
+  private static final PlannedWeekSource NO_ACTIVE_PLAN = (userId, date) -> Optional.empty();
 
   /**
    * The shared catalog a user's entries are created from. Two products is enough: the point is that
@@ -97,7 +105,7 @@ class ShoppingListServiceTest {
           new ShoppingBudgetService(products, () -> USER_ID),
           () -> USER_ID,
           CATALOG,
-          userId -> List.of());
+          NO_ACTIVE_PLAN);
 
   @Test
   void resolvesProductNamesAndComputesBudget() {
@@ -134,7 +142,7 @@ class ShoppingListServiceTest {
             new ShoppingBudgetService(linkedProducts, () -> USER_ID),
             () -> USER_ID,
             CATALOG,
-            userId -> List.of());
+            NO_ACTIVE_PLAN);
 
     ShoppingListView view = serviceWithLinkedProduct.currentView();
 
@@ -155,7 +163,7 @@ class ShoppingListServiceTest {
             new ShoppingBudgetService(products, () -> USER_ID),
             () -> USER_ID,
             CATALOG,
-            userId -> List.of());
+            NO_ACTIVE_PLAN);
 
     ShoppingListView view = serviceWithUnlinkedProduct.currentView();
 
@@ -194,7 +202,7 @@ class ShoppingListServiceTest {
             new ShoppingBudgetService(products, () -> USER_ID),
             () -> USER_ID,
             CATALOG,
-            userId -> List.of());
+            NO_ACTIVE_PLAN);
 
     ShoppingListView view = serviceWithNoProducts.currentView();
 
@@ -224,7 +232,7 @@ class ShoppingListServiceTest {
             new ShoppingBudgetService(productsWithoutUrl, () -> USER_ID),
             () -> USER_ID,
             CATALOG,
-            userId -> List.of());
+            NO_ACTIVE_PLAN);
 
     ShoppingListView view = serviceWithoutUrl.currentView();
 
@@ -247,7 +255,7 @@ class ShoppingListServiceTest {
             new ShoppingBudgetService(products, () -> USER_ID),
             () -> USER_ID,
             CATALOG,
-            userId -> List.of());
+            NO_ACTIVE_PLAN);
 
     ShoppingListView view = serviceWithStaleCost.currentView();
 
@@ -268,7 +276,7 @@ class ShoppingListServiceTest {
             new ShoppingBudgetService(products, () -> USER_ID),
             () -> USER_ID,
             CATALOG,
-            userId -> List.of());
+            NO_ACTIVE_PLAN);
 
     ShoppingListView view = serviceWithQuantityThree.currentView();
 
@@ -353,7 +361,7 @@ class ShoppingListServiceTest {
             new ShoppingBudgetService(noProducts, () -> USER_ID),
             () -> USER_ID,
             CATALOG,
-            userId -> List.of());
+            NO_ACTIVE_PLAN);
 
     ShoppingListView view = serviceWithNoProducts.regenerate();
 
@@ -371,7 +379,7 @@ class ShoppingListServiceTest {
             new ShoppingBudgetService(products, () -> USER_ID),
             () -> USER_ID,
             CATALOG,
-            userId -> List.of());
+            NO_ACTIVE_PLAN);
 
     assertThat(serviceWithNoActiveList.regenerate().items()).isNotEmpty();
   }
@@ -391,7 +399,7 @@ class ShoppingListServiceTest {
             new ShoppingBudgetService(products, () -> USER_ID),
             () -> USER_ID,
             CATALOG,
-            userId -> List.of());
+            NO_ACTIVE_PLAN);
 
     ShoppingListView view = serviceWithNoActiveList.currentView();
 
@@ -434,7 +442,7 @@ class ShoppingListServiceTest {
             new ShoppingBudgetService(products, () -> USER_ID),
             () -> USER_ID,
             CATALOG,
-            userId -> List.of());
+            NO_ACTIVE_PLAN);
 
     assertThatThrownBy(() -> serviceWithOrphanItem.updateQuantity("i1", 3))
         .isInstanceOf(NotFoundException.class);
@@ -447,6 +455,8 @@ class ShoppingListServiceTest {
     private Instant lastRegeneratedAt;
     private LocalDate weekStartDate = LocalDate.of(2026, 7, 6);
     private Instant generatedAt = GENERATED_AT;
+    private ShoppingListSource source = ShoppingListSource.CATALOG;
+    private UUID sourcePlanId = null;
 
     // Mutable "persisted" items, keyed by id, so regenerate/updateQuantity/setChecked/findItem all
     // behave like a real store (subsequent findActive()/findItem() reflect prior writes), mirroring
@@ -491,7 +501,14 @@ class ShoppingListServiceTest {
               .toList();
       return Optional.of(
           new ActiveShoppingList(
-              "list1", weekStartDate, ShoppingListStatus.ACTIVE, null, items, generatedAt));
+              "list1",
+              weekStartDate,
+              ShoppingListStatus.ACTIVE,
+              null,
+              items,
+              generatedAt,
+              source,
+              sourcePlanId));
     }
 
     @Override
@@ -515,7 +532,12 @@ class ShoppingListServiceTest {
 
     @Override
     public Optional<ActiveShoppingList> regenerate(
-        UUID userId, List<ShoppingListItem> items, Instant newGeneratedAt) {
+        UUID userId,
+        List<ShoppingListItem> items,
+        LocalDate newWeekStartDate,
+        Instant newGeneratedAt,
+        ShoppingListSource newSource,
+        UUID newSourcePlanId) {
       // Regenerar CREA la lista cuando no hay ninguna, igual que el adaptador JDBC: era la única
       // puerta a la primera lista y estaba cerrada por dentro.
       this.hasActiveList = true;
@@ -525,9 +547,10 @@ class ShoppingListServiceTest {
       for (int i = 0; i < items.size(); i++) {
         itemsById.put("regen-" + i, items.get(i));
       }
-      this.weekStartDate =
-          LocalDate.ofInstant(newGeneratedAt, ZoneOffset.UTC).with(DayOfWeek.MONDAY);
+      this.weekStartDate = newWeekStartDate;
       this.generatedAt = newGeneratedAt;
+      this.source = newSource;
+      this.sourcePlanId = newSourcePlanId;
       return findActive(userId);
     }
 
@@ -771,7 +794,10 @@ class ShoppingListServiceTest {
         new ShoppingBudgetService(products, () -> USER_ID),
         () -> USER_ID,
         catalogRepo,
-        userId -> planDays);
+        planDays.isEmpty()
+            ? NO_ACTIVE_PLAN
+            : new FakePlannedWeekSource(
+                new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan activo", GENERATED_AT), planDays));
   }
 
   /**
@@ -834,7 +860,9 @@ class ShoppingListServiceTest {
             new ShoppingBudgetService(unpricedProducts, () -> USER_ID),
             () -> USER_ID,
             new SingleProductCatalog(catalogProductFor("mercadona-oats", "oats", "500", "G", null)),
-            userId -> List.of(dayEating("oats", 400)));
+            new FakePlannedWeekSource(
+                new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan activo", GENERATED_AT),
+                List.of(dayEating("oats", 400))));
 
     ShoppingListView view = service.regenerate();
 
@@ -916,7 +944,9 @@ class ShoppingListServiceTest {
             () -> USER_ID,
             new SingleProductCatalog(
                 catalogProductFor("mercadona-oats", "oats", "0.8", "KG", "1.30")),
-            userId -> List.of(dayEating("lentils", 200)),
+            new FakePlannedWeekSource(
+                new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan activo", GENERATED_AT),
+                List.of(dayEating("lentils", 200))),
             foodId ->
                 "lentils".equals(foodId)
                     ? Optional.of(
@@ -1029,6 +1059,314 @@ class ShoppingListServiceTest {
                 assertThat(item.quantity()).isEqualTo(3);
                 assertThat(item.estimatedCostEur()).isEqualByComparingTo("1.08");
               });
+    }
+  }
+
+  @Test
+  void regenerateFromActivePlanRecordsPlanSourceAndIsNotStale() {
+    MutableClock clock = new MutableClock(Instant.parse("2026-12-08T10:00:00Z"), ZoneOffset.UTC);
+    FakePlannedWeekSource planSource =
+        new FakePlannedWeekSource(
+            new PlannedWeekSource.PlanInfo(
+                PLAN_A_ID, "Recomposición 12 semanas", Instant.parse("2026-12-07T09:00:00Z")),
+            List.of(dayEating("oats", 400)));
+    ShoppingListService svc =
+        new ShoppingListService(
+            lists,
+            products,
+            new ShoppingBudgetService(products, () -> USER_ID),
+            () -> USER_ID,
+            new SingleProductCatalog(
+                catalogProductFor("mercadona-oats", "oats", "500", "G", "1.55")),
+            planSource,
+            foodId -> Optional.empty(),
+            clock);
+
+    ShoppingListView view = svc.regenerate();
+
+    assertThat(view.source()).isEqualTo(ShoppingListSource.PLAN);
+    assertThat(view.sourcePlanId()).isEqualTo(PLAN_A_ID);
+    assertThat(view.sourcePlanName()).isEqualTo("Recomposición 12 semanas");
+    assertThat(view.stale()).isFalse();
+  }
+
+  @Test
+  void modifyingActivePlanAfterGenerationMarksListStaleUntilRegenerated() {
+    MutableClock clock = new MutableClock(Instant.parse("2026-12-08T10:00:00Z"), ZoneOffset.UTC);
+    FakePlannedWeekSource planSource =
+        new FakePlannedWeekSource(
+            new PlannedWeekSource.PlanInfo(
+                PLAN_A_ID, "Recomposición 12 semanas", Instant.parse("2026-12-07T09:00:00Z")),
+            List.of(dayEating("oats", 400)));
+    ShoppingListService svc =
+        new ShoppingListService(
+            lists,
+            products,
+            new ShoppingBudgetService(products, () -> USER_ID),
+            () -> USER_ID,
+            new SingleProductCatalog(
+                catalogProductFor("mercadona-oats", "oats", "500", "G", "1.55")),
+            planSource,
+            foodId -> Optional.empty(),
+            clock);
+
+    svc.regenerate();
+    assertThat(svc.currentView().stale()).isFalse();
+
+    // El plan se edita o escala después de generar la lista.
+    planSource.setActivePlan(
+        new PlannedWeekSource.PlanInfo(
+            PLAN_A_ID, "Recomposición 12 semanas", Instant.parse("2026-12-08T10:05:00Z")),
+        List.of(dayEating("oats", 600)));
+
+    ShoppingListView staleView = svc.currentView();
+    assertThat(staleView.stale()).isTrue();
+    assertThat(staleView.source()).isEqualTo(ShoppingListSource.PLAN);
+    assertThat(staleView.sourcePlanName()).isEqualTo("Recomposición 12 semanas");
+
+    // Regenerar a las 10:10 quita el aviso.
+    clock.setInstant(Instant.parse("2026-12-08T10:10:00Z"));
+    ShoppingListView freshView = svc.regenerate();
+    assertThat(freshView.stale()).isFalse();
+  }
+
+  @Test
+  void activatingAnotherPlanMarksListStaleWhileKeepingOriginalPlanName() {
+    MutableClock clock = new MutableClock(Instant.parse("2026-12-08T10:00:00Z"), ZoneOffset.UTC);
+    FakePlannedWeekSource planSource =
+        new FakePlannedWeekSource(
+            new PlannedWeekSource.PlanInfo(
+                PLAN_A_ID, "Plan otoño", Instant.parse("2026-12-07T09:00:00Z")),
+            List.of(dayEating("oats", 400)));
+    ShoppingListService svc =
+        new ShoppingListService(
+            lists,
+            products,
+            new ShoppingBudgetService(products, () -> USER_ID),
+            () -> USER_ID,
+            new SingleProductCatalog(
+                catalogProductFor("mercadona-oats", "oats", "500", "G", "1.55")),
+            planSource,
+            foodId -> Optional.empty(),
+            clock);
+
+    svc.regenerate();
+
+    // Se activa otro plan distinto: el subtítulo sigue diciendo de qué plan salió la lista.
+    planSource.setActivePlan(
+        new PlannedWeekSource.PlanInfo(
+            PLAN_B_ID, "Plan invierno", Instant.parse("2026-12-08T10:05:00Z")),
+        List.of(dayEating("oats", 500)));
+
+    ShoppingListView view = svc.currentView();
+    assertThat(view.stale()).isTrue();
+    assertThat(view.source()).isEqualTo(ShoppingListSource.PLAN);
+    assertThat(view.sourcePlanId()).isEqualTo(PLAN_A_ID);
+    assertThat(view.sourcePlanName()).isEqualTo("Plan otoño");
+
+    clock.setInstant(Instant.parse("2026-12-08T10:10:00Z"));
+    ShoppingListView regenerated = svc.regenerate();
+    assertThat(regenerated.stale()).isFalse();
+    assertThat(regenerated.sourcePlanId()).isEqualTo(PLAN_B_ID);
+    assertThat(regenerated.sourcePlanName()).isEqualTo("Plan invierno");
+  }
+
+  @Test
+  void catalogFallbackReportsCatalogSourceAndStaysFreshWhenActivePlanHasNoDaysForThisWeek() {
+    MutableClock clock = new MutableClock(Instant.parse("2026-12-08T10:00:00Z"), ZoneOffset.UTC);
+    FakePlannedWeekSource planOutOfRange =
+        new FakePlannedWeekSource(
+            new PlannedWeekSource.PlanInfo(
+                PLAN_A_ID, "Plan de julio", Instant.parse("2026-07-01T09:00:00Z")),
+            List.of());
+    ShoppingListService svc =
+        new ShoppingListService(
+            lists,
+            products,
+            new ShoppingBudgetService(products, () -> USER_ID),
+            () -> USER_ID,
+            CATALOG,
+            planOutOfRange,
+            foodId -> Optional.empty(),
+            clock);
+
+    ShoppingListView view = svc.regenerate();
+
+    assertThat(view.source()).isEqualTo(ShoppingListSource.CATALOG);
+    assertThat(view.sourcePlanId()).isNull();
+    assertThat(view.sourcePlanName()).isNull();
+    // Regenerar quita el aviso incluso cuando el plan activo no cubre esta semana y se cae al
+    // catálogo.
+    assertThat(view.stale()).isFalse();
+  }
+
+  @Test
+  void catalogListBecomesStaleWhenAPlanIsActivatedLater() {
+    MutableClock clock = new MutableClock(Instant.parse("2026-12-08T10:00:00Z"), ZoneOffset.UTC);
+    FakePlannedWeekSource planSource = new FakePlannedWeekSource(null, List.of());
+    ShoppingListService svc =
+        new ShoppingListService(
+            lists,
+            products,
+            new ShoppingBudgetService(products, () -> USER_ID),
+            () -> USER_ID,
+            CATALOG,
+            planSource,
+            foodId -> Optional.empty(),
+            clock);
+
+    ShoppingListView initial = svc.regenerate();
+    assertThat(initial.source()).isEqualTo(ShoppingListSource.CATALOG);
+    assertThat(initial.stale()).isFalse();
+
+    planSource.setActivePlan(
+        new PlannedWeekSource.PlanInfo(
+            PLAN_A_ID, "Plan recién activado", Instant.parse("2026-12-08T10:05:00Z")),
+        List.of(dayEating("oats", 400)));
+
+    assertThat(svc.currentView().stale()).isTrue();
+  }
+
+  @Test
+  void emptyWeekHasNullSourceAndIsNotStale() {
+    FakeListRepository noList = new FakeListRepository();
+    noList.hasActiveList = false;
+    FakePlannedWeekSource planSource =
+        new FakePlannedWeekSource(
+            new PlannedWeekSource.PlanInfo(
+                PLAN_A_ID, "Plan activo", Instant.parse("2026-12-08T10:05:00Z")),
+            List.of(dayEating("oats", 400)));
+    ShoppingListService svc =
+        new ShoppingListService(
+            noList,
+            products,
+            new ShoppingBudgetService(products, () -> USER_ID),
+            () -> USER_ID,
+            CATALOG,
+            planSource);
+
+    ShoppingListView view = svc.currentView();
+
+    assertThat(view.generatedAt()).isNull();
+    assertThat(view.source()).isNull();
+    assertThat(view.sourcePlanId()).isNull();
+    assertThat(view.sourcePlanName()).isNull();
+    assertThat(view.stale()).isFalse();
+  }
+
+  /**
+   * Nota de #308: entre las 00:00 y la 01:00/02:00 del lunes en Europe/Madrid (aún domingo en UTC),
+   * la fecha que selecciona los días del plan y el {@code weekStartDate} guardado en la lista deben
+   * coincidir en el lunes nuevo.
+   */
+  @Test
+  void usesTheSameClockZoneDateForPlanWeekSelectionAndWeekStartDate() {
+    ZoneId madrid = ZoneId.of("Europe/Madrid");
+    // 2026-12-07 00:30 CET = 2026-12-06 23:30 UTC (lunes en Madrid, domingo en UTC).
+    Clock madridMondayEarlyMorning = Clock.fixed(Instant.parse("2026-12-06T23:30:00Z"), madrid);
+    AtomicReference<LocalDate> requestedDate = new AtomicReference<>();
+    PlannedWeekSource capturingSource =
+        new PlannedWeekSource() {
+          @Override
+          public Optional<ActivePlanWeek> activePlanWeek(UUID userId, LocalDate date) {
+            requestedDate.set(date);
+            return Optional.of(
+                new ActivePlanWeek(
+                    new PlanInfo(PLAN_A_ID, "Plan Madrid", Instant.parse("2026-12-06T12:00:00Z")),
+                    List.of(dayEating("oats", 400))));
+          }
+
+          @Override
+          public Optional<PlanInfo> activePlanInfo(UUID userId) {
+            return Optional.of(
+                new PlanInfo(PLAN_A_ID, "Plan Madrid", Instant.parse("2026-12-06T12:00:00Z")));
+          }
+        };
+
+    FakeListRepository noListYet = new FakeListRepository();
+    noListYet.hasActiveList = false;
+    ShoppingListService svc =
+        new ShoppingListService(
+            noListYet,
+            products,
+            new ShoppingBudgetService(products, () -> USER_ID),
+            () -> USER_ID,
+            new SingleProductCatalog(
+                catalogProductFor("mercadona-oats", "oats", "500", "G", "1.55")),
+            capturingSource,
+            foodId -> Optional.empty(),
+            madridMondayEarlyMorning);
+
+    // La semana vacía también cae en el lunes 7 de Madrid, no en el 30 de noviembre de UTC.
+    assertThat(svc.currentView().weekStartDate()).isEqualTo(LocalDate.of(2026, 12, 7));
+
+    ShoppingListView regenerated = svc.regenerate();
+    assertThat(requestedDate.get()).isEqualTo(LocalDate.of(2026, 12, 7));
+    assertThat(regenerated.weekStartDate()).isEqualTo(LocalDate.of(2026, 12, 7));
+  }
+
+  private static final class FakePlannedWeekSource implements PlannedWeekSource {
+    private PlanInfo activePlan;
+    private List<ResolvedDay> activeDays;
+    private final Map<UUID, PlanInfo> knownPlans = new HashMap<>();
+
+    FakePlannedWeekSource(PlanInfo activePlan, List<ResolvedDay> activeDays) {
+      setActivePlan(activePlan, activeDays);
+    }
+
+    void setActivePlan(PlanInfo plan, List<ResolvedDay> days) {
+      this.activePlan = plan;
+      this.activeDays = days;
+      if (plan != null) {
+        knownPlans.put(plan.id(), plan);
+      }
+    }
+
+    @Override
+    public Optional<ActivePlanWeek> activePlanWeek(UUID userId, LocalDate date) {
+      if (activePlan == null) {
+        return Optional.empty();
+      }
+      return Optional.of(new ActivePlanWeek(activePlan, activeDays));
+    }
+
+    @Override
+    public Optional<PlanInfo> activePlanInfo(UUID userId) {
+      return Optional.ofNullable(activePlan);
+    }
+
+    @Override
+    public Optional<PlanInfo> planInfo(UUID userId, UUID planId) {
+      return Optional.ofNullable(knownPlans.get(planId));
+    }
+  }
+
+  private static final class MutableClock extends Clock {
+    private Instant instant;
+    private final ZoneId zone;
+
+    MutableClock(Instant instant, ZoneId zone) {
+      this.instant = instant;
+      this.zone = zone;
+    }
+
+    void setInstant(Instant instant) {
+      this.instant = instant;
+    }
+
+    @Override
+    public ZoneId getZone() {
+      return zone;
+    }
+
+    @Override
+    public Clock withZone(ZoneId zone) {
+      return new MutableClock(instant, zone);
+    }
+
+    @Override
+    public Instant instant() {
+      return instant;
     }
   }
 }

@@ -77,24 +77,50 @@ public class NutritionPlanReader
   }
 
   /** The current calendar week's days from the user's active plan, worked out, in order. */
-  @Override
   public List<ResolvedDay> activePlanDays(UUID userId) {
+    return activePlanWeek(userId, LocalDate.now(clock)).map(ActivePlanWeek::days).orElse(List.of());
+  }
+
+  @Override
+  public Optional<ActivePlanWeek> activePlanWeek(UUID userId, LocalDate date) {
+    LocalDate target = date != null ? date : LocalDate.now(clock);
     return plans
         .findActive(userId)
-        .map(plan -> daysForShoppingWeek(plan).stream().map(day -> resolve(plan, day)).toList())
-        .orElse(List.of());
+        .map(
+            plan ->
+                new ActivePlanWeek(
+                    toPlanInfo(plan),
+                    daysForShoppingWeek(plan, target).stream()
+                        .map(day -> resolve(plan, day))
+                        .toList()));
+  }
+
+  @Override
+  public Optional<PlanInfo> activePlanInfo(UUID userId) {
+    return plans.findActive(userId).map(NutritionPlanReader::toPlanInfo);
+  }
+
+  @Override
+  public Optional<PlanInfo> planInfo(UUID userId, UUID planId) {
+    if (planId == null) {
+      return Optional.empty();
+    }
+    return plans.findOptional(userId, planId).map(NutritionPlanReader::toPlanInfo);
+  }
+
+  private static PlanInfo toPlanInfo(NutritionPlan plan) {
+    return new PlanInfo(plan.id(), plan.name(), plan.updatedAt());
   }
 
   /**
-   * Selects the active plan's days for the current week.
+   * Selects the active plan's days for the calendar week containing {@code date}.
    *
-   * <p>When a plan has a {@code startDate} covering the current calendar week, returns that week's
-   * days. For a 1-week weekly template (or a plan without {@code startDate}), falls back to week 1
-   * so seeded and template plans still drive the weekly shopping list.
+   * <p>When a plan has a {@code startDate} covering {@code date}'s calendar week, returns that
+   * week's days. For a 1-week weekly template (or a plan without {@code startDate}), falls back to
+   * week 1 so seeded and template plans still drive the weekly shopping list.
    */
-  private List<PlanDay> daysForShoppingWeek(NutritionPlan plan) {
-    List<PlanDay> dated =
-        PlanWeekSelector.currentWeek(plan.days(), plan.startDate(), LocalDate.now(clock));
+  private List<PlanDay> daysForShoppingWeek(NutritionPlan plan, LocalDate date) {
+    List<PlanDay> dated = PlanWeekSelector.currentWeek(plan.days(), plan.startDate(), date);
     if (!dated.isEmpty()) {
       return dated;
     }
