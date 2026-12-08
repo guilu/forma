@@ -67,7 +67,17 @@ const ROUTES: readonly Route[] = [
       const list = body as Record<string, unknown>;
       expectFields(
         list,
-        ['weekStartDate', 'status', 'items', 'budget', 'generatedAt'],
+        [
+          'weekStartDate',
+          'status',
+          'items',
+          'budget',
+          'generatedAt',
+          'source',
+          'sourcePlanId',
+          'sourcePlanName',
+          'stale',
+        ],
         'ShoppingList',
       );
       expect(isRecord(list.budget), 'ShoppingList.budget must be an object').toBe(true);

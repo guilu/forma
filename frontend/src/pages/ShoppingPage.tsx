@@ -240,7 +240,7 @@ export function ShoppingPage() {
       <header className={styles.header}>
         <div className={styles.headerText}>
           <h1 className={styles.title}>Lista de compra</h1>
-          <p className={styles.subtitle}>Generada para tu plan nutricional semanal.</p>
+          <p className={styles.subtitle}>{renderSubtitle(state)}</p>
         </div>
         {state.status === 'ready' && (
           <div className={styles.headerActions}>
@@ -257,6 +257,21 @@ export function ShoppingPage() {
           </div>
         )}
       </header>
+      {state.status === 'ready' && state.list.stale && (
+        <div className={styles.staleBanner} role="status">
+          <div className={styles.staleMessage}>
+            <Icon name="alertTriangle" size={18} className={styles.staleIcon} />
+            <span>Tu plan ha cambiado desde que generaste esta lista.</span>
+          </div>
+          <Button
+            variant="soft"
+            onClick={() => setConfirmRegenerate(true)}
+            disabled={pendingId !== undefined || regenerating}
+          >
+            Regenerar lista
+          </Button>
+        </div>
+      )}
       {actionError && (
         <p className={styles.actionError} role="alert">
           {actionError}
@@ -302,6 +317,23 @@ export function ShoppingPage() {
       )}
     </div>
   );
+}
+
+function renderSubtitle(state: State) {
+  if (state.status !== 'ready' || state.list.source === null) {
+    return 'Tu lista de compra semanal.';
+  }
+  if (state.list.source === 'CATALOG') {
+    return 'Sin plan para esta semana: catálogo completo.';
+  }
+  if (state.list.sourcePlanName) {
+    return (
+      <>
+        Generada a partir de <strong>{state.list.sourcePlanName}</strong>.
+      </>
+    );
+  }
+  return 'Generada a partir de un plan anterior.';
 }
 
 function renderContent(

@@ -104,6 +104,10 @@ const shoppingList: ShoppingList = {
   weekStartDate: '2026-07-06',
   status: 'ACTIVE',
   generatedAt: '2026-07-06T08:00:00Z',
+  source: 'PLAN',
+  sourcePlanId: '00000000-0000-4000-8000-0000000000a1',
+  sourcePlanName: 'Plan semanal',
+  stale: false,
   items: [
     {
       id: 'i1',

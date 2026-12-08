@@ -541,6 +541,10 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
       weekStartDate: '2026-07-20',
       status: 'ACTIVE',
       generatedAt: '2026-07-20T06:00:00Z',
+      source: 'PLAN',
+      sourcePlanId: '00000000-0000-4000-8000-0000000000a1',
+      sourcePlanName: 'Recomposición 12 semanas',
+      stale: false,
       items: [
         {
           id: 's1',
