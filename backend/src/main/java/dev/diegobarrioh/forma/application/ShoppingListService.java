@@ -202,6 +202,11 @@ public class ShoppingListService {
       if (!current.id().equals(active.sourcePlanId())) {
         return true;
       }
+      // Una semana nueva pide otra compra aunque nadie haya tocado el plan: en un plan de varias
+      // semanas los días son otros, y en uno que se repite la lista sigue fechada en la pasada.
+      if (!active.weekStartDate().equals(LocalDate.now(clock).with(DayOfWeek.MONDAY))) {
+        return true;
+      }
       return current.updatedAt() != null && current.updatedAt().isAfter(active.generatedAt());
     }
     if (activePlan.isEmpty()) {

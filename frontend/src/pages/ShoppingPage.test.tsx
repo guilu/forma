@@ -925,7 +925,7 @@ describe('ShoppingPage', () => {
     expect(screen.getByText(/Generada a partir de/)).toHaveTextContent(
       'Generada a partir de Recomposición 12 semanas.',
     );
-    expect(screen.queryByText(/Tu plan ha cambiado/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ya no corresponde a tu plan/)).not.toBeInTheDocument();
   });
 
   it('states truthfully when the list was generated from the catalog instead of a plan', async () => {
@@ -974,7 +974,7 @@ describe('ShoppingPage', () => {
     await screen.findByRole('checkbox', { name: /Avena 1 kg/ });
 
     expect(
-      screen.getByText('Tu plan ha cambiado desde que generaste esta lista.'),
+      screen.getByText('Esta lista ya no corresponde a tu plan de esta semana.'),
     ).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
 
@@ -983,7 +983,7 @@ describe('ShoppingPage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Generar nueva lista' }));
 
     await waitFor(() => expect(regenerateListMock).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText(/Tu plan ha cambiado/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ya no corresponde a tu plan/)).not.toBeInTheDocument();
     expect(screen.getByText(/Generada a partir de/)).toHaveTextContent(
       'Generada a partir de Plan actualizado.',
     );

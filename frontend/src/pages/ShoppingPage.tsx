@@ -261,7 +261,7 @@ export function ShoppingPage() {
         <div className={styles.staleBanner} role="status">
           <div className={styles.staleMessage}>
             <Icon name="alertTriangle" size={18} className={styles.staleIcon} />
-            <span>Tu plan ha cambiado desde que generaste esta lista.</span>
+            <span>Esta lista ya no corresponde a tu plan de esta semana.</span>
           </div>
           <Button
             variant="soft"

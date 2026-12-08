@@ -1131,6 +1131,42 @@ class ShoppingListServiceTest {
   }
 
   @Test
+  void planListFromAnEarlierWeekIsStaleEvenIfThePlanWasNotTouched() {
+    // Martes 8 de diciembre: lunes de esa semana, el 7.
+    MutableClock clock = new MutableClock(Instant.parse("2026-12-08T10:00:00Z"), ZoneOffset.UTC);
+    FakePlannedWeekSource planSource =
+        new FakePlannedWeekSource(
+            new PlannedWeekSource.PlanInfo(
+                PLAN_A_ID, "Recomposición 12 semanas", Instant.parse("2026-12-07T09:00:00Z")),
+            List.of(dayEating("oats", 400)));
+    ShoppingListService svc =
+        new ShoppingListService(
+            lists,
+            products,
+            new ShoppingBudgetService(products, () -> USER_ID),
+            () -> USER_ID,
+            new SingleProductCatalog(
+                catalogProductFor("mercadona-oats", "oats", "500", "G", "1.55")),
+            planSource,
+            foodId -> Optional.empty(),
+            clock);
+
+    svc.regenerate();
+
+    // Domingo 13 por la noche: sigue siendo la misma semana.
+    clock.setInstant(Instant.parse("2026-12-13T23:30:00Z"));
+    assertThat(svc.currentView().stale()).isFalse();
+
+    // Lunes 14: semana nueva, el plan no se ha tocado y aun así la lista ya no vale.
+    clock.setInstant(Instant.parse("2026-12-14T00:30:00Z"));
+    assertThat(svc.currentView().stale()).isTrue();
+
+    ShoppingListView regenerated = svc.regenerate();
+    assertThat(regenerated.weekStartDate()).isEqualTo(LocalDate.of(2026, 12, 14));
+    assertThat(regenerated.stale()).isFalse();
+  }
+
+  @Test
   void activatingAnotherPlanMarksListStaleWhileKeepingOriginalPlanName() {
     MutableClock clock = new MutableClock(Instant.parse("2026-12-08T10:00:00Z"), ZoneOffset.UTC);
     FakePlannedWeekSource planSource =

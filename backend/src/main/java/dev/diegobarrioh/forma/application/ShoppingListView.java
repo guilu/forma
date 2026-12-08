@@ -24,7 +24,8 @@ import java.util.UUID;
  *     generated
  * @param sourcePlanId id of the plan this list was generated from when {@code source == PLAN}
  * @param sourcePlanName display name of the plan this list was generated from when still present
- * @param stale true when the active plan changed or was edited after {@code generatedAt}
+ * @param stale true when the active plan changed or was edited after {@code generatedAt}, or when a
+ *     list generated from the plan belongs to an earlier week than the current one
  */
 public record ShoppingListView(
     LocalDate weekStartDate,
