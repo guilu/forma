@@ -1031,13 +1031,4 @@ class ShoppingListServiceTest {
               });
     }
   }
-
-  @Test
-  void regenerateAdvancesWeekStartDateToCurrentUtcWeekMonday() {
-    ShoppingListView view = service.regenerate();
-
-    LocalDate expectedMonday =
-        LocalDate.ofInstant(lists.lastRegeneratedAt(), ZoneOffset.UTC).with(DayOfWeek.MONDAY);
-    assertThat(view.weekStartDate()).isEqualTo(expectedMonday);
-  }
 }

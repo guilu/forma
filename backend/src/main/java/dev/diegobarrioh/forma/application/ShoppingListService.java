@@ -177,9 +177,8 @@ public class ShoppingListService {
    * Rebuilds the active list from the active nutrition plan when it yields food items, otherwise
    * from the current product catalog. Resets checked state, updates {@code weekStartDate} to the
    * Monday of the current UTC week and stamps a new {@code generatedAt}. An empty product catalog
-   * produces a valid, empty list (spec edge case).
-   *
-   * @throws NotFoundException if there is no active list to regenerate
+   * produces a valid, empty list (spec edge case). An account without an active list gets one
+   * created.
    */
   public ShoppingListView regenerate() {
     UUID userId = currentUserProvider.currentUserId();
