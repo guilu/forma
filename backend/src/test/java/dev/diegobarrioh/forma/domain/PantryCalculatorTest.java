@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -255,5 +257,36 @@ class PantryCalculatorTest {
                     WEEK_1,
                     WEEK_2)))
         .isEmpty();
+  }
+
+  @Test
+  void stockExpiringMidWeekCoversOnlyTheUsesUpToItsExpiry() {
+    // 400 g de yogur que caducan el miércoles 15: cubren el uso del lunes, no el del jueves.
+    PantryItem yogurt =
+        new PantryItem(
+            "yogurt",
+            new BigDecimal("400"),
+            WEEK_1,
+            LocalDate.of(2026, 7, 15),
+            PantryItemSource.AUTO);
+    List<ShoppingListItemUse> uses =
+        List.of(yogurtUse(DayOfWeek.MONDAY), yogurtUse(DayOfWeek.THURSDAY));
+
+    PantryCalculator.Deduction deduction =
+        PantryCalculator.deduct(new BigDecimal("400"), uses, yogurt, WEEK_2);
+
+    assertThat(deduction.deductedGrams()).isEqualByComparingTo("200.0");
+    assertThat(deduction.remainingToBuyGrams()).isEqualByComparingTo("200.0");
+
+    // El mismo yogur sin caducidad cubriría la semana entera.
+    PantryItem lasting =
+        new PantryItem("yogurt", new BigDecimal("400"), WEEK_1, null, PantryItemSource.MANUAL);
+    assertThat(
+            PantryCalculator.deduct(new BigDecimal("400"), uses, lasting, WEEK_2).isFullyCovered())
+        .isTrue();
+  }
+
+  private static ShoppingListItemUse yogurtUse(DayOfWeek day) {
+    return new ShoppingListItemUse(day, MealType.SNACK, "Merienda", null, new BigDecimal("200"));
   }
 }

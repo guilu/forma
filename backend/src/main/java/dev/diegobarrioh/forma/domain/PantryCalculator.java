@@ -3,6 +3,7 @@ package dev.diegobarrioh.forma.domain;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -78,6 +79,20 @@ public final class PantryCalculator {
    */
   public static Deduction deduct(
       BigDecimal requiredGrams, PantryItem existing, LocalDate weekStartDate) {
+    return deduct(requiredGrams, List.of(), existing, weekStartDate);
+  }
+
+  /**
+   * Como {@link #deduct(BigDecimal, PantryItem, LocalDate)}, pero sin cubrir con la despensa los
+   * usos que caen después de su caducidad: un yogur que caduca el miércoles no cubre el del jueves.
+   * Cada uso se fecha como {@code weekStartDate} más su día de la semana. Sin usos (o sin fecha de
+   * caducidad) la despensa puede cubrir la semana entera.
+   */
+  public static Deduction deduct(
+      BigDecimal requiredGrams,
+      List<ShoppingListItemUse> uses,
+      PantryItem existing,
+      LocalDate weekStartDate) {
     Objects.requireNonNull(requiredGrams, "requiredGrams must not be null");
     Objects.requireNonNull(weekStartDate, "weekStartDate must not be null");
     if (requiredGrams.signum() <= 0) {
@@ -85,6 +100,18 @@ public final class PantryCalculator {
     }
     BigDecimal normalizedRequired = requiredGrams.setScale(1, RoundingMode.HALF_UP);
     BigDecimal available = existing == null ? ZERO : existing.availableGramsOn(weekStartDate);
+    if (existing != null && existing.expiresOn() != null && uses != null && !uses.isEmpty()) {
+      BigDecimal usableBeforeExpiry =
+          uses.stream()
+              .filter(
+                  use ->
+                      !weekStartDate
+                          .plusDays(use.dayOfWeek().getValue() - 1L)
+                          .isAfter(existing.expiresOn()))
+              .map(ShoppingListItemUse::grams)
+              .reduce(BigDecimal.ZERO, BigDecimal::add);
+      available = available.min(usableBeforeExpiry);
+    }
     if (available.signum() <= 0) {
       return new Deduction(ZERO, normalizedRequired);
     }

@@ -374,15 +374,20 @@ public class ShoppingListService {
     LocalDate today = LocalDate.ofInstant(generatedAt, clock.getZone());
     LocalDate weekStartDate = today.with(DayOfWeek.MONDAY);
 
+    Optional<ActiveShoppingList> previousList = listRepository.findActive(userId);
     if (pantryRepository != null) {
-      listRepository
-          .findActive(userId)
+      previousList
           .filter(
               previous ->
                   previous.source() == ShoppingListSource.PLAN
                       && previous.weekStartDate().isBefore(weekStartDate))
           .ifPresent(previous -> closePreviousWeek(userId, previous, weekStartDate, generatedAt));
     }
+    Map<String, Integer> checkedThisWeek =
+        previousList
+            .filter(previous -> previous.weekStartDate().equals(weekStartDate))
+            .map(ShoppingListService::checkedQuantitiesByProduct)
+            .orElse(Map.of());
 
     Map<String, PantryItem> pantryByFood = pantryByFood(userId);
     Optional<PlannedWeekSource.ActivePlanWeek> activePlanWeek =
@@ -395,7 +400,7 @@ public class ShoppingListService {
     ShoppingListSource source = usedPlan ? ShoppingListSource.PLAN : ShoppingListSource.CATALOG;
     UUID sourcePlanId = usedPlan ? activePlanWeek.orElseThrow().plan().id() : null;
     List<ShoppingListUncoveredItem> uncovered = usedPlan ? fromPlan.uncovered() : List.of();
-    var freshItems =
+    List<ShoppingListItem> freshItems =
         usedPlan
             ? fromPlan.items()
             : productRepository.findAllByOwner(userId).stream()
@@ -409,14 +414,56 @@ public class ShoppingListService {
                             ShoppingUnit.UD,
                             null))
                 .toList();
+    freshItems = keepCheckedFromSameWeek(freshItems, checkedThisWeek);
     listRepository
         .regenerate(userId, freshItems, weekStartDate, generatedAt, source, sourcePlanId, uncovered)
         .orElseThrow(() -> new NotFoundException("No hay lista de compra activa"));
     return currentView();
   }
 
+  /**
+   * Lo marcado como comprado en la lista de esta misma semana, por producto y cantidad.
+   *
+   * <p>Regenerar a mitad de semana no debe perder lo que ya se compró: lo marcado es lo único que
+   * el cierre de semana cuenta como comprado (#307), así que perderlo vaciaría la despensa.
+   */
+  private static Map<String, Integer> checkedQuantitiesByProduct(ActiveShoppingList list) {
+    Map<String, Integer> checked = new HashMap<>();
+    for (StoredShoppingListItem stored : list.items()) {
+      if (stored.item().checked() && stored.item().quantity() > 0) {
+        checked.merge(stored.item().productId(), stored.item().quantity(), Integer::sum);
+      }
+    }
+    return checked;
+  }
+
+  /**
+   * Conserva la marca de comprado de un artículo regenerado en la misma semana cuando su producto
+   * ya estaba marcado y la nueva cantidad no supera la comprada. Si ahora hace falta más, queda sin
+   * marcar: pedir de nuevo es el lado seguro, y la despensa a lo sumo se queda corta, nunca larga.
+   */
+  private static List<ShoppingListItem> keepCheckedFromSameWeek(
+      List<ShoppingListItem> items, Map<String, Integer> checkedThisWeek) {
+    if (checkedThisWeek.isEmpty()) {
+      return items;
+    }
+    return items.stream()
+        .map(
+            item -> {
+              Integer bought = checkedThisWeek.get(item.productId());
+              return bought != null && item.quantity() > 0 && item.quantity() <= bought
+                  ? item.withChecked(true)
+                  : item;
+            })
+        .toList();
+  }
+
   private void closePreviousWeek(
       UUID userId, ActiveShoppingList previous, LocalDate nextWeekStartDate, Instant now) {
+    // Si se saltó alguna semana sin regenerar, también se comió en ellas: se resta el consumo de
+    // cada semana transcurrida, de modo que la despensa se queda corta antes que larga.
+    long weeksElapsed =
+        Math.max(1, ChronoUnit.WEEKS.between(previous.weekStartDate(), nextWeekStartDate));
     Map<String, PantryItem> existingPantry = pantryByFood(userId);
     Map<String, CatalogFood> foodsById = foodsById();
     Map<String, StoredShoppingProduct> productsById = productsById(userId);
@@ -454,7 +501,7 @@ public class ShoppingListService {
           PantryCalculator.carryoverOnWeekClose(
               new PantryCalculator.WeekItemClosure(
                   foodId,
-                  requiredGrams,
+                  requiredGrams.multiply(BigDecimal.valueOf(weeksElapsed)),
                   item.quantity(),
                   item.checked(),
                   item.quantityCalculated(),
@@ -637,7 +684,7 @@ public class ShoppingListService {
           List<ShoppingListItemUse> uses = usesByFood.getOrDefault(foodId, List.of());
           Integer weeklyServings = uses.isEmpty() ? null : uses.size();
           PantryCalculator.Deduction deduction =
-              PantryCalculator.deduct(grams, pantryByFood.get(foodId), weekStartDate);
+              PantryCalculator.deduct(grams, uses, pantryByFood.get(foodId), weekStartDate);
           BigDecimal deductedGrams = deduction.deductedGrams();
 
           CatalogStoreProduct product = catalogByFood.get(foodId);

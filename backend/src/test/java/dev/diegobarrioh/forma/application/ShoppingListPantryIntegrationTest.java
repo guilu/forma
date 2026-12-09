@@ -116,6 +116,8 @@ class ShoppingListPantryIntegrationTest {
   void authenticate() {
     AuthTestSupport.authenticateThreadAsPlaceholderUser();
     clock.setInstant(Instant.parse("2026-07-06T08:00:00Z"));
+    // Cada test empieza con la despensa vacía del propietario (solo sus filas, no la tabla).
+    pantryService.listCurrent().forEach(item -> pantryService.delete(item.foodId()));
   }
 
   @AfterEach
@@ -247,17 +249,48 @@ class ShoppingListPantryIntegrationTest {
     assertThat(byFoodId(w6AfterManual).get("whey-protein").coveredByPantry()).isTrue();
   }
 
+  @Test
+  void regeneratingMidWeekKeepsPurchasesAndSkippedWeeksStillConsume() {
+    clock.setInstant(Instant.parse("2027-01-04T08:00:00Z"));
+    NutritionPlan plan =
+        createPlan(
+            "Plan whey #307",
+            List.of(new PlanItem(null, "whey-protein", null, null, 190.0, null, false)));
+    activationService.activate(OWNER, plan.id());
+
+    // Semana del 4 de enero: se compra y marca el bote de whey.
+    ShoppingListView first = shoppingListService.regenerate();
+    shoppingListService.setChecked(byFoodId(first).get("whey-protein").id(), true);
+
+    // Regenerar a mitad de semana no pierde la compra marcada.
+    clock.setInstant(Instant.parse("2027-01-06T18:00:00Z"));
+    ShoppingListView midWeek = shoppingListService.regenerate();
+    assertThat(byFoodId(midWeek).get("whey-protein").checked()).isTrue();
+
+    // Se saltan dos semanas sin regenerar: al volver, el consumo de las tres semanas transcurridas
+    // ya se ha restado (1000 - 3 × 190 = 430 g), no solo el de una.
+    clock.setInstant(Instant.parse("2027-01-25T08:00:00Z"));
+    ShoppingListView afterGap = shoppingListService.regenerate();
+    assertThat(pantryByFoodId().get("whey-protein").grams()).isEqualByComparingTo("430.0");
+    assertThat(byFoodId(afterGap).get("whey-protein").coveredByPantry()).isTrue();
+  }
+
   private NutritionPlan createWeeklyPlan() {
+    return createPlan(
+        "Plan despensa #307",
+        List.of(
+            new PlanItem(null, "whey-protein", null, null, 190.0, null, false),
+            new PlanItem(null, "salad", null, null, 150.0, null, false),
+            new PlanItem(null, "eggs", null, null, 480.0, null, false),
+            new PlanItem(null, "sweet-potato", null, null, 500.0, null, false),
+            new PlanItem(null, "unknown-shelf-food", null, null, 100.0, null, false)));
+  }
+
+  /** Plan de una semana con {@code mondayItems} en el desayuno del lunes y el resto vacío. */
+  private NutritionPlan createPlan(String name, List<PlanItem> mondayItems) {
     List<PlanDay> days = new ArrayList<>();
     for (int d = 1; d <= 7; d++) {
-      List<PlanItem> items = new ArrayList<>();
-      if (d == 1) {
-        items.add(new PlanItem(null, "whey-protein", null, null, 190.0, null, false));
-        items.add(new PlanItem(null, "salad", null, null, 150.0, null, false));
-        items.add(new PlanItem(null, "eggs", null, null, 480.0, null, false));
-        items.add(new PlanItem(null, "sweet-potato", null, null, 500.0, null, false));
-        items.add(new PlanItem(null, "unknown-shelf-food", null, null, 100.0, null, false));
-      }
+      List<PlanItem> items = d == 1 ? mondayItems : List.of();
       List<PlanMeal> meals =
           items.isEmpty()
               ? List.of()
@@ -285,7 +318,7 @@ class ShoppingListPantryIntegrationTest {
         new NutritionPlan(
             null,
             OWNER,
-            "Plan despensa #307",
+            name,
             null,
             null,
             PlanStatus.DRAFT,
