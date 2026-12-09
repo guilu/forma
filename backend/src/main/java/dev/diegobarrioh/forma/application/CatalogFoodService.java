@@ -81,7 +81,8 @@ public class CatalogFoodService {
             food.saturatedFatG(),
             food.foodGroupId(),
             food.primaryMacro(),
-            food.preparation());
+            food.preparation(),
+            food.unitWeightGrams());
     CatalogFood classified = withPrimaryMacro(stored);
     repository.update(classified);
     writeDefaultServing(classified);
@@ -151,7 +152,8 @@ public class CatalogFoodService {
         food.saturatedFatG(),
         food.foodGroupId(),
         dominant,
-        food.preparation());
+        food.preparation(),
+        food.unitWeightGrams());
   }
 
   private static Double toDouble(java.math.BigDecimal value) {

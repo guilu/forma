@@ -26,6 +26,10 @@ import java.math.BigDecimal;
  * @param saturatedFatG saturated fat grams per 100 g, or {@code null} if unknown
  * @param foodGroupId the {@code food_group} this food is filed under, or {@code null} when nobody
  *     has classified it yet (V43 — a real state, not a missing value)
+ * @param primaryMacro dominant macronutrient by calories, or {@code null} when none dominates
+ * @param preparation whether macros are raw, cooked or as-is, or {@code null} when undecided
+ * @param unitWeightGrams approximate weight of one physical unit in grams (e.g. 60 g per egg), or
+ *     {@code null} when not applicable or unknown (V75, issue #306)
  */
 public record CatalogFood(
     String id,
@@ -41,4 +45,39 @@ public record CatalogFood(
     BigDecimal saturatedFatG,
     String foodGroupId,
     PrimaryMacro primaryMacro,
-    Preparation preparation) {}
+    Preparation preparation,
+    BigDecimal unitWeightGrams) {
+
+  public CatalogFood(
+      String id,
+      String name,
+      BigDecimal servingSizeG,
+      int kcal,
+      BigDecimal proteinG,
+      BigDecimal carbsG,
+      BigDecimal fatG,
+      BigDecimal fiberG,
+      BigDecimal sugarsG,
+      BigDecimal sodiumMg,
+      BigDecimal saturatedFatG,
+      String foodGroupId,
+      PrimaryMacro primaryMacro,
+      Preparation preparation) {
+    this(
+        id,
+        name,
+        servingSizeG,
+        kcal,
+        proteinG,
+        carbsG,
+        fatG,
+        fiberG,
+        sugarsG,
+        sodiumMg,
+        saturatedFatG,
+        foodGroupId,
+        primaryMacro,
+        preparation,
+        null);
+  }
+}

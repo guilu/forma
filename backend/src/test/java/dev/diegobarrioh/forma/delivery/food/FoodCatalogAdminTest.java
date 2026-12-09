@@ -105,4 +105,54 @@ class FoodCatalogAdminTest {
         .perform(delete(PATH + "/tempeh").with(asAdmin(SOMEONE, "admin@forma.test")).with(csrf()))
         .andExpect(status().isNoContent());
   }
+
+  @Test
+  void readsSeededEggUnitWeightAndAllowsAdminToEditIt() throws Exception {
+    mockMvc
+        .perform(get(PATH + "/eggs").with(asUser(SOMEONE, "someone@forma.test")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.unitWeightGrams").value(60.0));
+
+    String kiwiWithUnitWeight =
+        """
+        {"id":"kiwi-unit-test","name":"Kiwi","kcal":61,"proteinG":1.1,"carbsG":15.0,"fatG":0.5,
+         "servingSizeG":75.0,"foodGroupId":"FRUTA","unitWeightGrams":75.0}
+        """;
+
+    mockMvc
+        .perform(
+            post(PATH)
+                .with(asAdmin(SOMEONE, "admin@forma.test"))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(kiwiWithUnitWeight))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.unitWeightGrams").value(75.0));
+
+    mockMvc
+        .perform(
+            put(PATH + "/kiwi-unit-test")
+                .with(asAdmin(SOMEONE, "admin@forma.test"))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(kiwiWithUnitWeight.replace("75.0}", "80.0}")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.unitWeightGrams").value(80.0));
+
+    mockMvc
+        .perform(
+            put(PATH + "/kiwi-unit-test")
+                .with(asAdmin(SOMEONE, "admin@forma.test"))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(kiwiWithUnitWeight.replace("75.0}", "0}")))
+        .andExpect(status().isBadRequest());
+
+    mockMvc
+        .perform(
+            delete(PATH + "/kiwi-unit-test")
+                .with(asAdmin(SOMEONE, "admin@forma.test"))
+                .with(csrf()))
+        .andExpect(status().isNoContent());
+  }
 }

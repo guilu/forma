@@ -19,7 +19,7 @@ public class JdbcFoodCatalogRepository implements FoodCatalogRepository {
 
   private static final String COLUMNS =
       "id, name, kcal, protein_g, carbs_g, fat_g, fiber_g, sugars_g, sodium_mg,"
-          + " saturated_fat_g, food_group_id, primary_macro, preparation";
+          + " saturated_fat_g, food_group_id, primary_macro, preparation, unit_weight_grams";
 
   /**
    * The food's own columns plus its default portion, which stopped being one of them in V49.
@@ -54,7 +54,8 @@ public class JdbcFoodCatalogRepository implements FoodCatalogRepository {
                   : PrimaryMacro.valueOf(rs.getString("primary_macro")),
               rs.getString("preparation") == null
                   ? null
-                  : Preparation.valueOf(rs.getString("preparation")));
+                  : Preparation.valueOf(rs.getString("preparation")),
+              rs.getBigDecimal("unit_weight_grams"));
 
   private final JdbcTemplate jdbcTemplate;
 
@@ -79,7 +80,9 @@ public class JdbcFoodCatalogRepository implements FoodCatalogRepository {
   @Override
   public void insert(CatalogFood food) {
     jdbcTemplate.update(
-        "INSERT INTO food_catalog (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO food_catalog ("
+            + COLUMNS
+            + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         food.id(),
         food.name(),
         food.kcal(),
@@ -92,7 +95,8 @@ public class JdbcFoodCatalogRepository implements FoodCatalogRepository {
         food.saturatedFatG(),
         food.foodGroupId(),
         name(food.primaryMacro()),
-        name(food.preparation()));
+        name(food.preparation()),
+        food.unitWeightGrams());
   }
 
   @Override
@@ -103,7 +107,8 @@ public class JdbcFoodCatalogRepository implements FoodCatalogRepository {
             + " saturated_fat_g = ?, food_group_id = ?, primary_macro = ?,"
             // Stamped here rather than by a trigger: H2 and PostgreSQL spell those differently,
             // and this is the only place a food is ever rewritten.
-            + " preparation = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            + " preparation = ?, unit_weight_grams = ?, updated_at = CURRENT_TIMESTAMP"
+            + " WHERE id = ?",
         food.name(),
         food.kcal(),
         food.proteinG(),
@@ -116,6 +121,7 @@ public class JdbcFoodCatalogRepository implements FoodCatalogRepository {
         food.foodGroupId(),
         name(food.primaryMacro()),
         name(food.preparation()),
+        food.unitWeightGrams(),
         food.id());
   }
 
