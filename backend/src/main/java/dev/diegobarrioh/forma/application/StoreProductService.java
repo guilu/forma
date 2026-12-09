@@ -1,5 +1,7 @@
 package dev.diegobarrioh.forma.application;
 
+import dev.diegobarrioh.forma.domain.PackageSizeParser;
+import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
@@ -120,7 +122,28 @@ public class StoreProductService {
       throw new ConflictException("Ya existe un producto con el id: " + product.id());
     }
     requireKnownStore(product.store());
-    CatalogStoreProduct stored = product.onShelf(resolveAisle(product.store(), aisleExternalId));
+    validatePackage(product.packageAmount(), product.packageUnit());
+    String normalizedUnit = PackageSizeParser.normalizeUnit(product.packageUnit());
+    CatalogStoreProduct stored =
+        new CatalogStoreProduct(
+            product.id(),
+            product.store(),
+            product.name(),
+            product.foodId(),
+            product.packageSize(),
+            product.priceEur(),
+            product.url(),
+            product.category(),
+            product.notes(),
+            product.externalId(),
+            product.imageUrl(),
+            resolveAisle(product.store(), aisleExternalId),
+            product.ean(),
+            product.packageAmount(),
+            normalizedUnit,
+            product.available(),
+            product.lastSyncedAt(),
+            product.brand());
     repository.insert(stored);
     return stored;
   }
@@ -141,6 +164,8 @@ public class StoreProductService {
   public CatalogStoreProduct update(String id, CatalogStoreProduct product) {
     CatalogStoreProduct current = getById(id);
     requireKnownStore(product.store());
+    validatePackage(product.packageAmount(), product.packageUnit());
+    String normalizedUnit = PackageSizeParser.normalizeUnit(product.packageUnit());
     String externalId = resolveExternalId(product.store(), current.externalId(), product.url());
     CatalogStoreProduct stored =
         new CatalogStoreProduct(
@@ -158,11 +183,11 @@ public class StoreProductService {
             // Owned by the shop, like the name and the price: an edit does not move a product to a
             // different shelf of Mercadona's, so the stored answer stands until a refresh.
             current.storeCategoryId(),
-            // Everything the shop owns stays as the last sync left it: the admin form asks for none
-            // of it, so a body that omits it is a form that never offered it, not an erasure.
+            // Barcode, availability and sync timestamp stay as the last sync left them; package
+            // amount and unit ARE editable on the admin form (issue #306), including clearing both.
             current.ean(),
-            product.packageAmount() != null ? product.packageAmount() : current.packageAmount(),
-            product.packageUnit() != null ? product.packageUnit() : current.packageUnit(),
+            product.packageAmount(),
+            normalizedUnit,
             current.available(),
             current.lastSyncedAt(),
             // The brand is the one of these a person does type, so the body owns it, blank
@@ -170,6 +195,18 @@ public class StoreProductService {
             product.brand());
     repository.update(stored);
     return stored;
+  }
+
+  private static void validatePackage(BigDecimal packageAmount, String packageUnit) {
+    boolean hasAmount = packageAmount != null;
+    boolean hasUnit = packageUnit != null && !packageUnit.isBlank();
+    if (hasAmount != hasUnit) {
+      throw new ValidationException(
+          "Indica tanto la cantidad como la unidad del envase, o deja ambos vacíos");
+    }
+    if (hasAmount && packageAmount.signum() <= 0) {
+      throw new ValidationException("La cantidad del envase debe ser mayor que cero");
+    }
   }
 
   /**

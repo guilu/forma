@@ -7,6 +7,8 @@ import dev.diegobarrioh.forma.application.ImportableProduct;
 import dev.diegobarrioh.forma.application.StoreCatalogSource;
 import dev.diegobarrioh.forma.application.StoreCatalogUnavailableException;
 import dev.diegobarrioh.forma.application.StoreCategoryNode;
+import dev.diegobarrioh.forma.domain.PackageSizeParser;
+import dev.diegobarrioh.forma.domain.PackageSizeParser.ParsedPackage;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -191,10 +193,12 @@ public class MercadonaCatalogAdapter implements StoreCatalogSource {
   private static ImportableProduct toImportable(
       JsonNode product, String shelfName, String shelfExternalId) {
     JsonNode prices = product.path("price_instructions");
+    String packagingText = packaging(product, prices);
+    Optional<ParsedPackage> parsedPackage = resolvePackage(packagingText, prices);
     return new ImportableProduct(
         product.path("id").asText(),
         product.path("display_name").asText(),
-        packaging(product, prices),
+        packagingText,
         // Absent, not zero: a listing with no price is one that cannot be
         // ordered today, which is a different fact from a free product.
         prices.path("unit_price").isMissingNode() || prices.path("unit_price").isNull()
@@ -204,29 +208,32 @@ public class MercadonaCatalogAdapter implements StoreCatalogSource {
         product.path("ean").asText(null),
         shelfName,
         shelfExternalId,
-        packageAmount(prices),
-        prices.path("size_format").asText(null),
+        parsedPackage.map(ParsedPackage::amount).orElse(null),
+        parsedPackage.map(ParsedPackage::unit).orElse(null),
         // Absent means listed: a product that says nothing about it is one the shop is selling.
         product.path("published").asBoolean(true),
         product.path("thumbnail").asText(null));
   }
 
   /**
-   * "Garrafa 5 l" rather than "Garrafa": the container alone says nothing about how much is in it,
-   * and the size is what a price hangs off.
-   */
-  /**
-   * The package size as a number, or null when the shop states none.
+   * The package size as a normalised {@code (amount, unit)} pair, or empty when the shop states
+   * none.
    *
-   * <p>Kept alongside the free-text {@code packaging} rather than instead of it: "Garrafa 5 l" is
-   * what a person reads on a shelf, and 5 is what a price-per-litre needs.
+   * <p>Reads {@code price_instructions.unit_size} + {@code size_format} first (normalising the unit
+   * to uppercase so it matches the catalog and admin form vocabulary, and guaranteeing both-or-none
+   * per {@code chk_store_product_package}). When either structured field is missing, falls back to
+   * parsing single-package {@code packaging} labels such as «Botella 1 l», «Paquete 0.2 kg» or
+   * «Pieza 0.45 kg».
    */
-  private static BigDecimal packageAmount(JsonNode prices) {
+  private static Optional<ParsedPackage> resolvePackage(String packagingText, JsonNode prices) {
     JsonNode size = prices.path("unit_size");
-    if (size.isMissingNode() || size.isNull() || prices.path("size_format").asText(null) == null) {
-      return null;
+    String rawAmount = size.isMissingNode() || size.isNull() ? null : size.asText();
+    String rawUnit = prices.path("size_format").asText(null);
+    Optional<ParsedPackage> structured = PackageSizeParser.fromAmountAndUnit(rawAmount, rawUnit);
+    if (structured.isPresent()) {
+      return structured;
     }
-    return new BigDecimal(size.asText());
+    return PackageSizeParser.parse(packagingText);
   }
 
   private static String packaging(JsonNode product, JsonNode prices) {
