@@ -35,7 +35,14 @@ import {
   filterItemsByCategory,
   groupItemsByCategory,
 } from './shoppingCategories';
-import { formatGeneratedAt, formatWeekRange, totalServings, unitLabel } from './shoppingDisplay';
+import {
+  formatGeneratedAt,
+  formatItemUseSlot,
+  formatPlanCoverage,
+  formatWeekRange,
+  totalServings,
+  unitLabel,
+} from './shoppingDisplay';
 import styles from './ShoppingPage.module.css';
 import { euro } from '../format/measures';
 
@@ -99,8 +106,21 @@ export function ShoppingPage() {
   const [pendingId, setPendingId] = useState<string | undefined>(undefined);
   const [editingItem, setEditingItem] = useState<ShoppingItem | undefined>(undefined);
   const [selectedCategory, setSelectedCategory] = useState<string>(ALL_CATEGORIES);
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
+
+  function toggleExpanded(itemId: string) {
+    setExpandedIds((current) => {
+      const next = new Set(current);
+      if (next.has(itemId)) {
+        next.delete(itemId);
+      } else {
+        next.add(itemId);
+      }
+      return next;
+    });
+  }
 
   useEffect(() => {
     let active = true;
@@ -226,6 +246,7 @@ export function ShoppingPage() {
     try {
       const regenerated = await regenerateShoppingList();
       setState({ status: 'ready', list: regenerated });
+      setExpandedIds(new Set());
       notify.success('Lista regenerada correctamente.');
     } catch (error) {
       setActionError(error instanceof ApiRequestError ? error.message : REGENERATE_ERROR);
@@ -289,6 +310,8 @@ export function ShoppingPage() {
         changeQuantity,
         handleDeleteItem,
         () => setConfirmRegenerate(true),
+        expandedIds,
+        toggleExpanded,
       )}
       {editingItem && (
         <ProductEditModal
@@ -348,6 +371,8 @@ function renderContent(
   onChangeQuantity: (item: ShoppingItem, delta: 1 | -1) => void,
   onDeleteItem: (item: ShoppingItem) => void,
   onRegenerate: () => void,
+  expandedIds: ReadonlySet<string>,
+  onToggleExpanded: (itemId: string) => void,
 ) {
   if (state.status === 'loading') {
     return <LoadingState message="Cargando tu lista de compra…" />;
@@ -479,116 +504,165 @@ function renderContent(
                 <span className={styles.groupLabel}>{group.label}</span>
               </div>
               <ul className={styles.items}>
-                {group.items.map((item) => (
-                  <li key={item.id} className={styles.item}>
-                    <span className={styles.product}>
-                      <ProductThumb imageUrl={item.imageUrl} />
-                      <span className={styles.productText}>
-                        <span className={item.checked ? styles.checkedName : styles.productName}>
-                          {item.productName}
-                        </span>
-                        {(item.servings != null ||
-                          item.packageSize ||
-                          item.unitPriceEur != null) && (
-                          <span className={styles.servings}>
-                            {[
-                              item.packageSize,
-                              item.unitPriceEur != null
-                                ? `${euro(item.unitPriceEur)}/ud`
-                                : undefined,
-                              item.servings != null ? `${item.servings} raciones` : undefined,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
+                {group.items.map((item) => {
+                  const uses = item.uses ?? [];
+                  const hasUses = uses.length > 0;
+                  const coverageSummary = hasUses ? formatPlanCoverage(item) : null;
+                  const isExpanded = hasUses && expandedIds.has(item.id);
+                  const usesPanelId = `shopping-item-uses-${item.id}`;
+                  return (
+                    <li key={item.id} className={styles.item}>
+                      <span className={styles.product}>
+                        <ProductThumb imageUrl={item.imageUrl} />
+                        <span className={styles.productText}>
+                          <span className={item.checked ? styles.checkedName : styles.productName}>
+                            {item.productName}
                           </span>
+                          {(item.servings != null ||
+                            item.packageSize ||
+                            item.unitPriceEur != null) && (
+                            <span className={styles.servings}>
+                              {[
+                                item.packageSize,
+                                item.unitPriceEur != null
+                                  ? `${euro(item.unitPriceEur)}/ud`
+                                  : undefined,
+                                item.servings != null ? `${item.servings} raciones` : undefined,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
+                          )}
+                          {hasUses && coverageSummary && (
+                            <button
+                              type="button"
+                              className={styles.usesToggle}
+                              aria-expanded={isExpanded}
+                              aria-controls={usesPanelId}
+                              onClick={() => onToggleExpanded(item.id)}
+                            >
+                              <Icon
+                                name="chevron"
+                                size={14}
+                                className={isExpanded ? styles.usesChevronOpen : styles.usesChevron}
+                              />
+                              <span>{coverageSummary}</span>
+                              <span className={styles.srOnly}>
+                                {' '}
+                                — ver usos de {item.productName}
+                              </span>
+                            </button>
+                          )}
+                        </span>
+                      </span>
+
+                      {/* Quantity +/- controls (FOR-109/FOR-118): only catalog-backed
+                          products can use the quantity endpoint. Editability is explicit
+                          and independent from price availability. */}
+                      <span className={styles.quantityStepper}>
+                        {item.catalogued && (
+                          <IconButton
+                            size="sm"
+                            className={styles.stepperButton}
+                            label={`Disminuir cantidad de ${item.productName}`}
+                            disabled={item.quantity <= 1 || pendingId === item.id || regenerating}
+                            onClick={() => onChangeQuantity(item, -1)}
+                          >
+                            −
+                          </IconButton>
+                        )}
+                        <span className={styles.quantityValue}>{item.quantity}</span>
+                        {item.catalogued && (
+                          <IconButton
+                            size="sm"
+                            className={styles.stepperButton}
+                            label={`Aumentar cantidad de ${item.productName}`}
+                            disabled={pendingId === item.id || regenerating}
+                            onClick={() => onChangeQuantity(item, 1)}
+                          >
+                            +
+                          </IconButton>
                         )}
                       </span>
-                    </span>
 
-                    {/* Quantity +/- controls (FOR-109/FOR-118): only catalog-backed
-                        products can use the quantity endpoint. Editability is explicit
-                        and independent from price availability. */}
-                    <span className={styles.quantityStepper}>
-                      {item.catalogued && (
-                        <IconButton
-                          size="sm"
-                          className={styles.stepperButton}
-                          label={`Disminuir cantidad de ${item.productName}`}
-                          disabled={item.quantity <= 1 || pendingId === item.id || regenerating}
-                          onClick={() => onChangeQuantity(item, -1)}
-                        >
-                          −
-                        </IconButton>
-                      )}
-                      <span className={styles.quantityValue}>{item.quantity}</span>
-                      {item.catalogued && (
-                        <IconButton
-                          size="sm"
-                          className={styles.stepperButton}
-                          label={`Aumentar cantidad de ${item.productName}`}
-                          disabled={pendingId === item.id || regenerating}
-                          onClick={() => onChangeQuantity(item, 1)}
-                        >
-                          +
-                        </IconButton>
-                      )}
-                    </span>
+                      <span className={styles.unit}>{unitLabel(item.unit)}</span>
 
-                    <span className={styles.unit}>{unitLabel(item.unit)}</span>
+                      <span className={styles.cost}>
+                        {item.estimatedCostEur === null
+                          ? 'Sin precio'
+                          : euro(item.estimatedCostEur)}
+                      </span>
 
-                    <span className={styles.cost}>
-                      {item.estimatedCostEur === null ? 'Sin precio' : euro(item.estimatedCostEur)}
-                    </span>
-
-                    <span className={styles.itemActions}>
-                      {/* Edit product price/URL (FOR-36). */}
-                      {item.catalogued && (
+                      <span className={styles.itemActions}>
+                        {/* Edit product price/URL (FOR-36). */}
+                        {item.catalogued && (
+                          <IconButton
+                            variant="soft"
+                            size="sm"
+                            label={`Editar producto ${item.productName}`}
+                            onClick={() => onEdit(item)}
+                          >
+                            <Icon name="edit" size={16} />
+                          </IconButton>
+                        )}
+                        {/* Provider link-out (FOR-108/FOR-109/FOR-118): a real
+                            link opening in a new tab; omitted (not disabled) when
+                            the item has no productUrl. */}
+                        {item.productUrl && (
+                          <a
+                            href={item.productUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={styles.actionButton}
+                            aria-label={`${item.productName} (se abre en una nueva pestaña)`}
+                          >
+                            <Icon name="externalLink" size={16} />
+                          </a>
+                        )}
                         <IconButton
                           variant="soft"
                           size="sm"
-                          label={`Editar producto ${item.productName}`}
-                          onClick={() => onEdit(item)}
+                          label={`Quitar ${item.productName}`}
+                          disabled={pendingId === item.id || regenerating}
+                          onClick={() => void onDeleteItem(item)}
                         >
-                          <Icon name="edit" size={16} />
+                          <Icon name="trash" size={16} />
                         </IconButton>
-                      )}
-                      {/* Provider link-out (FOR-108/FOR-109/FOR-118): a real
-                          link opening in a new tab; omitted (not disabled) when
-                          the item has no productUrl. */}
-                      {item.productUrl && (
-                        <a
-                          href={item.productUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={styles.actionButton}
-                          aria-label={`${item.productName} (se abre en una nueva pestaña)`}
+                        {/* Checked toggle (FOR-63): a real checkbox styled as the
+                            mockup's green "done" square; its accessible name is
+                            the product name. */}
+                        <input
+                          type="checkbox"
+                          className={styles.checkToggle}
+                          aria-label={item.productName}
+                          checked={item.checked}
+                          disabled={pendingId === item.id || regenerating}
+                          onChange={() => toggle(item)}
+                        />
+                      </span>
+
+                      {isExpanded && (
+                        <ul
+                          id={usesPanelId}
+                          className={styles.usesList}
+                          aria-label={`Usos en el plan de ${item.productName}`}
                         >
-                          <Icon name="externalLink" size={16} />
-                        </a>
+                          {uses.map((use, index) => (
+                            <li
+                              key={`${use.dayOfWeek}-${use.mealType}-${use.dishName ?? 'food'}-${index}`}
+                              className={styles.useRow}
+                            >
+                              <span className={styles.useSlot}>{formatItemUseSlot(use)}</span>
+                              {use.dishName && (
+                                <span className={styles.useDish}>{use.dishName}</span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
                       )}
-                      <IconButton
-                        variant="soft"
-                        size="sm"
-                        label={`Quitar ${item.productName}`}
-                        disabled={pendingId === item.id || regenerating}
-                        onClick={() => void onDeleteItem(item)}
-                      >
-                        <Icon name="trash" size={16} />
-                      </IconButton>
-                      {/* Checked toggle (FOR-63): a real checkbox styled as the
-                          mockup's green "done" square; its accessible name is
-                          the product name. */}
-                      <input
-                        type="checkbox"
-                        className={styles.checkToggle}
-                        aria-label={item.productName}
-                        checked={item.checked}
-                        disabled={pendingId === item.id || regenerating}
-                        onChange={() => toggle(item)}
-                      />
-                    </span>
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))}

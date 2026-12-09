@@ -7,6 +7,7 @@ import dev.diegobarrioh.forma.domain.GroceryQuantityCalculator;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingList;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
+import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
@@ -343,15 +344,31 @@ public class ShoppingListService {
    * hasta ahora.
    */
   private List<ShoppingListItem> itemsFromPlanDays(UUID userId, List<ResolvedDay> days) {
-    Map<String, Double> gramsByFood = new LinkedHashMap<>();
-    Map<String, Integer> servingsByFood = new LinkedHashMap<>();
-    for (ResolvedDay day : days) {
+    List<ResolvedDay> orderedDays =
+        days.stream().sorted(Comparator.comparingInt(ResolvedDay::dayNumber)).toList();
+    Map<String, BigDecimal> gramsByFood = new LinkedHashMap<>();
+    Map<String, List<ShoppingListItemUse>> usesByFood = new LinkedHashMap<>();
+    for (ResolvedDay day : orderedDays) {
+      DayOfWeek dayOfWeek = DayOfWeek.of(day.dayNumber());
       for (ResolvedMeal meal : day.meals()) {
+        String mealName = resolveMealName(meal);
         for (ResolvedItem item : meal.items()) {
+          String dishName =
+              item.foodId() == null && item.label() != null && !item.label().isBlank()
+                  ? item.label().trim()
+                  : null;
           for (ResolvedItem.IngredientNeed need : item.ingredients()) {
             if (need.foodId() != null && need.grams() > 0) {
-              gramsByFood.merge(need.foodId(), need.grams(), Double::sum);
-              servingsByFood.merge(need.foodId(), 1, Integer::sum);
+              BigDecimal grams = BigDecimal.valueOf(need.grams()).setScale(1, RoundingMode.HALF_UP);
+              if (grams.signum() <= 0) {
+                continue;
+              }
+              gramsByFood.merge(need.foodId(), grams, BigDecimal::add);
+              usesByFood
+                  .computeIfAbsent(need.foodId(), key -> new ArrayList<>())
+                  .add(
+                      new ShoppingListItemUse(
+                          dayOfWeek, meal.mealType(), mealName, dishName, grams));
             }
           }
         }
@@ -398,7 +415,8 @@ public class ShoppingListService {
     List<ShoppingListItem> items = new ArrayList<>();
     gramsByFood.forEach(
         (foodId, grams) -> {
-          Integer weeklyServings = servingsByFood.get(foodId);
+          List<ShoppingListItemUse> uses = usesByFood.getOrDefault(foodId, List.of());
+          Integer weeklyServings = uses.isEmpty() ? null : uses.size();
           CatalogStoreProduct product = catalogByFood.get(foodId);
           if (product == null) {
             StoredShoppingProduct custom = customByFood.get(foodId);
@@ -406,17 +424,18 @@ public class ShoppingListService {
               BigDecimal customPrice = custom.product().estimatedPriceEur();
               items.add(
                   new ShoppingListItem(
-                      custom.id(), 1, customPrice, false, ShoppingUnit.UD, weeklyServings));
+                      custom.id(), 1, customPrice, false, ShoppingUnit.UD, weeklyServings, uses));
               return;
             }
             // Sin precio: nadie lo ha dicho, y un cero diría que sale gratis.
             items.add(
-                new ShoppingListItem(foodId, 1, null, false, ShoppingUnit.UD, weeklyServings));
+                new ShoppingListItem(
+                    foodId, 1, null, false, ShoppingUnit.UD, weeklyServings, uses));
             return;
           }
           int packages =
               GroceryQuantityCalculator.packagesForCovering(
-                  grams, product.packageAmount(), product.packageUnit());
+                  grams.doubleValue(), product.packageAmount(), product.packageUnit());
           StoredShoppingProduct own = ownByStoreProduct.get(product.id());
           BigDecimal price =
               own != null && own.product().estimatedPriceEur() != null
@@ -429,9 +448,25 @@ public class ShoppingListService {
                   price == null ? null : price.multiply(BigDecimal.valueOf(packages)),
                   false,
                   ShoppingUnit.UD,
-                  weeklyServings));
+                  weeklyServings,
+                  uses));
         });
     return items;
+  }
+
+  private static String resolveMealName(ResolvedMeal meal) {
+    if (meal.name() != null && !meal.name().isBlank()) {
+      return meal.name().trim();
+    }
+    return switch (meal.mealType()) {
+      case BREAKFAST -> "Desayuno";
+      case MID_MORNING -> "Media mañana";
+      case LUNCH -> "Comida";
+      case SNACK -> "Merienda";
+      case PRE_WORKOUT -> "Pre-entreno";
+      case POST_WORKOUT -> "Post-entreno";
+      case DINNER -> "Cena";
+    };
   }
 
   /**
@@ -554,6 +589,8 @@ public class ShoppingListService {
         productUrl,
         packageSize,
         unitPriceEur,
-        imageUrl);
+        imageUrl,
+        stored.item().requiredGrams(),
+        stored.item().uses());
   }
 }

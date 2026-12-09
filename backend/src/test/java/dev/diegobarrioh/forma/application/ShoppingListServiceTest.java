@@ -9,12 +9,14 @@ import dev.diegobarrioh.forma.domain.NutritionDayType;
 import dev.diegobarrioh.forma.domain.NutritionTotals;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
+import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingProduct;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -525,7 +527,8 @@ class ShoppingListServiceTest {
               item.estimatedCostEur(),
               checked,
               item.unit(),
-              item.servings());
+              item.servings(),
+              item.uses());
       itemsById.put(itemId, updated);
       return Optional.of(new StoredShoppingListItem(itemId, updated));
     }
@@ -568,7 +571,8 @@ class ShoppingListServiceTest {
               estimatedCostEur,
               item.checked(),
               item.unit(),
-              item.servings());
+              item.servings(),
+              item.uses());
       itemsById.put(itemId, updated);
       return Optional.of(new StoredShoppingListItem(itemId, updated));
     }
@@ -587,7 +591,8 @@ class ShoppingListServiceTest {
                 item.estimatedCostEur(),
                 item.checked(),
                 item.unit(),
-                item.servings());
+                item.servings(),
+                item.uses());
       }
       return Optional.of(new StoredShoppingListItem(itemId, item));
     }
@@ -1339,6 +1344,128 @@ class ShoppingListServiceTest {
     ShoppingListView regenerated = svc.regenerate();
     assertThat(requestedDate.get()).isEqualTo(LocalDate.of(2026, 12, 7));
     assertThat(regenerated.weekStartDate()).isEqualTo(LocalDate.of(2026, 12, 7));
+  }
+
+  @Test
+  void planGeneratedItemsRecordOrderedUsesWithDishNamesAndRequiredGrams() {
+    ResolvedDay wednesday =
+        new ResolvedDay(
+            NutritionDayType.STRENGTH,
+            1,
+            3,
+            null,
+            null,
+            MacroTargets.none(),
+            new NutritionTotals(0, 0, 0, 0),
+            null,
+            List.of(
+                new ResolvedMeal(
+                    UUID.randomUUID(),
+                    MealType.LUNCH,
+                    "Comida",
+                    null,
+                    false,
+                    null,
+                    MacroTargets.none(),
+                    new NutritionTotals(0, 0, 0, 0),
+                    List.of(
+                        new ResolvedItem(
+                            null,
+                            "Pollo con arroz y verduras",
+                            460,
+                            new NutritionTotals(0, 0, 0, 0),
+                            false,
+                            null,
+                            null,
+                            List.of(
+                                new ResolvedItem.IngredientNeed("chicken", 200),
+                                new ResolvedItem.IngredientNeed("sweet-potato", 150)))))));
+    ResolvedDay monday =
+        new ResolvedDay(
+            NutritionDayType.RUNNING,
+            1,
+            1,
+            null,
+            null,
+            MacroTargets.none(),
+            new NutritionTotals(0, 0, 0, 0),
+            null,
+            List.of(
+                new ResolvedMeal(
+                    UUID.randomUUID(),
+                    MealType.LUNCH,
+                    "Comida",
+                    null,
+                    false,
+                    null,
+                    MacroTargets.none(),
+                    new NutritionTotals(0, 0, 0, 0),
+                    List.of(
+                        new ResolvedItem(
+                            "chicken",
+                            "Pechuga de pollo",
+                            280,
+                            new NutritionTotals(0, 0, 0, 0),
+                            false,
+                            null,
+                            null)))));
+
+    // Pasamos los días desordenados a propósito: los usos deben quedar ordenados de lunes a
+    // domingo.
+    ShoppingListService svc =
+        serviceFollowing(
+            List.of(wednesday, monday),
+            List.of(catalogProductFor("mercadona-chicken", "chicken", "500", "G", "4.50")));
+
+    ShoppingListView view = svc.regenerate();
+
+    ShoppingListView.Entry chicken =
+        view.items().stream()
+            .filter(entry -> entry.productId().equals("mercadona-chicken"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(chicken.quantity()).isEqualTo(1);
+    assertThat(chicken.requiredGrams()).isEqualByComparingTo("480.0");
+    assertThat(chicken.uses())
+        .containsExactly(
+            new ShoppingListItemUse(
+                DayOfWeek.MONDAY, MealType.LUNCH, "Comida", null, new BigDecimal("280.0")),
+            new ShoppingListItemUse(
+                DayOfWeek.WEDNESDAY,
+                MealType.LUNCH,
+                "Comida",
+                "Pollo con arroz y verduras",
+                new BigDecimal("200.0")));
+
+    // Un alimento del plan sin producto catalogado también conserva sus usos y gramos pedidos.
+    ShoppingListView.Entry uncatalogued =
+        view.items().stream()
+            .filter(entry -> entry.productId().equals("sweet-potato"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(uncatalogued.requiredGrams()).isEqualByComparingTo("150.0");
+    assertThat(uncatalogued.uses())
+        .containsExactly(
+            new ShoppingListItemUse(
+                DayOfWeek.WEDNESDAY,
+                MealType.LUNCH,
+                "Comida",
+                "Pollo con arroz y verduras",
+                new BigDecimal("150.0")));
+  }
+
+  @Test
+  void catalogFallbackItemsNeverFabricateUses() {
+    ShoppingListView view = service.regenerate();
+
+    assertThat(view.source()).isEqualTo(ShoppingListSource.CATALOG);
+    assertThat(view.items())
+        .isNotEmpty()
+        .allSatisfy(
+            entry -> {
+              assertThat(entry.uses()).isEmpty();
+              assertThat(entry.requiredGrams()).isNull();
+            });
   }
 
   private static final class FakePlannedWeekSource implements PlannedWeekSource {

@@ -1,3 +1,6 @@
+import type { ShoppingItem, ShoppingItemUse } from '../api/shopping';
+import { measure } from '../format/measures';
+
 /**
  * Item-display formatting helpers for {@link ShoppingPage} (FOR-117): a
  * display label for `ShoppingItem.unit` and a consistent formatter for
@@ -114,4 +117,67 @@ export function splitProductName(name: string): { readonly head: string; readonl
   return firstSpace === -1
     ? { head: trimmed, rest: '' }
     : { head: trimmed.slice(0, firstSpace), rest: trimmed.slice(firstSpace + 1) };
+}
+
+const SHORT_DAY_LABELS: ReadonlyMap<string, string> = new Map([
+  ['MONDAY', 'Lun'],
+  ['TUESDAY', 'Mar'],
+  ['WEDNESDAY', 'Mié'],
+  ['THURSDAY', 'Jue'],
+  ['FRIDAY', 'Vie'],
+  ['SATURDAY', 'Sáb'],
+  ['SUNDAY', 'Dom'],
+]);
+
+const MEAL_TYPE_LABELS: ReadonlyMap<string, string> = new Map([
+  ['BREAKFAST', 'Desayuno'],
+  ['MID_MORNING', 'Media mañana'],
+  ['LUNCH', 'Comida'],
+  ['SNACK', 'Merienda'],
+  ['PRE_WORKOUT', 'Pre-entreno'],
+  ['POST_WORKOUT', 'Post-entreno'],
+  ['DINNER', 'Cena'],
+]);
+
+/** Etiqueta corta en castellano para un día de la semana (`MONDAY` -> `Lun`). */
+export function shortDayLabel(dayOfWeek: string): string {
+  return SHORT_DAY_LABELS.get(dayOfWeek) ?? dayOfWeek;
+}
+
+/** Nombre visible de una comida del plan, con respaldo por tipo si viene vacío. */
+export function mealDisplayName(mealName: string, mealType: string): string {
+  const trimmed = mealName.trim();
+  return trimmed || (MEAL_TYPE_LABELS.get(mealType) ?? mealType);
+}
+
+/** Formatea gramos requeridos por el plan siguiendo `format/measures.ts` (`2100 g`, `280.5 g`). */
+export function formatPlanGrams(grams: number): string {
+  return `${measure(grams, 1)} g`;
+}
+
+/**
+ * Resumen compacto de lo que pide el plan frente a lo comprado para un artículo:
+ * «2100 g pedidos · 3 × 1 kg» cuando el envase se conoce, o «680 g pedidos» si no.
+ * Devuelve `null` para artículos sin gramos pedidos del plan (catálogo o manuales).
+ */
+export function formatPlanCoverage(
+  item: Pick<ShoppingItem, 'requiredGrams' | 'quantity' | 'packageSize' | 'unit'>,
+): string | null {
+  if (item.requiredGrams == null) {
+    return null;
+  }
+  const needed = `${formatPlanGrams(item.requiredGrams)} pedidos`;
+  const pkg = item.packageSize?.trim();
+  if (pkg) {
+    return `${needed} · ${item.quantity} × ${pkg}`;
+  }
+  if (item.unit === 'G' || item.unit === 'KG' || item.unit === 'L') {
+    return `${needed} · ${item.quantity} ${unitLabel(item.unit)}`;
+  }
+  return needed;
+}
+
+/** Línea legible de un uso concreto del plan: «Lun · Comida · 300 g». */
+export function formatItemUseSlot(use: ShoppingItemUse): string {
+  return `${shortDayLabel(use.dayOfWeek)} · ${mealDisplayName(use.mealName, use.mealType)} · ${formatPlanGrams(use.grams)}`;
 }

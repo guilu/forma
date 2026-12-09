@@ -5,6 +5,15 @@
  */
 import { apiClient, type ApiClient } from './client';
 
+/** Un uso planificado de un artículo en un día y comida concretos del plan (#304). */
+export interface ShoppingItemUse {
+  readonly dayOfWeek: string;
+  readonly mealType: string;
+  readonly mealName: string;
+  readonly dishName: string | null;
+  readonly grams: number;
+}
+
 /** One checklist item. */
 export interface ShoppingItem {
   readonly id: string;
@@ -36,6 +45,10 @@ export interface ShoppingItem {
   readonly packageSize?: string | null;
   readonly unitPriceEur?: number | null;
   readonly imageUrl?: string | null;
+  /** Total semanal en gramos que pide el plan para este artículo; nulo si no viene del plan. */
+  readonly requiredGrams?: number | null;
+  /** Días y comidas del plan donde se usa este artículo; vacío en catálogo o manuales. */
+  readonly uses?: readonly ShoppingItemUse[];
 }
 
 /** Weekly + monthly budget. */

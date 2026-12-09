@@ -1,6 +1,7 @@
 package dev.diegobarrioh.forma.delivery.shopping;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -15,14 +16,17 @@ import dev.diegobarrioh.forma.application.NotFoundException;
 import dev.diegobarrioh.forma.application.ShoppingListService;
 import dev.diegobarrioh.forma.application.ShoppingListView;
 import dev.diegobarrioh.forma.application.StoredShoppingListItem;
+import dev.diegobarrioh.forma.domain.MealType;
 import dev.diegobarrioh.forma.domain.ShoppingBudget;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
+import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import dev.diegobarrioh.forma.support.WebMvcAuthTestConfig;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -67,7 +71,24 @@ class ShoppingListControllerTest {
                 false,
                 ShoppingUnit.KG,
                 4,
-                "https://tienda.mercadona.es/p1")),
+                "https://tienda.mercadona.es/p1",
+                "1 kg",
+                new BigDecimal("1.95"),
+                null,
+                new BigDecimal("680.0"),
+                List.of(
+                    new ShoppingListItemUse(
+                        DayOfWeek.MONDAY,
+                        MealType.BREAKFAST,
+                        "Desayuno",
+                        null,
+                        new BigDecimal("80.0")),
+                    new ShoppingListItemUse(
+                        DayOfWeek.WEDNESDAY,
+                        MealType.BREAKFAST,
+                        "Desayuno",
+                        "Bol de avena y proteína",
+                        new BigDecimal("600.0"))))),
         new ShoppingBudget(
             new BigDecimal("24.60"), new BigDecimal("106.52"), new BigDecimal("120.00"), false),
         GENERATED_AT,
@@ -98,6 +119,15 @@ class ShoppingListControllerTest {
         .andExpect(jsonPath("$.items[0].unit").value("KG"))
         .andExpect(jsonPath("$.items[0].servings").value(4))
         .andExpect(jsonPath("$.items[0].productUrl").value("https://tienda.mercadona.es/p1"))
+        .andExpect(jsonPath("$.items[0].requiredGrams").value(680.0))
+        .andExpect(jsonPath("$.items[0].uses[0].dayOfWeek").value("MONDAY"))
+        .andExpect(jsonPath("$.items[0].uses[0].mealType").value("BREAKFAST"))
+        .andExpect(jsonPath("$.items[0].uses[0].mealName").value("Desayuno"))
+        .andExpect(jsonPath("$.items[0].uses[0].dishName").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].uses[0].grams").value(80.0))
+        .andExpect(jsonPath("$.items[0].uses[1].dayOfWeek").value("WEDNESDAY"))
+        .andExpect(jsonPath("$.items[0].uses[1].dishName").value("Bol de avena y proteína"))
+        .andExpect(jsonPath("$.items[0].uses[1].grams").value(600.0))
         .andExpect(jsonPath("$.budget.weeklyEur").value(24.60))
         .andExpect(jsonPath("$.budget.monthlyEur").value(106.52))
         .andExpect(jsonPath("$.budget.weeklyThresholdEur").value(120.00))
@@ -159,7 +189,9 @@ class ShoppingListControllerTest {
         .perform(get("/api/v1/shopping/list"))
         .andExpect(status().isOk())
         .andExpect(content().string(containsString("\"servings\":null")))
-        .andExpect(content().string(containsString("\"productUrl\":null")));
+        .andExpect(content().string(containsString("\"productUrl\":null")))
+        .andExpect(content().string(containsString("\"requiredGrams\":null")))
+        .andExpect(content().string(containsString("\"uses\":[]")));
   }
 
   @Test

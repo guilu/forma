@@ -5,10 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.diegobarrioh.forma.application.ActiveShoppingList;
 import dev.diegobarrioh.forma.application.ShoppingListRepository;
 import dev.diegobarrioh.forma.bootstrap.LegacyUserBootstrap;
+import dev.diegobarrioh.forma.domain.MealType;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
+import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -304,5 +307,88 @@ class JdbcShoppingListRepositoryTest {
                 Integer.class,
                 OWNER))
         .isEqualTo(1);
+  }
+
+  @Test
+  void regeneratePersistsItemUsesInOrderAndDeletesCascadeWhenItemIsRemovedOrReplaced() {
+    LocalDate weekStart = LocalDate.of(2026, 8, 3);
+    Instant generatedAt = Instant.parse("2026-08-07T10:00:00Z");
+    List<ShoppingListItemUse> chickenUses =
+        List.of(
+            new ShoppingListItemUse(
+                DayOfWeek.MONDAY, MealType.LUNCH, "Comida", null, new BigDecimal("280.0")),
+            new ShoppingListItemUse(
+                DayOfWeek.WEDNESDAY,
+                MealType.LUNCH,
+                "Comida",
+                "Pollo al curry con arroz",
+                new BigDecimal("200.5")),
+            new ShoppingListItemUse(
+                DayOfWeek.FRIDAY, MealType.DINNER, "Cena", null, new BigDecimal("200.0")));
+
+    ActiveShoppingList regenerated =
+        repository
+            .regenerate(
+                OWNER,
+                List.of(
+                    new ShoppingListItem(
+                        "p-chicken",
+                        2,
+                        new BigDecimal("11.00"),
+                        false,
+                        ShoppingUnit.UD,
+                        3,
+                        chickenUses),
+                    new ShoppingListItem(
+                        "p-soap", 1, new BigDecimal("2.00"), false, ShoppingUnit.UD, null)),
+                weekStart,
+                generatedAt,
+                ShoppingListSource.PLAN,
+                null)
+            .orElseThrow();
+
+    var chickenItem =
+        regenerated.items().stream()
+            .filter(stored -> stored.item().productId().equals("p-chicken"))
+            .findFirst()
+            .orElseThrow();
+    var soapItem =
+        regenerated.items().stream()
+            .filter(stored -> stored.item().productId().equals("p-soap"))
+            .findFirst()
+            .orElseThrow();
+
+    assertThat(chickenItem.item().uses()).containsExactlyElementsOf(chickenUses);
+    assertThat(chickenItem.item().requiredGrams()).isEqualByComparingTo("680.5");
+    assertThat(soapItem.item().uses()).isEmpty();
+    assertThat(soapItem.item().requiredGrams()).isNull();
+
+    // findItem also loads uses so single-item reads stay consistent.
+    var foundChicken = repository.findItem(OWNER, chickenItem.id()).orElseThrow();
+    assertThat(foundChicken.item().uses()).containsExactlyElementsOf(chickenUses);
+
+    // ON DELETE CASCADE: removing the item removes its child use rows.
+    assertThat(repository.deleteItem(OWNER, chickenItem.id())).isTrue();
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM shopping_list_item_use WHERE shopping_list_item_id = ?",
+                Integer.class,
+                UUID.fromString(chickenItem.id())))
+        .isZero();
+
+    // Regenerating from catalog leaves zero use rows.
+    repository.regenerate(
+        OWNER,
+        List.of(
+            new ShoppingListItem(
+                "p-soap", 1, new BigDecimal("2.00"), false, ShoppingUnit.UD, null)),
+        weekStart,
+        generatedAt.plusSeconds(60),
+        ShoppingListSource.CATALOG,
+        null);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM shopping_list_item_use", Integer.class))
+        .isZero();
   }
 }
