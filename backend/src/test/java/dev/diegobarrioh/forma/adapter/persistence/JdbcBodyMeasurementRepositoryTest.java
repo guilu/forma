@@ -37,7 +37,8 @@ class JdbcBodyMeasurementRepositoryTest {
   // Isolate each test from rows left by others (shared in-memory DB across the context).
   @org.junit.jupiter.api.BeforeEach
   void clearTable() {
-    jdbcTemplate.update("DELETE FROM body_measurements");
+    jdbcTemplate.update(
+        "DELETE FROM body_measurements WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
     jdbcTemplate.update(
         "INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)",
@@ -53,7 +54,8 @@ class JdbcBodyMeasurementRepositoryTest {
    */
   @org.junit.jupiter.api.AfterEach
   void cleanUpOtherOwner() {
-    jdbcTemplate.update("DELETE FROM body_measurements");
+    jdbcTemplate.update(
+        "DELETE FROM body_measurements WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
   }
 

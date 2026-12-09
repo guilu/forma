@@ -77,10 +77,10 @@ class IntegrationSyncEndToEndTest {
 
   @BeforeEach
   void seedAConnectedWithingsConnectionWithATestToken() {
-    jdbcTemplate.update("DELETE FROM body_measurements");
-    jdbcTemplate.update("DELETE FROM integration_measure_marker");
-    jdbcTemplate.update("DELETE FROM integration_connection");
-    jdbcTemplate.update("DELETE FROM integration_token");
+    jdbcTemplate.update("DELETE FROM body_measurements WHERE user_id = ?", OWNER);
+    jdbcTemplate.update("DELETE FROM integration_measure_marker WHERE user_id = ?", OWNER);
+    jdbcTemplate.update("DELETE FROM integration_connection WHERE user_id = ?", OWNER);
+    jdbcTemplate.update("DELETE FROM integration_token WHERE user_id = ?", OWNER);
 
     integrationRepository.save(
         OWNER,

@@ -46,7 +46,7 @@ class JdbcPlanAcceptanceRepositoryTest {
   @BeforeEach
   @AfterEach
   void clearAcceptances() {
-    jdbcTemplate.update("DELETE FROM plan_acceptance");
+    jdbcTemplate.update("DELETE FROM plan_acceptance WHERE user_id IN (?, ?)", USER, OTHER_ACCOUNT);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_ACCOUNT);
   }
 
@@ -69,7 +69,9 @@ class JdbcPlanAcceptanceRepositoryTest {
     acceptances.markAccepted(USER, LATER);
 
     assertThat(acceptances.accepted(USER)).isTrue();
-    assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM plan_acceptance", Integer.class))
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM plan_acceptance WHERE user_id = ?", Integer.class, USER))
         .isEqualTo(1);
     assertThat(
             jdbcTemplate.queryForObject(

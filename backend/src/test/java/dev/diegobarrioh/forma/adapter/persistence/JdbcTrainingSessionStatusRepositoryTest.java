@@ -38,7 +38,7 @@ class JdbcTrainingSessionStatusRepositoryTest {
 
   @BeforeEach
   void clearTable() {
-    jdbcTemplate.update("DELETE FROM training_session_status");
+    jdbcTemplate.update("DELETE FROM training_session_status WHERE user_id = ?", OWNER);
   }
 
   @Test

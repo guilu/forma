@@ -14,6 +14,7 @@ import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.diegobarrioh.forma.application.ProgressPhotoRepository;
 import dev.diegobarrioh.forma.application.ProgressPhotoService;
+import dev.diegobarrioh.forma.bootstrap.LegacyUserBootstrap;
 import dev.diegobarrioh.forma.support.WebMvcAuthTestConfig;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -62,6 +63,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @Import(WebMvcAuthTestConfig.class)
 class ProgressPhotoEndToEndTest {
 
+  private static final UUID OWNER = LegacyUserBootstrap.PLACEHOLDER_USER_ID;
   private static final UUID OTHER_OWNER = UUID.randomUUID();
 
   @TempDir static Path storageDir;
@@ -78,7 +80,7 @@ class ProgressPhotoEndToEndTest {
 
   @BeforeEach
   void clearTable() {
-    jdbcTemplate.update("DELETE FROM progress_photo");
+    jdbcTemplate.update("DELETE FROM progress_photo WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
     jdbcTemplate.update(
         "INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)",
@@ -181,7 +183,7 @@ class ProgressPhotoEndToEndTest {
 
   @AfterEach
   void cleanUp() {
-    jdbcTemplate.update("DELETE FROM progress_photo");
+    jdbcTemplate.update("DELETE FROM progress_photo WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     // Leaves no OTHER_OWNER row after the last test (ADR-007 shared named in-memory H2 across the
     // whole test run) -- otherwise a later test class that blanket-deletes non-placeholder {@code
     // users} rows (e.g. AuthenticationFlowIntegrationTest#clearTestUsers) would hit an FK

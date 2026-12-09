@@ -39,7 +39,8 @@ class JdbcOAuthStateStoreTest {
 
   @BeforeEach
   void seedTables() {
-    jdbcTemplate.update("DELETE FROM integration_oauth_state");
+    jdbcTemplate.update(
+        "DELETE FROM integration_oauth_state WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
     jdbcTemplate.update(
         "INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)",
@@ -50,7 +51,8 @@ class JdbcOAuthStateStoreTest {
 
   @AfterEach
   void cleanUpOtherOwner() {
-    jdbcTemplate.update("DELETE FROM integration_oauth_state");
+    jdbcTemplate.update(
+        "DELETE FROM integration_oauth_state WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
   }
 

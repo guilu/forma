@@ -53,11 +53,15 @@ class ClassACrossUserIsolationEndToEndTest {
 
   @BeforeEach
   void seedUsersAndClearTables() {
-    jdbcTemplate.update("DELETE FROM goal_milestone");
-    jdbcTemplate.update("DELETE FROM goal");
-    jdbcTemplate.update("DELETE FROM meal_log_entry");
-    jdbcTemplate.update("DELETE FROM water_intake_entry");
-    jdbcTemplate.update("DELETE FROM weekly_tracking_record");
+    jdbcTemplate.update(
+        "DELETE FROM goal_milestone WHERE goal_id IN (SELECT id FROM goal WHERE user_id IN (?, ?))",
+        USER_A,
+        USER_B);
+    jdbcTemplate.update("DELETE FROM goal WHERE user_id IN (?, ?)", USER_A, USER_B);
+    jdbcTemplate.update("DELETE FROM meal_log_entry WHERE user_id IN (?, ?)", USER_A, USER_B);
+    jdbcTemplate.update("DELETE FROM water_intake_entry WHERE user_id IN (?, ?)", USER_A, USER_B);
+    jdbcTemplate.update(
+        "DELETE FROM weekly_tracking_record WHERE user_id IN (?, ?)", USER_A, USER_B);
     // FOR-145b-2: earned_achievement.user_id now FK-references users(id) too -- a real
     // achievements-endpoint call (see the deferred-endpoints test below) can insert a row for
     // USER_A/USER_B, which must be cleared before the FK-constrained user delete below.
@@ -83,11 +87,15 @@ class ClassACrossUserIsolationEndToEndTest {
    */
   @AfterEach
   void cleanUp() {
-    jdbcTemplate.update("DELETE FROM goal_milestone");
-    jdbcTemplate.update("DELETE FROM goal");
-    jdbcTemplate.update("DELETE FROM meal_log_entry");
-    jdbcTemplate.update("DELETE FROM water_intake_entry");
-    jdbcTemplate.update("DELETE FROM weekly_tracking_record");
+    jdbcTemplate.update(
+        "DELETE FROM goal_milestone WHERE goal_id IN (SELECT id FROM goal WHERE user_id IN (?, ?))",
+        USER_A,
+        USER_B);
+    jdbcTemplate.update("DELETE FROM goal WHERE user_id IN (?, ?)", USER_A, USER_B);
+    jdbcTemplate.update("DELETE FROM meal_log_entry WHERE user_id IN (?, ?)", USER_A, USER_B);
+    jdbcTemplate.update("DELETE FROM water_intake_entry WHERE user_id IN (?, ?)", USER_A, USER_B);
+    jdbcTemplate.update(
+        "DELETE FROM weekly_tracking_record WHERE user_id IN (?, ?)", USER_A, USER_B);
     jdbcTemplate.update("DELETE FROM earned_achievement WHERE user_id IN (?, ?)", USER_A, USER_B);
     jdbcTemplate.update("DELETE FROM users WHERE id IN (?, ?)", USER_A, USER_B);
   }

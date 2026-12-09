@@ -45,7 +45,7 @@ class JdbcUserProfileRepositoryTest {
 
   @BeforeEach
   void clearTable() {
-    jdbcTemplate.update("DELETE FROM user_profile");
+    jdbcTemplate.update("DELETE FROM user_profile WHERE user_id = ?", OWNER);
   }
 
   @Test
@@ -133,7 +133,9 @@ class JdbcUserProfileRepositoryTest {
 
     repository.save(updated);
 
-    assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_profile", Integer.class))
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM user_profile WHERE user_id = ?", Integer.class, OWNER))
         .isEqualTo(1);
     assertThat(repository.find(OWNER).orElseThrow().name()).isEqualTo("Renamed");
   }

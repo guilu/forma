@@ -37,7 +37,8 @@ class JdbcWeeklyTrackingRecordRepositoryTest {
 
   @BeforeEach
   void clearTable() {
-    jdbcTemplate.update("DELETE FROM weekly_tracking_record");
+    jdbcTemplate.update(
+        "DELETE FROM weekly_tracking_record WHERE user_id IN (?, ?)", OWNER_ID, OTHER_OWNER_ID);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER_ID);
     jdbcTemplate.update(
         "INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)",
@@ -54,7 +55,8 @@ class JdbcWeeklyTrackingRecordRepositoryTest {
    */
   @AfterEach
   void cleanUpOtherOwner() {
-    jdbcTemplate.update("DELETE FROM weekly_tracking_record");
+    jdbcTemplate.update(
+        "DELETE FROM weekly_tracking_record WHERE user_id IN (?, ?)", OWNER_ID, OTHER_OWNER_ID);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER_ID);
   }
 

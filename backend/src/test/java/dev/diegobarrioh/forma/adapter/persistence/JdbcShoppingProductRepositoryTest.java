@@ -17,13 +17,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 
 /**
  * Integration test for {@link JdbcShoppingProductRepository} (FOR-36) against the in-memory
- * PostgreSQL-mode H2 with Flyway applied (ADR-007), like the FOR-16 test.
+ * PostgreSQL-mode H2 with Flyway applied (ADR-007), like the FOR-16 test. Runs against its own H2
+ * database so clearing {@code shopping_products} and renaming a seeded {@code store_product} row in
+ * {@link #aCatalogRenameStillReachesARowWhoseOnlyOverrideIsThePrice()} never leak into other
+ * {@code @SpringBootTest} classes.
  */
 @SpringBootTest
 @ActiveProfiles("test")
+@TestPropertySource(
+    properties =
+        "spring.datasource.url=jdbc:h2:mem:shopping_product_repository;MODE=PostgreSQL;DB_CLOSE_DELAY=-1")
 class JdbcShoppingProductRepositoryTest {
 
   private static final UUID OWNER = LegacyUserBootstrap.PLACEHOLDER_USER_ID;
