@@ -46,15 +46,25 @@ export interface ShoppingBudget {
   readonly overThreshold?: boolean;
 }
 
+/** De dónde salió la lista de la compra: del plan nutricional activo o del catálogo completo. */
+export type ShoppingListSource = 'PLAN' | 'CATALOG';
+
 /** The weekly shopping list with its budget. */
 export interface ShoppingList {
   readonly weekStartDate: string;
   readonly status: string;
   readonly items: ShoppingItem[];
   readonly budget: ShoppingBudget;
-  /** When this list was generated/created (FOR-108); backfilled for pre-migration lists. */
   /** Nulo mientras la cuenta no haya generado su lista: no hay nada que fechar. */
   readonly generatedAt: string | null;
+  /** Origen de la lista (`PLAN` o `CATALOG`); nulo mientras no exista lista generada. */
+  readonly source: ShoppingListSource | null;
+  /** Id del plan del que salió la lista cuando `source === 'PLAN'`, o nulo si fue borrado/catálogo. */
+  readonly sourcePlanId: string | null;
+  /** Nombre del plan del que salió la lista cuando sigue existiendo. */
+  readonly sourcePlanName: string | null;
+  /** Verdadero si el plan activo cambió o se modificó tras generar la lista. */
+  readonly stale: boolean;
 }
 
 /** The updated item returned by the check toggle. */

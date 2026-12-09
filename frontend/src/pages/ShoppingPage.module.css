@@ -337,6 +337,31 @@
   gap: var(--space-3);
 }
 
+.staleBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background-color: color-mix(in srgb, var(--color-warning) 10%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-warning) 45%, var(--color-border));
+  border-radius: var(--radius-md);
+}
+
+.staleMessage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+}
+
+.staleIcon {
+  color: var(--color-warning);
+  flex-shrink: 0;
+}
+
 .actionError {
   margin: 0;
   padding: var(--space-3);

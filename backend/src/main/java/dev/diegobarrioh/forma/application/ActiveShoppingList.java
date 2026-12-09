@@ -1,10 +1,13 @@
 package dev.diegobarrioh.forma.application;
 
 import dev.diegobarrioh.forma.domain.ShoppingList;
+import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 
 /**
  * A persisted weekly shopping list with its stored (id-bearing) items (FOR-39).
@@ -15,6 +18,9 @@ import java.util.List;
  * @param notes optional note
  * @param items the list's items, each with its id
  * @param generatedAt when this list was generated/created (FOR-108)
+ * @param source whether this list came from the active nutrition plan or the full catalog
+ * @param sourcePlanId the nutrition plan id it was generated from when {@code source == PLAN}; may
+ *     be null if that plan was later deleted (ON DELETE SET NULL) or when {@code source == CATALOG}
  */
 public record ActiveShoppingList(
     String id,
@@ -22,7 +28,26 @@ public record ActiveShoppingList(
     ShoppingListStatus status,
     String notes,
     List<StoredShoppingListItem> items,
-    Instant generatedAt) {
+    Instant generatedAt,
+    ShoppingListSource source,
+    UUID sourcePlanId) {
+
+  public ActiveShoppingList {
+    Objects.requireNonNull(source, "source must not be null");
+    if (source == ShoppingListSource.CATALOG && sourcePlanId != null) {
+      throw new IllegalArgumentException("sourcePlanId must be null when source is CATALOG");
+    }
+  }
+
+  public ActiveShoppingList(
+      String id,
+      LocalDate weekStartDate,
+      ShoppingListStatus status,
+      String notes,
+      List<StoredShoppingListItem> items,
+      Instant generatedAt) {
+    this(id, weekStartDate, status, notes, items, generatedAt, ShoppingListSource.CATALOG, null);
+  }
 
   /** The domain {@link ShoppingList} (drops item ids), for budgeting and rules. */
   public ShoppingList toDomain() {

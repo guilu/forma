@@ -7,14 +7,16 @@ import dev.diegobarrioh.forma.domain.GroceryQuantityCalculator;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingList;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
+import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -55,11 +57,12 @@ import org.springframework.stereotype.Service;
  *
  * <p><strong>Regenerate (FOR-109):</strong> when an active nutrition plan resolves to food items,
  * regeneration aggregates their required grams and asks for enough whole catalog packages to cover
- * them. Until the remaining plan-to-shopping rules are specified, a plan with no resolvable food
- * items falls back to the previous catalog behavior: one item per product, quantity 1 and the
- * product's current estimated price. In either path checked state resets, {@code status} stays
- * unchanged, {@code weekStartDate} advances to the Monday of the current UTC week, and the items
- * plus {@code generatedAt} are replaced.
+ * them, recording {@link ShoppingListSource#PLAN} and the plan's id. A plan with no resolvable food
+ * items (or no active plan) falls back to the full product catalog ({@link
+ * ShoppingListSource#CATALOG}): one item per product, quantity 1 and the product's current
+ * estimated price. In either path checked state resets, {@code status} stays unchanged, {@code
+ * weekStartDate} moves to the Monday of the {@link Clock}'s current week (the same date used to
+ * select the plan's week), and the items plus {@code generatedAt} are replaced.
  */
 @Service
 public class ShoppingListService {
@@ -83,6 +86,7 @@ public class ShoppingListService {
   private final StoreProductRepository storeProductRepository;
   private final PlannedWeekSource plannedWeek;
   private final FoodLookup foodLookup;
+  private final Clock clock;
 
   public ShoppingListService(
       ShoppingListRepository listRepository,
@@ -98,7 +102,27 @@ public class ShoppingListService {
         currentUserProvider,
         storeProductRepository,
         plannedWeek,
-        foodId -> Optional.empty());
+        foodId -> Optional.empty(),
+        Clock.systemDefaultZone());
+  }
+
+  public ShoppingListService(
+      ShoppingListRepository listRepository,
+      ShoppingProductRepository productRepository,
+      ShoppingBudgetService budgetService,
+      CurrentUserProvider currentUserProvider,
+      StoreProductRepository storeProductRepository,
+      PlannedWeekSource plannedWeek,
+      FoodLookup foodLookup) {
+    this(
+        listRepository,
+        productRepository,
+        budgetService,
+        currentUserProvider,
+        storeProductRepository,
+        plannedWeek,
+        foodLookup,
+        Clock.systemDefaultZone());
   }
 
   @Autowired
@@ -109,7 +133,8 @@ public class ShoppingListService {
       CurrentUserProvider currentUserProvider,
       StoreProductRepository storeProductRepository,
       PlannedWeekSource plannedWeek,
-      FoodLookup foodLookup) {
+      FoodLookup foodLookup,
+      Clock clock) {
     this.listRepository = listRepository;
     this.productRepository = productRepository;
     this.budgetService = budgetService;
@@ -117,6 +142,7 @@ public class ShoppingListService {
     this.storeProductRepository = storeProductRepository;
     this.plannedWeek = plannedWeek;
     this.foodLookup = foodLookup;
+    this.clock = clock;
   }
 
   /**
@@ -136,12 +162,80 @@ public class ShoppingListService {
     var entries =
         active.items().stream().map(stored -> toEntry(stored, productsById, imageUrls)).toList();
 
+    Optional<PlannedWeekSource.PlanInfo> activePlan = plannedWeek.activePlanInfo(userId);
+    String sourcePlanName = resolveSourcePlanName(userId, active, activePlan);
+    boolean stale = isStale(userId, active, activePlan);
+
     return new ShoppingListView(
         active.weekStartDate(),
         active.status(),
         entries,
         budgetService.budgetFor(active.toDomain()),
-        active.generatedAt());
+        active.generatedAt(),
+        active.source(),
+        active.sourcePlanId(),
+        sourcePlanName,
+        stale);
+  }
+
+  private String resolveSourcePlanName(
+      UUID userId, ActiveShoppingList active, Optional<PlannedWeekSource.PlanInfo> activePlan) {
+    if (active.source() != ShoppingListSource.PLAN || active.sourcePlanId() == null) {
+      return null;
+    }
+    if (activePlan.isPresent() && activePlan.get().id().equals(active.sourcePlanId())) {
+      return activePlan.get().name();
+    }
+    return plannedWeek
+        .planInfo(userId, active.sourcePlanId())
+        .map(PlannedWeekSource.PlanInfo::name)
+        .orElse(null);
+  }
+
+  private boolean isStale(
+      UUID userId, ActiveShoppingList active, Optional<PlannedWeekSource.PlanInfo> activePlan) {
+    if (active.source() == ShoppingListSource.PLAN) {
+      if (activePlan.isEmpty()) {
+        return true;
+      }
+      PlannedWeekSource.PlanInfo current = activePlan.get();
+      if (!current.id().equals(active.sourcePlanId())) {
+        return true;
+      }
+      // Una semana nueva pide otra compra aunque nadie haya tocado el plan: en un plan de varias
+      // semanas los días son otros, y en uno que se repite la lista sigue fechada en la pasada.
+      if (!active.weekStartDate().equals(LocalDate.now(clock).with(DayOfWeek.MONDAY))) {
+        return true;
+      }
+      return current.updatedAt() != null && current.updatedAt().isAfter(active.generatedAt());
+    }
+    if (activePlan.isEmpty()) {
+      return false;
+    }
+    PlannedWeekSource.PlanInfo current = activePlan.get();
+    if (current.updatedAt() != null && current.updatedAt().isAfter(active.generatedAt())) {
+      return true;
+    }
+    LocalDate today = LocalDate.now(clock);
+    return plannedWeek
+        .activePlanWeek(userId, today)
+        .map(week -> hasFoodIngredients(week.days()))
+        .orElse(false);
+  }
+
+  private static boolean hasFoodIngredients(List<ResolvedDay> days) {
+    for (ResolvedDay day : days) {
+      for (ResolvedMeal meal : day.meals()) {
+        for (ResolvedItem item : meal.items()) {
+          for (ResolvedItem.IngredientNeed need : item.ingredients()) {
+            if (need.foodId() != null && need.grams() > 0) {
+              return true;
+            }
+          }
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -153,13 +247,19 @@ public class ShoppingListService {
    * for, with the button that fixes it.
    */
   private ShoppingListView emptyWeek() {
-    // UTC como el repositorio cuando crea la lista de verdad: dos husos distintos pondrían la
-    // semana vacía en un lunes y la creada en otro.
-    Instant now = Instant.now();
-    LocalDate monday = LocalDate.ofInstant(now, ZoneOffset.UTC).with(DayOfWeek.MONDAY);
+    Instant now = Instant.now(clock);
+    LocalDate monday = LocalDate.ofInstant(now, clock.getZone()).with(DayOfWeek.MONDAY);
     ShoppingList empty = new ShoppingList(monday, ShoppingListStatus.ACTIVE, List.of(), null, now);
     return new ShoppingListView(
-        monday, ShoppingListStatus.ACTIVE, List.of(), budgetService.budgetFor(empty), null);
+        monday,
+        ShoppingListStatus.ACTIVE,
+        List.of(),
+        budgetService.budgetFor(empty),
+        null,
+        null,
+        null,
+        null,
+        false);
   }
 
   /**
@@ -176,9 +276,10 @@ public class ShoppingListService {
   /**
    * Rebuilds the active list from the active nutrition plan when it yields food items, otherwise
    * from the current product catalog. Resets checked state, updates {@code weekStartDate} to the
-   * Monday of the current UTC week and stamps a new {@code generatedAt}. An empty product catalog
-   * produces a valid, empty list (spec edge case). An account without an active list gets one
-   * created.
+   * Monday of the {@link Clock}'s current week (the exact same date used to select the plan's
+   * week), records the source ({@code PLAN} or {@code CATALOG}) and stamps a new {@code
+   * generatedAt}. An empty product catalog produces a valid, empty list (spec edge case). An
+   * account without an active list gets one created.
    */
   public ShoppingListView regenerate() {
     UUID userId = currentUserProvider.currentUserId();
@@ -194,9 +295,19 @@ public class ShoppingListService {
         storeProductRepository.findAll(null).stream().map(CatalogStoreProduct::id).toList();
     productRepository.addMissingCatalogReferences(userId, catalogIds);
 
-    List<ShoppingListItem> fromPlan = itemsFromActivePlan(userId);
+    Instant generatedAt = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
+    LocalDate today = LocalDate.ofInstant(generatedAt, clock.getZone());
+    LocalDate weekStartDate = today.with(DayOfWeek.MONDAY);
+
+    Optional<PlannedWeekSource.ActivePlanWeek> activePlanWeek =
+        plannedWeek.activePlanWeek(userId, today);
+    List<ShoppingListItem> fromPlan =
+        activePlanWeek.map(week -> itemsFromPlanDays(userId, week.days())).orElse(List.of());
+    boolean usedPlan = !fromPlan.isEmpty();
+    ShoppingListSource source = usedPlan ? ShoppingListSource.PLAN : ShoppingListSource.CATALOG;
+    UUID sourcePlanId = usedPlan ? activePlanWeek.orElseThrow().plan().id() : null;
     var freshItems =
-        !fromPlan.isEmpty()
+        usedPlan
             ? fromPlan
             : productRepository.findAllByOwner(userId).stream()
                 .map(
@@ -210,7 +321,7 @@ public class ShoppingListService {
                             null))
                 .toList();
     listRepository
-        .regenerate(userId, freshItems, Instant.now())
+        .regenerate(userId, freshItems, weekStartDate, generatedAt, source, sourcePlanId)
         .orElseThrow(() -> new NotFoundException("No hay lista de compra activa"));
     return currentView();
   }
@@ -231,10 +342,10 @@ public class ShoppingListService {
    * <p>Vacío cuando no hay plan activo, y entonces quien llama se queda con el catálogo entero como
    * hasta ahora.
    */
-  private List<ShoppingListItem> itemsFromActivePlan(UUID userId) {
+  private List<ShoppingListItem> itemsFromPlanDays(UUID userId, List<ResolvedDay> days) {
     Map<String, Double> gramsByFood = new LinkedHashMap<>();
     Map<String, Integer> servingsByFood = new LinkedHashMap<>();
-    for (ResolvedDay day : plannedWeek.activePlanDays(userId)) {
+    for (ResolvedDay day : days) {
       for (ResolvedMeal meal : day.meals()) {
         for (ResolvedItem item : meal.items()) {
           for (ResolvedItem.IngredientNeed need : item.ingredients()) {

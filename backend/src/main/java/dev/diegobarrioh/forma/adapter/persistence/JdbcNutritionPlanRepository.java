@@ -17,14 +17,20 @@ import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Time;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -48,12 +54,19 @@ public class JdbcNutritionPlanRepository implements NutritionPlanRepository {
   private static final String PLAN_COLUMNS =
       "id, user_id, name, description, objective, status, start_date, end_date,"
           + " target_kcal_min, target_kcal_max, target_protein_g, target_carbs_g, target_fat_g,"
-          + " generated_by, generation_prompt, generation_metadata";
+          + " generated_by, generation_prompt, generation_metadata, updated_at";
 
   private final JdbcTemplate jdbcTemplate;
+  private final Clock clock;
 
   public JdbcNutritionPlanRepository(JdbcTemplate jdbcTemplate) {
+    this(jdbcTemplate, Clock.systemUTC());
+  }
+
+  @Autowired
+  public JdbcNutritionPlanRepository(JdbcTemplate jdbcTemplate, Clock clock) {
     this.jdbcTemplate = jdbcTemplate;
+    this.clock = clock;
   }
 
   @Override
@@ -99,13 +112,14 @@ public class JdbcNutritionPlanRepository implements NutritionPlanRepository {
   @Override
   public NutritionPlan save(NutritionPlan plan) {
     UUID planId = plan.id() == null ? UUID.randomUUID() : plan.id();
+    OffsetDateTime now = nowUtc();
     int updated =
         jdbcTemplate.update(
             "UPDATE nutrition_plan SET name = ?, description = ?, objective = ?,"
                 + " start_date = ?, end_date = ?, target_kcal_min = ?, target_kcal_max = ?,"
                 + " target_protein_g = ?, target_carbs_g = ?, target_fat_g = ?,"
                 + " generated_by = ?, generation_prompt = ?, generation_metadata = ?,"
-                + " updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?",
+                + " updated_at = ? WHERE id = ? AND user_id = ?",
             plan.name(),
             plan.description(),
             name(plan.objective()),
@@ -119,6 +133,7 @@ public class JdbcNutritionPlanRepository implements NutritionPlanRepository {
             plan.generation().by().name(),
             plan.generation().prompt(),
             plan.generation().metadata(),
+            now,
             planId,
             plan.userId());
     if (updated == 0) {
@@ -126,8 +141,8 @@ public class JdbcNutritionPlanRepository implements NutritionPlanRepository {
           "INSERT INTO nutrition_plan (id, user_id, name, description, objective, status,"
               + " active_marker, start_date, end_date, target_kcal_min, target_kcal_max,"
               + " target_protein_g, target_carbs_g, target_fat_g, generated_by,"
-              + " generation_prompt, generation_metadata)"
-              + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+              + " generation_prompt, generation_metadata, created_at, updated_at)"
+              + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
           planId,
           plan.userId(),
           plan.name(),
@@ -144,7 +159,9 @@ public class JdbcNutritionPlanRepository implements NutritionPlanRepository {
           plan.targets().fatG(),
           plan.generation().by().name(),
           plan.generation().prompt(),
-          plan.generation().metadata());
+          plan.generation().metadata(),
+          now,
+          now);
     }
     // The structure is replaced whole rather than diffed. The caller states the complete plan, and
     // working out which of a hundred items moved would cost more queries than rewriting them.
@@ -158,22 +175,24 @@ public class JdbcNutritionPlanRepository implements NutritionPlanRepository {
 
   @Override
   public void changeStatus(UUID userId, UUID planId, PlanStatus status) {
+    OffsetDateTime now = nowUtc();
     if (status == PlanStatus.ACTIVE) {
       // Whatever the user was following stops being followed first. Without this the unique index
       // would refuse the second row and the user would be told their own plan already exists.
       jdbcTemplate.update(
-          "UPDATE nutrition_plan SET status = ?, active_marker = NULL,"
-              + " updated_at = CURRENT_TIMESTAMP"
+          "UPDATE nutrition_plan SET status = ?, active_marker = NULL, updated_at = ?"
               + " WHERE user_id = ? AND active_marker IS NOT NULL AND id <> ?",
           PlanStatus.COMPLETED.name(),
+          now,
           userId,
           planId);
     }
     jdbcTemplate.update(
-        "UPDATE nutrition_plan SET status = ?, active_marker = ?, updated_at = CURRENT_TIMESTAMP"
+        "UPDATE nutrition_plan SET status = ?, active_marker = ?, updated_at = ?"
             + " WHERE id = ? AND user_id = ?",
         status.name(),
         status.marker(),
+        now,
         planId,
         userId);
   }
@@ -376,7 +395,8 @@ public class JdbcNutritionPlanRepository implements NutritionPlanRepository {
         plan.endDate(),
         plan.targets(),
         plan.generation(),
-        days);
+        days,
+        plan.updatedAt());
   }
 
   private static PlanDay withMeals(PlanDay day, List<PlanMeal> meals) {
@@ -426,6 +446,7 @@ public class JdbcNutritionPlanRepository implements NutritionPlanRepository {
   }
 
   private static NutritionPlan header(ResultSet rs) throws SQLException {
+    OffsetDateTime updatedAt = rs.getObject("updated_at", OffsetDateTime.class);
     return new NutritionPlan(
         uuid(rs, "id"),
         uuid(rs, "user_id"),
@@ -445,7 +466,13 @@ public class JdbcNutritionPlanRepository implements NutritionPlanRepository {
             PlanOrigin.valueOf(rs.getString("generated_by")),
             rs.getString("generation_prompt"),
             rs.getString("generation_metadata")),
-        List.of());
+        List.of(),
+        updatedAt == null ? null : updatedAt.toInstant());
+  }
+
+  private OffsetDateTime nowUtc() {
+    return OffsetDateTime.ofInstant(
+        Instant.now(clock).truncatedTo(ChronoUnit.MICROS), ZoneOffset.UTC);
   }
 
   private static PlanDay day(ResultSet rs) throws SQLException {

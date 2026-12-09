@@ -2,12 +2,14 @@ package dev.diegobarrioh.forma.application;
 
 import dev.diegobarrioh.forma.domain.ShoppingBudget;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
+import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * A fully-resolved read model of the weekly shopping list (FOR-39): items with product names, plus
@@ -17,14 +19,33 @@ import java.util.List;
  * @param status the list status
  * @param items resolved item entries
  * @param budget the weekly + monthly budget
- * @param generatedAt when this list was generated/created (FOR-108)
+ * @param generatedAt when this list was generated/created (FOR-108); null when never generated
+ * @param source whether this list came from the active plan or the catalog; null when never
+ *     generated
+ * @param sourcePlanId id of the plan this list was generated from when {@code source == PLAN}
+ * @param sourcePlanName display name of the plan this list was generated from when still present
+ * @param stale true when the active plan changed or was edited after {@code generatedAt}, or when a
+ *     list generated from the plan belongs to an earlier week than the current one
  */
 public record ShoppingListView(
     LocalDate weekStartDate,
     ShoppingListStatus status,
     List<Entry> items,
     ShoppingBudget budget,
-    Instant generatedAt) {
+    Instant generatedAt,
+    ShoppingListSource source,
+    UUID sourcePlanId,
+    String sourcePlanName,
+    boolean stale) {
+
+  public ShoppingListView(
+      LocalDate weekStartDate,
+      ShoppingListStatus status,
+      List<Entry> items,
+      ShoppingBudget budget,
+      Instant generatedAt) {
+    this(weekStartDate, status, items, budget, generatedAt, null, null, null, false);
+  }
 
   /**
    * One checklist entry.

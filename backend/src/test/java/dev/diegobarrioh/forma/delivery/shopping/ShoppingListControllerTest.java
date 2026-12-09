@@ -18,6 +18,7 @@ import dev.diegobarrioh.forma.application.StoredShoppingListItem;
 import dev.diegobarrioh.forma.domain.ShoppingBudget;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
+import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import dev.diegobarrioh.forma.support.WebMvcAuthTestConfig;
@@ -25,6 +26,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -44,6 +46,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class ShoppingListControllerTest {
 
   private static final Instant GENERATED_AT = Instant.parse("2026-07-06T08:00:00Z");
+  private static final UUID PLAN_ID = UUID.fromString("00000000-0000-4000-8000-0000000000a1");
 
   @Autowired private MockMvc mockMvc;
   @MockBean private ShoppingListService service;
@@ -67,7 +70,11 @@ class ShoppingListControllerTest {
                 "https://tienda.mercadona.es/p1")),
         new ShoppingBudget(
             new BigDecimal("24.60"), new BigDecimal("106.52"), new BigDecimal("120.00"), false),
-        GENERATED_AT);
+        GENERATED_AT,
+        ShoppingListSource.PLAN,
+        PLAN_ID,
+        "Plan recomposición",
+        false);
   }
 
   @Test
@@ -79,6 +86,10 @@ class ShoppingListControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("ACTIVE"))
         .andExpect(jsonPath("$.generatedAt").value(GENERATED_AT.toString()))
+        .andExpect(jsonPath("$.source").value("PLAN"))
+        .andExpect(jsonPath("$.sourcePlanId").value(PLAN_ID.toString()))
+        .andExpect(jsonPath("$.sourcePlanName").value("Plan recomposición"))
+        .andExpect(jsonPath("$.stale").value(false))
         .andExpect(jsonPath("$.items[0].id").value("i1"))
         .andExpect(jsonPath("$.items[0].productId").value("p1"))
         .andExpect(jsonPath("$.items[0].productName").value("Avena"))
@@ -91,6 +102,30 @@ class ShoppingListControllerTest {
         .andExpect(jsonPath("$.budget.monthlyEur").value(106.52))
         .andExpect(jsonPath("$.budget.weeklyThresholdEur").value(120.00))
         .andExpect(jsonPath("$.budget.overThreshold").value(false));
+  }
+
+  @Test
+  void exposesCatalogSourceAndStaleFlag() throws Exception {
+    ShoppingListView staleCatalog =
+        new ShoppingListView(
+            LocalDate.of(2026, 7, 6),
+            ShoppingListStatus.ACTIVE,
+            List.of(),
+            new ShoppingBudget(BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("120.00"), false),
+            GENERATED_AT,
+            ShoppingListSource.CATALOG,
+            null,
+            null,
+            true);
+    when(service.currentView()).thenReturn(staleCatalog);
+
+    mockMvc
+        .perform(get("/api/v1/shopping/list"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.source").value("CATALOG"))
+        .andExpect(content().string(containsString("\"sourcePlanId\":null")))
+        .andExpect(content().string(containsString("\"sourcePlanName\":null")))
+        .andExpect(jsonPath("$.stale").value(true));
   }
 
   @Test

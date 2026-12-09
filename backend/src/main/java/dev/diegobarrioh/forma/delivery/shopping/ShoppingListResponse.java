@@ -12,7 +12,15 @@ import java.util.List;
  * rebuilds the whole list. Delivery read model, distinct from the application view (ADR-005).
  */
 public record ShoppingListResponse(
-    String weekStartDate, String status, List<Item> items, Budget budget, String generatedAt) {
+    String weekStartDate,
+    String status,
+    List<Item> items,
+    Budget budget,
+    String generatedAt,
+    String source,
+    String sourcePlanId,
+    String sourcePlanName,
+    boolean stale) {
 
   public record Item(
       String id,
@@ -77,6 +85,10 @@ public record ShoppingListResponse(
         // Nulo cuando la cuenta todavía no tiene lista: no se ha generado nada, y una fecha
         // inventada aquí saldría en pantalla como «Generada» al lado de «todavía no la has
         // generado».
-        view.generatedAt() == null ? null : view.generatedAt().toString());
+        view.generatedAt() == null ? null : view.generatedAt().toString(),
+        view.source() == null ? null : view.source().name(),
+        view.sourcePlanId() == null ? null : view.sourcePlanId().toString(),
+        view.sourcePlanName(),
+        view.stale());
   }
 }

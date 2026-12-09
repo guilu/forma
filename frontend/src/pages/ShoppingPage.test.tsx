@@ -66,6 +66,10 @@ const list: ShoppingList = {
   weekStartDate: '2026-07-06',
   status: 'ACTIVE',
   generatedAt: '2026-07-06T08:00:00Z',
+  source: 'PLAN',
+  sourcePlanId: '00000000-0000-4000-8000-0000000000a1',
+  sourcePlanName: 'Recomposición 12 semanas',
+  stale: false,
   items: [
     {
       id: 'i1',
@@ -451,6 +455,10 @@ describe('ShoppingPage', () => {
       weekStartDate: '2026-08-03',
       status: 'ACTIVE',
       generatedAt: '2026-08-03T08:00:00Z',
+      source: 'PLAN',
+      sourcePlanId: '00000000-0000-4000-8000-0000000000a1',
+      sourcePlanName: 'Plan semanal',
+      stale: false,
       items: [
         {
           id: 'unknown-item',
@@ -488,6 +496,10 @@ describe('ShoppingPage', () => {
       weekStartDate: '2026-08-03',
       status: 'ACTIVE',
       generatedAt: '2026-08-03T08:00:00Z',
+      source: 'PLAN',
+      sourcePlanId: '00000000-0000-4000-8000-0000000000a1',
+      sourcePlanName: 'Plan semanal',
+      stale: false,
       items: [
         {
           id: 'catalogued-item',
@@ -626,6 +638,10 @@ describe('ShoppingPage', () => {
       // midnight) — tests.md edge case: still renders a valid date on an
       // empty list, no crash from an empty servings aggregate.
       generatedAt: '2026-07-06T00:00:00Z',
+      source: 'CATALOG',
+      sourcePlanId: null,
+      sourcePlanName: null,
+      stale: false,
       items: [],
       budget: { weeklyEur: 0, monthlyEur: 0 },
     });
@@ -655,6 +671,10 @@ describe('ShoppingPage', () => {
       weekStartDate: '2026-08-03',
       status: 'ACTIVE',
       generatedAt: null,
+      source: null,
+      sourcePlanId: null,
+      sourcePlanName: null,
+      stale: false,
       items: [],
       budget: { weeklyEur: 0, monthlyEur: 0 },
     });
@@ -824,6 +844,10 @@ describe('ShoppingPage', () => {
       weekStartDate: '2026-07-06',
       status: 'ACTIVE',
       generatedAt: '2026-07-06T08:00:00Z',
+      source: 'CATALOG',
+      sourcePlanId: null,
+      sourcePlanName: null,
+      stale: false,
       items: [
         {
           id: 'ig',
@@ -890,6 +914,79 @@ describe('ShoppingPage', () => {
     await within(region).findByText(/actualizado/i);
 
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('shows the source plan name in the subtitle when generated from a plan', async () => {
+    getListMock.mockResolvedValue(list);
+
+    renderPage();
+    await screen.findByRole('checkbox', { name: /Avena 1 kg/ });
+
+    expect(screen.getByText(/Generada a partir de/)).toHaveTextContent(
+      'Generada a partir de Recomposición 12 semanas.',
+    );
+    expect(screen.queryByText(/ya no corresponde a tu plan/)).not.toBeInTheDocument();
+  });
+
+  it('states truthfully when the list was generated from the catalog instead of a plan', async () => {
+    getListMock.mockResolvedValue({
+      ...list,
+      source: 'CATALOG',
+      sourcePlanId: null,
+      sourcePlanName: null,
+      stale: false,
+    });
+
+    renderPage();
+    await screen.findByRole('checkbox', { name: /Avena 1 kg/ });
+
+    expect(screen.getByText('Sin plan para esta semana: catálogo completo.')).toBeInTheDocument();
+    expect(screen.queryByText(/Generada a partir de/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Generada para tu plan/)).not.toBeInTheDocument();
+  });
+
+  it('shows a fallback subtitle when generated from a plan that was later deleted', async () => {
+    getListMock.mockResolvedValue({
+      ...list,
+      source: 'PLAN',
+      sourcePlanId: null,
+      sourcePlanName: null,
+      stale: true,
+    });
+
+    renderPage();
+    await screen.findByRole('checkbox', { name: /Avena 1 kg/ });
+
+    expect(screen.getByText('Generada a partir de un plan anterior.')).toBeInTheDocument();
+  });
+
+  it('shows the stale notice when the plan changed and clears it after regenerating', async () => {
+    getListMock.mockResolvedValue({ ...list, stale: true });
+    regenerateListMock.mockResolvedValue({
+      ...list,
+      sourcePlanName: 'Plan actualizado',
+      stale: false,
+      generatedAt: '2026-07-13T09:00:00Z',
+    });
+    const user = userEvent.setup();
+
+    const { container } = renderPage();
+    await screen.findByRole('checkbox', { name: /Avena 1 kg/ });
+
+    expect(
+      screen.getByText('Esta lista ya no corresponde a tu plan de esta semana.'),
+    ).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+
+    await user.click(screen.getByRole('button', { name: 'Regenerar lista' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Generar nueva lista' }));
+
+    await waitFor(() => expect(regenerateListMock).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/ya no corresponde a tu plan/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Generada a partir de/)).toHaveTextContent(
+      'Generada a partir de Plan actualizado.',
+    );
   });
 });
 
