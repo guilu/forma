@@ -43,7 +43,13 @@ import styles from './panel.module.css';
  * will eventually be built from.
  */
 const fallbackLabel = (product: StoreProduct) => SHOPPING_CATEGORY_LABELS[product.category];
-const packageLabel = (product: StoreProduct) => product.packageSize ?? '—';
+const packageLabel = (product: StoreProduct) => {
+  if (product.packageSize) return product.packageSize;
+  if (product.packageAmount !== undefined && product.packageUnit) {
+    return `${product.packageAmount} ${product.packageUnit}`;
+  }
+  return '—';
+};
 
 /**
  * The category glyph sits in the Categoría column (FOR-198). In front of the product's name it

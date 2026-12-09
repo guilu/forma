@@ -481,4 +481,41 @@ describe('AdminPage — the shopping catalog tab', () => {
       expect(within(form).getByRole('button', { name: /Obtener imagen/ })).toBeDisabled();
     });
   });
+
+  describe('structured package amount and unit (#306)', () => {
+    it('normalizes lowercase stored units, edits them and validates half pairs', async () => {
+      listMock.mockResolvedValue([{ ...oats, packageAmount: 0.45, packageUnit: 'kg' }]);
+      updateMock.mockResolvedValue({ ...oats, packageAmount: 0.5, packageUnit: 'KG' });
+      const user = await openStoreTab();
+      await screen.findByText('Copos de avena Brüggen');
+
+      await user.click(screen.getByRole('button', { name: /Editar Copos de avena Brüggen/ }));
+      const dialog = await screen.findByRole('dialog');
+      const amount = within(dialog).getByLabelText('Cantidad envase');
+      const unit = within(dialog).getByLabelText('Unidad envase');
+      expect(amount).toHaveValue(0.45);
+      expect(unit).toHaveValue('KG');
+
+      // Half pair is refused inline before calling the API.
+      await user.selectOptions(unit, '');
+      await user.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        /cantidad como la unidad del envase/i,
+      );
+      expect(updateMock).not.toHaveBeenCalled();
+
+      // Completing both values saves cleanly.
+      await user.clear(amount);
+      await user.type(amount, '0.5');
+      await user.selectOptions(unit, 'KG');
+      await user.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+
+      await waitFor(() =>
+        expect(updateMock).toHaveBeenCalledWith(
+          'mercadona-oats',
+          expect.objectContaining({ packageAmount: 0.5, packageUnit: 'KG' }),
+        ),
+      );
+    });
+  });
 });
