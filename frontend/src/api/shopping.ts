@@ -14,6 +14,19 @@ export interface ShoppingItemUse {
   readonly grams: number;
 }
 
+/** Motivo por el que una comida o línea del plan no queda cubierta por la lista (#305). */
+export type ShoppingUncoveredReason =
+  'INSTRUCTIONS_ONLY' | 'INSTRUCTIONS_WITH_ITEMS' | 'UNRESOLVED';
+
+/** Una comida o línea del plan que esta lista de la compra no cubre (#305). */
+export interface ShoppingUncoveredItem {
+  readonly dayOfWeek: string;
+  readonly mealType: string;
+  readonly mealName: string;
+  readonly reason: ShoppingUncoveredReason;
+  readonly text: string;
+}
+
 /** One checklist item. */
 export interface ShoppingItem {
   readonly id: string;
@@ -78,6 +91,8 @@ export interface ShoppingList {
   readonly sourcePlanName: string | null;
   /** Verdadero si el plan activo cambió o se modificó tras generar la lista. */
   readonly stale: boolean;
+  /** Comidas con instrucciones o líneas sin resolver que la lista no cubre (#305). */
+  readonly uncovered?: readonly ShoppingUncoveredItem[];
 }
 
 /** The updated item returned by the check toggle. */

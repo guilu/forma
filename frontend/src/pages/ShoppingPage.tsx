@@ -40,6 +40,7 @@ import {
   formatItemUseSlot,
   formatPlanCoverage,
   formatWeekRange,
+  groupUncoveredItems,
   totalServings,
   unitLabel,
 } from './shoppingDisplay';
@@ -97,6 +98,8 @@ const QUANTITY_ERROR = 'No se pudo actualizar la cantidad. Inténtalo de nuevo.'
 const REGENERATE_ERROR = 'No se pudo regenerar la lista. Inténtalo de nuevo.';
 const REGENERATE_CONFIRM_MESSAGE =
   'Se generará una nueva lista de la compra a partir de tu plan actual. Se perderá el estado marcado de los artículos.';
+/** A partir de este número de filas visuales distintas el aviso nace plegado para no comer el móvil. */
+const UNCOVERED_AUTO_COLLAPSE_THRESHOLD = 4;
 
 export function ShoppingPage() {
   const notify = useNotify();
@@ -107,6 +110,7 @@ export function ShoppingPage() {
   const [editingItem, setEditingItem] = useState<ShoppingItem | undefined>(undefined);
   const [selectedCategory, setSelectedCategory] = useState<string>(ALL_CATEGORIES);
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [uncoveredExpanded, setUncoveredExpanded] = useState<boolean | null>(null);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
 
@@ -247,6 +251,7 @@ export function ShoppingPage() {
       const regenerated = await regenerateShoppingList();
       setState({ status: 'ready', list: regenerated });
       setExpandedIds(new Set());
+      setUncoveredExpanded(null);
       notify.success('Lista regenerada correctamente.');
     } catch (error) {
       setActionError(error instanceof ApiRequestError ? error.message : REGENERATE_ERROR);
@@ -312,6 +317,8 @@ export function ShoppingPage() {
         () => setConfirmRegenerate(true),
         expandedIds,
         toggleExpanded,
+        uncoveredExpanded,
+        setUncoveredExpanded,
       )}
       {editingItem && (
         <ProductEditModal
@@ -373,6 +380,8 @@ function renderContent(
   onRegenerate: () => void,
   expandedIds: ReadonlySet<string>,
   onToggleExpanded: (itemId: string) => void,
+  uncoveredExpandedOverride: boolean | null,
+  onSetUncoveredExpanded: (expanded: boolean) => void,
 ) {
   if (state.status === 'loading') {
     return <LoadingState message="Cargando tu lista de compra…" />;
@@ -387,7 +396,11 @@ function renderContent(
     );
   }
 
-  const { items, budget, generatedAt } = state.list;
+  const { items, budget, generatedAt, source } = state.list;
+  const uncovered = source === 'CATALOG' ? [] : (state.list.uncovered ?? []);
+  const uncoveredGroups = groupUncoveredItems(uncovered);
+  const uncoveredExpanded =
+    uncoveredExpandedOverride ?? uncoveredGroups.length <= UNCOVERED_AUTO_COLLAPSE_THRESHOLD;
   const tabs = buildCategoryTabs(items);
   const filteredItems = filterItemsByCategory(items, selectedCategory);
   const groups = groupItemsByCategory(filteredItems);
@@ -434,6 +447,68 @@ function renderContent(
           />
         )}
       </section>
+
+      {uncovered.length > 0 && (
+        <section className={styles.uncoveredNotice} aria-labelledby="shopping-uncovered-heading">
+          <div className={styles.uncoveredHeader}>
+            <div className={styles.uncoveredTitleRow}>
+              <Icon name="alertTriangle" size={18} className={styles.uncoveredIcon} />
+              <h2 id="shopping-uncovered-heading" className={styles.uncoveredHeading}>
+                Lo que esta lista no cubre
+              </h2>
+              <span className={styles.uncoveredCount}>
+                {uncovered.length === 1 ? '1 comida' : `${uncovered.length} comidas`}
+              </span>
+            </div>
+            <button
+              type="button"
+              className={styles.uncoveredToggle}
+              aria-expanded={uncoveredExpanded}
+              aria-controls="shopping-uncovered-list"
+              onClick={() => onSetUncoveredExpanded(!uncoveredExpanded)}
+            >
+              <span>{uncoveredExpanded ? 'Ocultar' : 'Ver detalle'}</span>
+              <Icon
+                name="chevron"
+                size={14}
+                className={uncoveredExpanded ? styles.usesChevronOpen : styles.usesChevron}
+              />
+            </button>
+          </div>
+          {uncoveredExpanded && (
+            <ul id="shopping-uncovered-list" className={styles.uncoveredList}>
+              {uncoveredGroups.map((group) => (
+                <li
+                  key={group.key}
+                  className={
+                    group.reason === 'UNRESOLVED'
+                      ? styles.uncoveredItemUnresolved
+                      : styles.uncoveredItem
+                  }
+                >
+                  <div className={styles.uncoveredMainLine}>
+                    <span className={styles.uncoveredSlot}>
+                      {group.entries.length === 1
+                        ? group.slots[0]
+                        : `${group.entries.length} veces`}
+                    </span>
+                    <span className={styles.uncoveredSep} aria-hidden="true">
+                      ·
+                    </span>
+                    <span className={styles.uncoveredText}>{group.text}</span>
+                    {group.reason === 'UNRESOLVED' && (
+                      <span className={styles.uncoveredBadge}>Sin resolver</span>
+                    )}
+                  </div>
+                  {group.entries.length > 1 && (
+                    <span className={styles.uncoveredSlots}>{group.slots.join(', ')}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {/* Category filter tabs (FOR-111): one tab per distinct category present
           in the list (FOR-106), plus "Todas" first. */}

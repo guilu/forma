@@ -434,6 +434,135 @@
   flex-shrink: 0;
 }
 
+/* Plan meals / unresolved lines not covered by this list (#305): visually distinct
+   warning notice, separate from the purchasable items Card and with no prices. */
+.uncoveredNotice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background-color: color-mix(in srgb, var(--color-warning) 8%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-warning) 38%, var(--color-border));
+  border-radius: var(--radius-md);
+}
+
+.uncoveredHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.uncoveredTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.uncoveredIcon {
+  color: var(--color-warning);
+  flex-shrink: 0;
+}
+
+.uncoveredHeading {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.uncoveredCount {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.uncoveredToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.uncoveredToggle:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.uncoveredToggle:focus-visible {
+  outline: 2px solid var(--color-accent-strong);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.uncoveredList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-top: 1px solid color-mix(in srgb, var(--color-warning) 24%, var(--color-border));
+  padding-top: var(--space-3);
+}
+
+.uncoveredItem,
+.uncoveredItemUnresolved {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--font-size-sm);
+  min-width: 0;
+}
+
+.uncoveredItemUnresolved {
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--color-danger);
+}
+
+.uncoveredMainLine {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.uncoveredSlot {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.uncoveredSep {
+  margin: 0 var(--space-1);
+  color: var(--color-text-muted);
+}
+
+.uncoveredText {
+  color: var(--color-text);
+}
+
+.uncoveredBadge {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-danger);
+  margin-left: var(--space-1);
+}
+
+.uncoveredSlots {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
 .actionError {
   margin: 0;
   padding: var(--space-3);
