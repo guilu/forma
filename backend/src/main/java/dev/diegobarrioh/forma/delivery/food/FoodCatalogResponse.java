@@ -28,7 +28,9 @@ public record FoodCatalogResponse(
     String foodGroupId,
     String primaryMacro,
     String preparation,
-    BigDecimal unitWeightGrams) {
+    BigDecimal unitWeightGrams,
+    Integer shelfLifeDays,
+    boolean nonPerishable) {
 
   /** Maps a persisted catalog food to its API read model. */
   public static FoodCatalogResponse from(CatalogFood food) {
@@ -47,6 +49,8 @@ public record FoodCatalogResponse(
         food.foodGroupId(),
         food.primaryMacro() == null ? null : food.primaryMacro().name(),
         food.preparation() == null ? null : food.preparation().name(),
-        food.unitWeightGrams());
+        food.unitWeightGrams(),
+        food.shelfLifeDays(),
+        food.nonPerishable());
   }
 }

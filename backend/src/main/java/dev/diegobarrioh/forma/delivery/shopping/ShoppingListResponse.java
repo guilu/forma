@@ -40,7 +40,10 @@ public record ShoppingListResponse(
       String imageUrl,
       BigDecimal requiredGrams,
       List<ItemUse> uses,
-      boolean quantityCalculated) {}
+      boolean quantityCalculated,
+      String foodId,
+      BigDecimal pantryDeductedGrams,
+      boolean coveredByPantry) {}
 
   /** One planned day/meal usage for a shopping list item (issue #304). */
   public record ItemUse(
@@ -51,15 +54,23 @@ public record ShoppingListResponse(
       String dayOfWeek, String mealType, String mealName, String reason, String text) {}
 
   /**
+   * @param weeklyEur «compra de esta semana» (lo que se paga)
+   * @param monthlyEur estimación mensual de compra (weekly × 4.33)
    * @param weeklyThresholdEur the FOR-152 plan cost-threshold constant (&lt;120 €/sem)
    * @param overThreshold whether {@code weeklyEur} exceeds {@code weeklyThresholdEur} (strictly),
    *     consumed by the dashboard signal (frontend batch, deferred) and FOR-150 rule 6
+   * @param weeklyConsumptionEur «coste de lo que comes esta semana» (issue #307), o {@code null} si
+   *     la lista no tiene consumo calculable del plan
+   * @param consumptionOmittedItems número de artículos del plan omitidos del coste real por falta
+   *     de precio o envase convertible
    */
   public record Budget(
       BigDecimal weeklyEur,
       BigDecimal monthlyEur,
       BigDecimal weeklyThresholdEur,
-      boolean overThreshold) {}
+      boolean overThreshold,
+      BigDecimal weeklyConsumptionEur,
+      int consumptionOmittedItems) {}
 
   /** Maps the application view to its API read model. */
   public static ShoppingListResponse from(ShoppingListView view) {
@@ -93,7 +104,10 @@ public record ShoppingListResponse(
                                         use.dishName(),
                                         use.grams()))
                             .toList(),
-                        entry.quantityCalculated()))
+                        entry.quantityCalculated(),
+                        entry.foodId(),
+                        entry.pantryDeductedGrams(),
+                        entry.coveredByPantry()))
             .toList();
     List<UncoveredItem> uncovered =
         view.uncovered().stream()
@@ -111,7 +125,9 @@ public record ShoppingListResponse(
             view.budget().weeklyEur(),
             view.budget().monthlyEur(),
             view.budget().weeklyThresholdEur(),
-            view.budget().overThreshold());
+            view.budget().overThreshold(),
+            view.budget().weeklyConsumptionEur(),
+            view.budget().consumptionOmittedItems());
     return new ShoppingListResponse(
         view.weekStartDate().toString(),
         view.status().name(),
