@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -139,6 +140,80 @@ class ShoppingListTest {
               () -> new ShoppingListItem("p1", 1, BigDecimal.ONE, false, ShoppingUnit.UD, 0))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("servings");
+    }
+  }
+
+  @Nested
+  class ItemUses {
+
+    @Test
+    void computesRequiredGramsAsExactSumOfUses() {
+      List<ShoppingListItemUse> uses =
+          List.of(
+              new ShoppingListItemUse(
+                  DayOfWeek.MONDAY, MealType.LUNCH, "Comida", null, new BigDecimal("280")),
+              new ShoppingListItemUse(
+                  DayOfWeek.WEDNESDAY,
+                  MealType.LUNCH,
+                  "Comida",
+                  "Pollo al curry",
+                  new BigDecimal("200.5")));
+      ShoppingListItem itemWithUses =
+          new ShoppingListItem("p1", 1, new BigDecimal("5.50"), false, ShoppingUnit.UD, 2, uses);
+
+      assertThat(itemWithUses.requiredGrams()).isEqualByComparingTo("480.5");
+      assertThat(itemWithUses.withChecked(true).uses()).containsExactlyElementsOf(uses);
+    }
+
+    @Test
+    void itemWithoutUsesHasEmptyUsesAndNullRequiredGrams() {
+      ShoppingListItem catalogItem = item("p1", false);
+
+      assertThat(catalogItem.uses()).isEmpty();
+      assertThat(catalogItem.requiredGrams()).isNull();
+    }
+
+    @Test
+    void normalizesBlankDishNameToNullAndTrimsLabels() {
+      ShoppingListItemUse use =
+          new ShoppingListItemUse(
+              DayOfWeek.TUESDAY, MealType.DINNER, "  Cena  ", "   ", new BigDecimal("150"));
+
+      assertThat(use.mealName()).isEqualTo("Cena");
+      assertThat(use.dishName()).isNull();
+      assertThat(use.grams()).isEqualByComparingTo("150.0");
+    }
+
+    @Test
+    void rejectsInvalidItemUseArguments() {
+      assertThatThrownBy(
+              () ->
+                  new ShoppingListItemUse(
+                      null, MealType.LUNCH, "Comida", null, new BigDecimal("100")))
+          .isInstanceOf(NullPointerException.class);
+      assertThatThrownBy(
+              () ->
+                  new ShoppingListItemUse(
+                      DayOfWeek.MONDAY, null, "Comida", null, new BigDecimal("100")))
+          .isInstanceOf(NullPointerException.class);
+      assertThatThrownBy(
+              () ->
+                  new ShoppingListItemUse(
+                      DayOfWeek.MONDAY, MealType.LUNCH, "  ", null, new BigDecimal("100")))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("mealName");
+      assertThatThrownBy(
+              () ->
+                  new ShoppingListItemUse(
+                      DayOfWeek.MONDAY, MealType.LUNCH, "Comida", null, BigDecimal.ZERO))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("grams");
+      assertThatThrownBy(
+              () ->
+                  new ShoppingListItemUse(
+                      DayOfWeek.MONDAY, MealType.LUNCH, "Comida", null, new BigDecimal("-10")))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("grams");
     }
   }
 }

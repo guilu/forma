@@ -1,6 +1,8 @@
 package dev.diegobarrioh.forma.domain;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
 
 /**
  * One item in a weekly {@link ShoppingList} (FOR-37), per docs/domain-model.md's "ShoppingItem".
@@ -20,6 +22,8 @@ import java.math.BigDecimal;
  *     ShoppingUnit#UD} so old rows/callers stay backward compatible
  * @param servings number of servings this line item represents (FOR-108); nullable when not
  *     applicable (e.g. items not linked to a nutrition food), must be >= 1 when present
+ * @param uses days, meals and grams from the nutrition plan where this item is used (issue #304);
+ *     empty for catalog-fallback or manually-added items
  */
 public record ShoppingListItem(
     String productId,
@@ -27,7 +31,8 @@ public record ShoppingListItem(
     BigDecimal estimatedCostEur,
     boolean checked,
     ShoppingUnit unit,
-    Integer servings) {
+    Integer servings,
+    List<ShoppingListItemUse> uses) {
 
   public ShoppingListItem {
     if (productId == null || productId.isBlank()) {
@@ -48,10 +53,35 @@ public record ShoppingListItem(
     if (servings != null && servings < 1) {
       throw new IllegalArgumentException("servings must be >= 1 when present, was: " + servings);
     }
+    uses = uses == null ? List.of() : List.copyOf(uses);
+  }
+
+  public ShoppingListItem(
+      String productId,
+      int quantity,
+      BigDecimal estimatedCostEur,
+      boolean checked,
+      ShoppingUnit unit,
+      Integer servings) {
+    this(productId, quantity, estimatedCostEur, checked, unit, servings, List.of());
   }
 
   /** Returns a copy of this item with the given checked state. */
   public ShoppingListItem withChecked(boolean value) {
-    return new ShoppingListItem(productId, quantity, estimatedCostEur, value, unit, servings);
+    return new ShoppingListItem(productId, quantity, estimatedCostEur, value, unit, servings, uses);
+  }
+
+  /**
+   * Total grams required across all recorded plan uses, or {@code null} when this item has no plan
+   * uses (catalog fallback or manually-added item).
+   */
+  public BigDecimal requiredGrams() {
+    if (uses.isEmpty()) {
+      return null;
+    }
+    return uses.stream()
+        .map(ShoppingListItemUse::grams)
+        .reduce(BigDecimal.ZERO, BigDecimal::add)
+        .setScale(1, RoundingMode.HALF_UP);
   }
 }

@@ -3,24 +3,31 @@ package dev.diegobarrioh.forma.adapter.persistence;
 import dev.diegobarrioh.forma.application.ActiveShoppingList;
 import dev.diegobarrioh.forma.application.ShoppingListRepository;
 import dev.diegobarrioh.forma.application.StoredShoppingListItem;
+import dev.diegobarrioh.forma.domain.MealType;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
+import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * JDBC adapter reading the weekly shopping list and persisting item checked state (FOR-39), plus
@@ -93,6 +100,7 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
    * trying to diff/merge with the previous list.
    */
   @Override
+  @Transactional
   public Optional<ActiveShoppingList> regenerate(
       UUID userId,
       List<ShoppingListItem> items,
@@ -111,12 +119,13 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
                 () -> createActiveList(userId, weekStartDate, generatedAt, source, sourcePlanId));
     jdbcTemplate.update("DELETE FROM shopping_list_items WHERE shopping_list_id = ?", listId);
     for (ShoppingListItem item : items) {
+      UUID itemId = UUID.randomUUID();
       jdbcTemplate.update(
           "INSERT INTO shopping_list_items"
               + " (id, shopping_list_id, product_id, quantity, estimated_cost_eur, checked, unit,"
               + " servings)"
               + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-          UUID.randomUUID(),
+          itemId,
           listId,
           item.productId(),
           item.quantity(),
@@ -124,6 +133,7 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
           item.checked(),
           item.unit().name(),
           item.servings());
+      insertItemUses(itemId, item.uses());
     }
     jdbcTemplate.update(
         "UPDATE shopping_lists SET week_start_date = ?, generated_at = ?, source = ?,"
@@ -217,14 +227,20 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
   }
 
   private ActiveShoppingList toActiveShoppingList(ActiveList list) {
-    List<StoredShoppingListItem> items =
+    UUID listUuid = UUID.fromString(list.id());
+    List<StoredShoppingListItem> rawItems =
         jdbcTemplate.query(
             "SELECT "
                 + ITEM_COLUMNS
                 + " FROM shopping_list_items"
                 + " WHERE shopping_list_id = ? ORDER BY id",
             ITEM_MAPPER,
-            UUID.fromString(list.id()));
+            listUuid);
+    Map<String, List<ShoppingListItemUse>> usesByItem = findUsesByList(listUuid);
+    List<StoredShoppingListItem> items =
+        rawItems.stream()
+            .map(stored -> withUses(stored, usesByItem.getOrDefault(stored.id(), List.of())))
+            .toList();
     return new ActiveShoppingList(
         list.id(),
         list.weekStartDate(),
@@ -238,7 +254,7 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
 
   private Optional<StoredShoppingListItem> findItemRow(UUID userId, UUID itemUuid) {
     try {
-      return Optional.of(
+      StoredShoppingListItem raw =
           jdbcTemplate.queryForObject(
               "SELECT "
                   + ITEM_COLUMNS
@@ -246,10 +262,84 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
                   + " (SELECT id FROM shopping_lists WHERE user_id = ?)",
               ITEM_MAPPER,
               itemUuid,
-              userId));
+              userId);
+      if (raw == null) {
+        return Optional.empty();
+      }
+      return Optional.of(withUses(raw, findUsesForItem(itemUuid)));
     } catch (EmptyResultDataAccessException ex) {
       return Optional.empty();
     }
+  }
+
+  private void insertItemUses(UUID itemId, List<ShoppingListItemUse> uses) {
+    for (int sortOrder = 0; sortOrder < uses.size(); sortOrder++) {
+      ShoppingListItemUse use = uses.get(sortOrder);
+      jdbcTemplate.update(
+          "INSERT INTO shopping_list_item_use"
+              + " (id, shopping_list_item_id, day_of_week, meal_type, meal_name, dish_name, grams,"
+              + " sort_order)"
+              + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          UUID.randomUUID(),
+          itemId,
+          use.dayOfWeek().getValue(),
+          use.mealType().name(),
+          use.mealName(),
+          use.dishName(),
+          use.grams(),
+          sortOrder);
+    }
+  }
+
+  private Map<String, List<ShoppingListItemUse>> findUsesByList(UUID listId) {
+    Map<String, List<ShoppingListItemUse>> usesByItem = new LinkedHashMap<>();
+    jdbcTemplate.query(
+        "SELECT u.shopping_list_item_id, u.day_of_week, u.meal_type, u.meal_name, u.dish_name,"
+            + " u.grams"
+            + " FROM shopping_list_item_use u"
+            + " JOIN shopping_list_items i ON i.id = u.shopping_list_item_id"
+            + " WHERE i.shopping_list_id = ?"
+            + " ORDER BY u.shopping_list_item_id, u.sort_order, u.day_of_week, u.id",
+        rs -> {
+          String itemId = rs.getString("shopping_list_item_id");
+          usesByItem.computeIfAbsent(itemId, key -> new ArrayList<>()).add(mapUse(rs));
+        },
+        listId);
+    return usesByItem;
+  }
+
+  private List<ShoppingListItemUse> findUsesForItem(UUID itemId) {
+    return jdbcTemplate.query(
+        "SELECT day_of_week, meal_type, meal_name, dish_name, grams"
+            + " FROM shopping_list_item_use"
+            + " WHERE shopping_list_item_id = ?"
+            + " ORDER BY sort_order, day_of_week, id",
+        (rs, rowNum) -> mapUse(rs),
+        itemId);
+  }
+
+  private static ShoppingListItemUse mapUse(ResultSet rs) throws SQLException {
+    return new ShoppingListItemUse(
+        DayOfWeek.of(rs.getInt("day_of_week")),
+        MealType.valueOf(rs.getString("meal_type")),
+        rs.getString("meal_name"),
+        rs.getString("dish_name"),
+        rs.getBigDecimal("grams"));
+  }
+
+  private static StoredShoppingListItem withUses(
+      StoredShoppingListItem stored, List<ShoppingListItemUse> uses) {
+    ShoppingListItem item = stored.item();
+    return new StoredShoppingListItem(
+        stored.id(),
+        new ShoppingListItem(
+            item.productId(),
+            item.quantity(),
+            item.estimatedCostEur(),
+            item.checked(),
+            item.unit(),
+            item.servings(),
+            uses));
   }
 
   private static OffsetDateTime toOffsetDateTime(Instant instant) {
