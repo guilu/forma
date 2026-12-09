@@ -1481,11 +1481,15 @@ test.describe('the admin catalog on a phone', () => {
     await expect(first).toHaveAttribute('aria-expanded', 'false');
     await first.click();
 
-    const edit = page.getByRole('button', { name: 'Editar Alimento de nombre largo 0' });
-    await expect(edit).toBeVisible();
-    const box = await edit.boundingBox();
-    expect(box, 'The edit action has no box').not.toBeNull();
-    expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+    // Delete is the last action in the row, so it is the one that ran off the card when the actions
+    // were equal grid columns (#316).
+    for (const action of ['Editar', 'Eliminar']) {
+      const button = page.getByRole('button', { name: `${action} Alimento de nombre largo 0` });
+      await expect(button).toBeVisible();
+      const box = await button.boundingBox();
+      expect(box, `The ${action} action has no box`).not.toBeNull();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+    }
   });
 
   test('pages the catalog instead of running it off the bottom', async ({ page }) => {

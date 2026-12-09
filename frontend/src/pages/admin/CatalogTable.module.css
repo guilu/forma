@@ -202,26 +202,31 @@
    wrap, so the destructive one never lands alone on a line of its own where it
    reads as the row's main action. */
 .detailActions {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: var(--space-3);
   padding-top: var(--space-3);
   border-top: 1px solid var(--color-border);
 }
 
-/* Whoever styled the button, in here it fills its column and clears the touch
-   target: the panels contribute their own actions from their own stylesheet, and
-   three buttons of three heights is not a row. */
+/* Whoever styled the button, in here it clears the touch target: the panels
+   contribute their own actions from their own stylesheet, and three buttons of
+   three heights is not a row. The panels' extra actions are icon buttons and keep
+   their own width; equal grid columns made them as wide as "Eliminar", and four
+   of those do not fit a phone (#316). */
 .detailActions > * {
-  width: 100%;
+  flex: 0 0 auto;
   min-height: 44px;
 }
 
 /* `Button` (soft, plus `tone="danger"` for the delete) owns the treatment. The
-   detail panel runs at the small type scale, which the shared button does not. */
-.detailAction {
+   detail panel runs at the small type scale, which the shared button does not.
+   Edit and delete share what the icon buttons leave, and drop to their own line
+   rather than overflow the card when it is not enough. */
+.detailActions > .detailAction {
+  flex: 1 1 7.5rem;
+  min-width: 0;
   font-size: var(--font-size-sm);
 }
 
