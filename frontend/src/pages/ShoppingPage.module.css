@@ -195,6 +195,78 @@
   color: var(--color-text-muted);
 }
 
+/* Inline disclosure trigger (not a pill Button, per ui-guidelines): shows the
+   weekly plan total vs purchased packages and expands the per-day breakdown. */
+.usesToggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: 2px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent-strong);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.usesToggle:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.usesToggle:focus-visible {
+  outline: 2px solid var(--color-accent-strong);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.usesChevron,
+.usesChevronOpen {
+  flex-shrink: 0;
+  transition: transform 150ms ease;
+}
+
+.usesChevronOpen {
+  transform: rotate(90deg);
+}
+
+/* Full-width nested well inside the item row so long recipe names never crush
+   the five-column desktop grid or overflow narrow mobile viewports. */
+.usesList {
+  grid-column: 1 / -1;
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  background-color: var(--color-surface-muted);
+  border-left: 2px solid color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
+  border-radius: var(--radius-sm);
+}
+
+.useRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  row-gap: 2px;
+  font-size: var(--font-size-sm);
+}
+
+.useSlot {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.useDish {
+  color: var(--color-text-muted);
+}
+
 /* Quantity +/- stepper (CANTIDAD column). */
 .quantityStepper {
   display: flex;

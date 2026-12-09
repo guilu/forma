@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { shortUnitLabel, splitProductName, unitLabel } from './shoppingDisplay';
+import {
+  formatItemUseSlot,
+  formatPlanCoverage,
+  formatPlanGrams,
+  mealDisplayName,
+  shortDayLabel,
+  shortUnitLabel,
+  splitProductName,
+  unitLabel,
+} from './shoppingDisplay';
 
 describe('shortUnitLabel', () => {
   /* Solo se acortan las dos palabras largas: g, kg y L ya son abreviaturas, y
@@ -33,5 +42,70 @@ describe('splitProductName', () => {
 
   it('ignores the whitespace around a name', () => {
     expect(splitProductName('  Leche entera  ')).toEqual({ head: 'Leche', rest: 'entera' });
+  });
+});
+
+describe('plan uses display helpers (#304)', () => {
+  it('formats weekdays and meals into short Spanish labels with fallbacks', () => {
+    expect(shortDayLabel('MONDAY')).toBe('Lun');
+    expect(shortDayLabel('WEDNESDAY')).toBe('Mié');
+    expect(shortDayLabel('SUNDAY')).toBe('Dom');
+    expect(shortDayLabel('UNKNOWN')).toBe('UNKNOWN');
+
+    expect(mealDisplayName('Comida', 'LUNCH')).toBe('Comida');
+    expect(mealDisplayName('  ', 'PRE_WORKOUT')).toBe('Pre-entreno');
+  });
+
+  it('formats required grams vs purchased packages honestly', () => {
+    expect(formatPlanGrams(2100)).toBe('2100 g');
+    expect(formatPlanGrams(280.5)).toBe('280.5 g');
+
+    expect(
+      formatPlanCoverage({
+        requiredGrams: 2100,
+        quantity: 3,
+        packageSize: '1 kg',
+        unit: 'UD',
+      }),
+    ).toBe('2100 g pedidos · 3 × 1 kg');
+
+    expect(
+      formatPlanCoverage({
+        requiredGrams: 1800,
+        quantity: 2,
+        packageSize: null,
+        unit: 'KG',
+      }),
+    ).toBe('1800 g pedidos · 2 kg');
+
+    expect(
+      formatPlanCoverage({
+        requiredGrams: 450,
+        quantity: 1,
+        packageSize: null,
+        unit: 'UD',
+      }),
+    ).toBe('450 g pedidos');
+
+    expect(
+      formatPlanCoverage({
+        requiredGrams: null,
+        quantity: 1,
+        packageSize: '1 kg',
+        unit: 'UD',
+      }),
+    ).toBeNull();
+  });
+
+  it('formats a single plan use slot as Day · Meal · Grams', () => {
+    expect(
+      formatItemUseSlot({
+        dayOfWeek: 'MONDAY',
+        mealType: 'LUNCH',
+        mealName: 'Comida',
+        dishName: null,
+        grams: 300,
+      }),
+    ).toBe('Lun · Comida · 300 g');
   });
 });

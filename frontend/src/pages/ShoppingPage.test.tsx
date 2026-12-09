@@ -1091,3 +1091,106 @@ describe('item display helpers (FOR-117)', () => {
     await waitFor(() => expect(deleteItemMock).toHaveBeenCalledWith('i1'));
   });
 });
+
+describe('ShoppingPage plan uses (#304)', () => {
+  const listWithUses: ShoppingList = {
+    weekStartDate: '2026-07-06',
+    status: 'ACTIVE',
+    generatedAt: '2026-07-06T08:00:00Z',
+    source: 'PLAN',
+    sourcePlanId: '00000000-0000-4000-8000-0000000000a1',
+    sourcePlanName: 'Recomposición 12 semanas',
+    stale: false,
+    items: [
+      {
+        id: 'i-chicken',
+        productId: 'p-chicken',
+        productName: 'Pechuga de pollo',
+        category: 'PROTEINAS',
+        quantity: 3,
+        unit: 'UD',
+        servings: 3,
+        packageSize: '1 kg',
+        estimatedCostEur: 16.5,
+        catalogued: true,
+        checked: false,
+        requiredGrams: 2100,
+        uses: [
+          {
+            dayOfWeek: 'MONDAY',
+            mealType: 'LUNCH',
+            mealName: 'Comida',
+            dishName: null,
+            grams: 300,
+          },
+          {
+            dayOfWeek: 'WEDNESDAY',
+            mealType: 'LUNCH',
+            mealName: 'Comida',
+            dishName: 'Pollo con arroz y verduras',
+            grams: 900,
+          },
+          {
+            dayOfWeek: 'FRIDAY',
+            mealType: 'DINNER',
+            mealName: 'Cena',
+            dishName: null,
+            grams: 900,
+          },
+        ],
+      },
+      {
+        id: 'i-manual',
+        productId: 'p-soap',
+        productName: 'Detergente',
+        category: 'OTROS',
+        quantity: 1,
+        unit: 'UD',
+        servings: null,
+        packageSize: '1 L',
+        estimatedCostEur: 4.2,
+        catalogued: true,
+        checked: false,
+        requiredGrams: null,
+        uses: [],
+      },
+    ],
+    budget: { weeklyEur: 20.7, monthlyEur: 89.63 },
+  };
+
+  it('shows weekly coverage collapsed by default and expands per-day uses with recipe dish names on click', async () => {
+    getListMock.mockResolvedValue(listWithUses);
+    const user = userEvent.setup();
+
+    const { container } = renderPage();
+
+    const chickenCheckbox = await screen.findByRole('checkbox', { name: /Pechuga de pollo/ });
+    const chickenRow = chickenCheckbox.closest('li') as HTMLElement;
+
+    const toggle = within(chickenRow).getByRole('button', {
+      name: /2100 g pedidos · 3 × 1 kg/,
+    });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(chickenRow).queryByText('Lun · Comida · 300 g')).not.toBeInTheDocument();
+
+    // Un artículo sin usos (catálogo o manual) nunca inventa usos ni muestra desplegable.
+    const manualRow = screen
+      .getByRole('checkbox', { name: /Detergente/ })
+      .closest('li') as HTMLElement;
+    expect(within(manualRow).queryByText(/pedidos/)).not.toBeInTheDocument();
+    expect(within(manualRow).queryByRole('button', { name: /usos/i })).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(chickenRow).getByText('Lun · Comida · 300 g')).toBeInTheDocument();
+    expect(within(chickenRow).getByText('Mié · Comida · 900 g')).toBeInTheDocument();
+    expect(within(chickenRow).getByText('Pollo con arroz y verduras')).toBeInTheDocument();
+    expect(within(chickenRow).getByText('Vie · Cena · 900 g')).toBeInTheDocument();
+
+    expect(await axe(container)).toHaveNoViolations();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(chickenRow).queryByText('Lun · Comida · 300 g')).not.toBeInTheDocument();
+  });
+});
