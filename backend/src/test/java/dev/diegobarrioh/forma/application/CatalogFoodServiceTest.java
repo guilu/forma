@@ -373,6 +373,56 @@ class CatalogFoodServiceTest {
     assertThat(servings.findByFood("banana")).isEmpty();
   }
 
+  @Test
+  void preservesAndUpdatesUnitWeightGrams() {
+    CatalogFood eggs =
+        new CatalogFood(
+            "eggs-test",
+            "Huevos",
+            new BigDecimal("120.0"),
+            143,
+            new BigDecimal("13.0"),
+            new BigDecimal("1.0"),
+            new BigDecimal("10.0"),
+            null,
+            null,
+            null,
+            null,
+            "PROTEINA",
+            null,
+            null,
+            new BigDecimal("60.0"));
+
+    CatalogFood created = service.create(eggs);
+    assertThat(created.unitWeightGrams()).isEqualByComparingTo("60.0");
+
+    CatalogFood updated =
+        service.update("eggs-test", withUnitWeight(created, new BigDecimal("65.0")));
+    assertThat(updated.unitWeightGrams()).isEqualByComparingTo("65.0");
+
+    CatalogFood cleared = service.update("eggs-test", withUnitWeight(updated, null));
+    assertThat(cleared.unitWeightGrams()).isNull();
+  }
+
+  private static CatalogFood withUnitWeight(CatalogFood food, BigDecimal unitWeightGrams) {
+    return new CatalogFood(
+        food.id(),
+        food.name(),
+        food.servingSizeG(),
+        food.kcal(),
+        food.proteinG(),
+        food.carbsG(),
+        food.fatG(),
+        food.fiberG(),
+        food.sugarsG(),
+        food.sodiumMg(),
+        food.saturatedFatG(),
+        food.foodGroupId(),
+        food.primaryMacro(),
+        food.preparation(),
+        unitWeightGrams);
+  }
+
   private static CatalogFood withServing(CatalogFood food, BigDecimal grams) {
     return new CatalogFood(
         food.id(),

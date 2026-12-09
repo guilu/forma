@@ -491,10 +491,71 @@ class StoreProductServiceTest {
     CatalogStoreProduct refreshed = service.refresh("mercadona-oil");
 
     assertThat(refreshed.ean()).isEqualTo("8480000123456");
-    assertThat(refreshed.packageAmount()).isEqualByComparingTo("5.0");
-    assertThat(refreshed.packageUnit()).isEqualTo("l");
+    assertThat(refreshed.packageAmount()).isEqualByComparingTo("5");
+    assertThat(refreshed.packageUnit()).isEqualTo("L");
     assertThat(refreshed.available()).isTrue();
     assertThat(refreshed.lastSyncedAt()).isNotNull();
+  }
+
+  @Test
+  void allowsEditingAndClearingPackageAmountAndUnitAndRejectsHalfPairs() {
+    CatalogStoreProduct base = product("mercadona-batata", "MERCADONA", "Batata");
+    service.create(base);
+
+    CatalogStoreProduct withPackage =
+        new CatalogStoreProduct(
+            base.id(),
+            base.store(),
+            base.name(),
+            base.foodId(),
+            "Pieza 0.45 kg",
+            base.priceEur(),
+            base.url(),
+            base.category(),
+            base.notes(),
+            base.externalId(),
+            base.imageUrl(),
+            null,
+            null,
+            new BigDecimal("0.45"),
+            "kg",
+            true,
+            null,
+            null);
+
+    CatalogStoreProduct updated = service.update("mercadona-batata", withPackage);
+    assertThat(updated.packageAmount()).isEqualByComparingTo("0.45");
+    assertThat(updated.packageUnit()).isEqualTo("KG");
+
+    // Clearing both fields removes the declared package size instead of silently keeping the old
+    // one.
+    CatalogStoreProduct cleared = service.update("mercadona-batata", base);
+    assertThat(cleared.packageAmount()).isNull();
+    assertThat(cleared.packageUnit()).isNull();
+
+    // Providing only one half of the pair is rejected cleanly as a validation error.
+    CatalogStoreProduct amountOnly =
+        new CatalogStoreProduct(
+            base.id(),
+            base.store(),
+            base.name(),
+            base.foodId(),
+            base.packageSize(),
+            base.priceEur(),
+            base.url(),
+            base.category(),
+            base.notes(),
+            null,
+            null,
+            null,
+            null,
+            new BigDecimal("0.45"),
+            null,
+            true,
+            null,
+            null);
+    assertThatThrownBy(() -> service.update("mercadona-batata", amountOnly))
+        .isInstanceOf(ValidationException.class);
   }
 
   /**

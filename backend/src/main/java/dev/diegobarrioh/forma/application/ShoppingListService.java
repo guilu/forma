@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,18 +71,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class ShoppingListService {
 
-  /**
-   * Orden de preferencia cuando varios productos disponibles cubren el mismo alimento: primero los
-   * que declaran un envase convertible a gramos (para calcular envases reales en vez de caer a 1),
-   * y a igualdad, desempate estable por {@code id}.
-   */
-  private static final Comparator<CatalogStoreProduct> PREFERRED_CATALOG_PRODUCT =
-      Comparator.comparing(
-              (CatalogStoreProduct product) ->
-                  !GroceryQuantityCalculator.isCoverablePackage(
-                      product.packageAmount(), product.packageUnit()))
-          .thenComparing(CatalogStoreProduct::id, Comparator.nullsLast(Comparator.naturalOrder()));
-
   private final ShoppingListRepository listRepository;
   private final ShoppingProductRepository productRepository;
   private final ShoppingBudgetService budgetService;
@@ -90,6 +79,7 @@ public class ShoppingListService {
   private final PlannedWeekSource plannedWeek;
   private final FoodLookup foodLookup;
   private final Clock clock;
+  private final FoodCatalogRepository foodCatalogRepository;
 
   public ShoppingListService(
       ShoppingListRepository listRepository,
@@ -106,7 +96,8 @@ public class ShoppingListService {
         storeProductRepository,
         plannedWeek,
         foodId -> Optional.empty(),
-        Clock.systemDefaultZone());
+        Clock.systemDefaultZone(),
+        null);
   }
 
   public ShoppingListService(
@@ -125,7 +116,29 @@ public class ShoppingListService {
         storeProductRepository,
         plannedWeek,
         foodLookup,
-        Clock.systemDefaultZone());
+        Clock.systemDefaultZone(),
+        null);
+  }
+
+  public ShoppingListService(
+      ShoppingListRepository listRepository,
+      ShoppingProductRepository productRepository,
+      ShoppingBudgetService budgetService,
+      CurrentUserProvider currentUserProvider,
+      StoreProductRepository storeProductRepository,
+      PlannedWeekSource plannedWeek,
+      FoodLookup foodLookup,
+      Clock clock) {
+    this(
+        listRepository,
+        productRepository,
+        budgetService,
+        currentUserProvider,
+        storeProductRepository,
+        plannedWeek,
+        foodLookup,
+        clock,
+        null);
   }
 
   @Autowired
@@ -137,7 +150,8 @@ public class ShoppingListService {
       StoreProductRepository storeProductRepository,
       PlannedWeekSource plannedWeek,
       FoodLookup foodLookup,
-      Clock clock) {
+      Clock clock,
+      FoodCatalogRepository foodCatalogRepository) {
     this.listRepository = listRepository;
     this.productRepository = productRepository;
     this.budgetService = budgetService;
@@ -146,6 +160,7 @@ public class ShoppingListService {
     this.plannedWeek = plannedWeek;
     this.foodLookup = foodLookup;
     this.clock = clock;
+    this.foodCatalogRepository = foodCatalogRepository;
   }
 
   /**
@@ -408,17 +423,28 @@ public class ShoppingListService {
       return PlanBuild.EMPTY;
     }
 
+    Map<String, BigDecimal> unitWeightByFood = unitWeightsByFood();
+    Comparator<CatalogStoreProduct> preferredCatalogProduct =
+        Comparator.comparing(
+                (CatalogStoreProduct product) ->
+                    !GroceryQuantityCalculator.isCoverablePackage(
+                        product.packageAmount(),
+                        product.packageUnit(),
+                        unitWeightByFood.get(product.foodId())))
+            .thenComparing(
+                CatalogStoreProduct::id, Comparator.nullsLast(Comparator.naturalOrder()));
+
     Map<String, CatalogStoreProduct> catalogByFood = new LinkedHashMap<>();
     for (CatalogStoreProduct product : storeProductRepository.findAll(null)) {
       if (product.foodId() != null && product.available()) {
-        // Entre varios productos disponibles para el mismo alimento, preferimos el que declara un
-        // envase convertible a gramos y desempatamos de forma estable por id para no depender del
-        // orden de la consulta.
+        // Entre varios productos disponibles para el mismo alimento, preferimos el que permite
+        // calcular envases (masa, volumen o UD con peso por unidad del alimento) y desempatamos de
+        // forma estable por id para no depender del orden de la consulta.
         catalogByFood.merge(
             product.foodId(),
             product,
             (current, candidate) ->
-                PREFERRED_CATALOG_PRODUCT.compare(candidate, current) < 0 ? candidate : current);
+                preferredCatalogProduct.compare(candidate, current) < 0 ? candidate : current);
       }
     }
     List<StoredShoppingProduct> ownerProducts = productRepository.findAllByOwner(userId);
@@ -454,18 +480,30 @@ public class ShoppingListService {
               BigDecimal customPrice = custom.product().estimatedPriceEur();
               items.add(
                   new ShoppingListItem(
-                      custom.id(), 1, customPrice, false, ShoppingUnit.UD, weeklyServings, uses));
+                      custom.id(),
+                      1,
+                      customPrice,
+                      false,
+                      ShoppingUnit.UD,
+                      weeklyServings,
+                      uses,
+                      false));
               return;
             }
-            // Sin precio: nadie lo ha dicho, y un cero diría que sale gratis.
+            // Sin precio ni envase estructurado: entra con 1 provisional marcado como sin calcular.
             items.add(
                 new ShoppingListItem(
-                    foodId, 1, null, false, ShoppingUnit.UD, weeklyServings, uses));
+                    foodId, 1, null, false, ShoppingUnit.UD, weeklyServings, uses, false));
             return;
           }
-          int packages =
+          OptionalInt calculatedPackages =
               GroceryQuantityCalculator.packagesForCovering(
-                  grams.doubleValue(), product.packageAmount(), product.packageUnit());
+                  grams.doubleValue(),
+                  product.packageAmount(),
+                  product.packageUnit(),
+                  unitWeightByFood.get(foodId));
+          int packages = calculatedPackages.orElse(1);
+          boolean quantityCalculated = calculatedPackages.isPresent();
           StoredShoppingProduct own = ownByStoreProduct.get(product.id());
           BigDecimal price =
               own != null && own.product().estimatedPriceEur() != null
@@ -479,7 +517,8 @@ public class ShoppingListService {
                   false,
                   ShoppingUnit.UD,
                   weeklyServings,
-                  uses));
+                  uses,
+                  quantityCalculated));
         });
     return new PlanBuild(items, uncovered);
   }
@@ -548,6 +587,19 @@ public class ShoppingListService {
     if (!listRepository.deleteItem(currentUserProvider.currentUserId(), itemId)) {
       throw new NotFoundException("No existe el artículo: " + itemId);
     }
+  }
+
+  private Map<String, BigDecimal> unitWeightsByFood() {
+    if (foodCatalogRepository == null) {
+      return Map.of();
+    }
+    Map<String, BigDecimal> weights = new java.util.HashMap<>();
+    for (CatalogFood food : foodCatalogRepository.findAll()) {
+      if (food.unitWeightGrams() != null && food.unitWeightGrams().signum() > 0) {
+        weights.put(food.id(), food.unitWeightGrams());
+      }
+    }
+    return weights;
   }
 
   private Map<String, StoredShoppingProduct> productsById(UUID userId) {
@@ -628,6 +680,7 @@ public class ShoppingListService {
         unitPriceEur,
         imageUrl,
         stored.item().requiredGrams(),
-        stored.item().uses());
+        stored.item().uses(),
+        stored.item().quantityCalculated());
   }
 }

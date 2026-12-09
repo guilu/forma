@@ -242,4 +242,56 @@ class StoreProductAdminTest {
                 .with(asAdmin(UUID.randomUUID(), "admin@forma.test")))
         .andExpect(status().isBadRequest());
   }
+
+  @Test
+  void adminCanEditClearAndValidatePackageAmountAndUnit() throws Exception {
+    String created =
+        """
+        {"id":"mercadona-batata-test","store":"MERCADONA","name":"Batata","foodId":"sweet-potato",
+         "packageSize":"Pieza 0.45 kg","priceEur":1.10,"url":null,"category":"CEREALES_Y_LEGUMBRES",
+         "notes":null,"packageAmount":0.45,"packageUnit":"kg"}
+        """;
+    mockMvc
+        .perform(
+            post(PATH)
+                .with(asAdmin(UUID.randomUUID(), "admin@forma.test"))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(created))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.packageAmount").value(0.45))
+        .andExpect(jsonPath("$.packageUnit").value("KG"));
+
+    String halfPair = created.replace("\"packageUnit\":\"kg\"", "\"packageUnit\":null");
+    mockMvc
+        .perform(
+            put(PATH + "/mercadona-batata-test")
+                .with(asAdmin(UUID.randomUUID(), "admin@forma.test"))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(halfPair))
+        .andExpect(status().isBadRequest());
+
+    String cleared =
+        created
+            .replace("\"packageAmount\":0.45", "\"packageAmount\":null")
+            .replace("\"packageUnit\":\"kg\"", "\"packageUnit\":null");
+    mockMvc
+        .perform(
+            put(PATH + "/mercadona-batata-test")
+                .with(asAdmin(UUID.randomUUID(), "admin@forma.test"))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(cleared))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.packageAmount").value(org.hamcrest.Matchers.nullValue()))
+        .andExpect(jsonPath("$.packageUnit").value(org.hamcrest.Matchers.nullValue()));
+
+    mockMvc
+        .perform(
+            delete(PATH + "/mercadona-batata-test")
+                .with(asAdmin(UUID.randomUUID(), "admin@forma.test"))
+                .with(csrf()))
+        .andExpect(status().isNoContent());
+  }
 }

@@ -179,6 +179,22 @@
   min-width: 0;
 }
 
+.productNameRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+  row-gap: 4px;
+}
+
+/* Doubled selector so the compact badge sizing reliably beats Badge.module.css
+   regardless of CSS module bundle order (docs/ui-guidelines.md). */
+.uncalculatedBadge.uncalculatedBadge {
+  padding: 2px var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
 .productName {
   font-weight: 500;
   color: var(--color-text);

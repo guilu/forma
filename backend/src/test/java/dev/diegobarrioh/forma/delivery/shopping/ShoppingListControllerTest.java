@@ -129,6 +129,7 @@ class ShoppingListControllerTest {
         .andExpect(jsonPath("$.items[0].servings").value(4))
         .andExpect(jsonPath("$.items[0].productUrl").value("https://tienda.mercadona.es/p1"))
         .andExpect(jsonPath("$.items[0].requiredGrams").value(680.0))
+        .andExpect(jsonPath("$.items[0].quantityCalculated").value(true))
         .andExpect(jsonPath("$.items[0].uses[0].dayOfWeek").value("MONDAY"))
         .andExpect(jsonPath("$.items[0].uses[0].mealType").value("BREAKFAST"))
         .andExpect(jsonPath("$.items[0].uses[0].mealName").value("Desayuno"))
@@ -192,7 +193,13 @@ class ShoppingListControllerTest {
                     false,
                     ShoppingUnit.UD,
                     null,
-                    null)),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    List.of(),
+                    false)),
             new ShoppingBudget(
                 new BigDecimal("0.90"), new BigDecimal("3.90"), new BigDecimal("120.00"), false),
             GENERATED_AT);
@@ -204,6 +211,7 @@ class ShoppingListControllerTest {
     mockMvc
         .perform(get("/api/v1/shopping/list"))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].quantityCalculated").value(false))
         .andExpect(content().string(containsString("\"servings\":null")))
         .andExpect(content().string(containsString("\"productUrl\":null")))
         .andExpect(content().string(containsString("\"requiredGrams\":null")))

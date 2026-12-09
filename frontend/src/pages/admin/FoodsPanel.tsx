@@ -81,6 +81,11 @@ const detailsWith = (
 ): CatalogDetail<CatalogFood>[] => [
   { glyph: '🏷️', label: 'Categoría', value: categoryLabel },
   { glyph: '⚖️', label: 'Macro principal', value: macroLabel },
+  {
+    glyph: '📏',
+    label: 'Peso por unidad',
+    value: (food) => (food.unitWeightGrams ? `${food.unitWeightGrams} g` : '—'),
+  },
   { glyph: '🍞', label: 'HC (hidratos)', value: (food) => `${food.carbsG} g` },
   { glyph: '🥩', label: 'Proteínas', value: (food) => `${food.proteinG} g` },
   { glyph: '💧', label: 'Grasa', value: (food) => `${food.fatG} g` },

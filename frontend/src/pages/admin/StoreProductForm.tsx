@@ -63,6 +63,16 @@ interface StoreProductFormProps {
   readonly onSaved: () => void;
 }
 
+const KNOWN_PACKAGE_UNITS = ['G', 'KG', 'L', 'UD'] as const;
+
+function normalizePackageUnit(unit: string | undefined): string {
+  const trimmed = unit?.trim().toUpperCase() ?? '';
+  if (trimmed === 'UDS' || trimmed === 'UNIDAD' || trimmed === 'UNIDADES') {
+    return 'UD';
+  }
+  return trimmed;
+}
+
 export function StoreProductForm({
   product,
   draft,
@@ -87,7 +97,7 @@ export function StoreProductForm({
   const [packageAmount, setPackageAmount] = useState(
     initial?.packageAmount === undefined ? '' : String(initial.packageAmount),
   );
-  const [packageUnit, setPackageUnit] = useState(initial?.packageUnit ?? '');
+  const [packageUnit, setPackageUnit] = useState(normalizePackageUnit(initial?.packageUnit));
   const [priceEur, setPriceEur] = useState(
     initial?.priceEur === undefined ? '' : String(initial.priceEur),
   );
@@ -102,6 +112,12 @@ export function StoreProductForm({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (pending) return;
+    const hasAmount = packageAmount.trim() !== '';
+    const hasUnit = packageUnit.trim() !== '';
+    if (hasAmount !== hasUnit) {
+      setError('Indica tanto la cantidad como la unidad del envase, o deja ambos vacíos.');
+      return;
+    }
     setPending(true);
     setError(undefined);
     // A blank optional stays absent rather than becoming an empty string or a
@@ -113,8 +129,8 @@ export function StoreProductForm({
       name: name.trim(),
       foodId: optionalText(foodId),
       packageSize: optionalText(packageSize),
-      packageAmount: packageAmount.trim() === '' ? undefined : Number(packageAmount),
-      packageUnit: optionalText(packageUnit),
+      packageAmount: hasAmount ? Number(packageAmount) : undefined,
+      packageUnit: hasUnit ? normalizePackageUnit(packageUnit) : undefined,
       priceEur: priceEur.trim() === '' ? undefined : Number(priceEur),
       url: optionalText(url),
       category,
@@ -123,6 +139,7 @@ export function StoreProductForm({
       // and dropping them left every imported product unable to refresh itself
       // and without a photo.
       externalId: initial?.externalId,
+      storeCategoryExternalId: initial?.storeCategoryExternalId,
       // Edited when typed by hand, carried through when it came from an import.
       imageUrl: imageUrl.trim() === '' ? undefined : imageUrl.trim(),
     };
@@ -280,6 +297,10 @@ export function StoreProductForm({
           onChange={(event) => setPackageUnit(event.target.value)}
         >
           <option value="">Sin especificar</option>
+          {packageUnit !== '' &&
+            !KNOWN_PACKAGE_UNITS.includes(packageUnit as (typeof KNOWN_PACKAGE_UNITS)[number]) && (
+              <option value={packageUnit}>{packageUnit}</option>
+            )}
           <option value="G">Gramos (G)</option>
           <option value="KG">Kilogramos (KG)</option>
           <option value="L">Litros (L)</option>

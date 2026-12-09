@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.diegobarrioh.forma.application.ActiveShoppingList;
 import dev.diegobarrioh.forma.application.ShoppingListRepository;
+import dev.diegobarrioh.forma.application.StoredShoppingListItem;
 import dev.diegobarrioh.forma.bootstrap.LegacyUserBootstrap;
 import dev.diegobarrioh.forma.domain.MealType;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
@@ -477,5 +478,43 @@ class JdbcShoppingListRepositoryTest {
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM shopping_list_uncovered", Integer.class))
         .isZero();
+  }
+
+  @Test
+  void persistsQuantityCalculatedFlagAndMarksCalculatedOnManualUpdate() {
+    LocalDate weekStart = LocalDate.of(2026, 7, 20);
+    Instant generatedAt = Instant.parse("2026-07-20T09:00:00Z");
+
+    ActiveShoppingList regenerated =
+        repository
+            .regenerate(
+                OWNER,
+                List.of(
+                    new ShoppingListItem(
+                        "p1",
+                        1,
+                        new BigDecimal("2.50"),
+                        false,
+                        ShoppingUnit.UD,
+                        2,
+                        List.of(),
+                        false)),
+                weekStart,
+                generatedAt,
+                ShoppingListSource.PLAN,
+                null,
+                List.of())
+            .orElseThrow();
+
+    StoredShoppingListItem stored = regenerated.items().get(0);
+    assertThat(stored.item().quantityCalculated()).isFalse();
+
+    StoredShoppingListItem reread = repository.findActive(OWNER).orElseThrow().items().get(0);
+    assertThat(reread.item().quantityCalculated()).isFalse();
+
+    StoredShoppingListItem edited =
+        repository.updateQuantity(OWNER, stored.id(), 3, new BigDecimal("7.50")).orElseThrow();
+    assertThat(edited.item().quantity()).isEqualTo(3);
+    assertThat(edited.item().quantityCalculated()).isTrue();
   }
 }

@@ -27,7 +27,8 @@ public record FoodCatalogResponse(
     BigDecimal saturatedFatG,
     String foodGroupId,
     String primaryMacro,
-    String preparation) {
+    String preparation,
+    BigDecimal unitWeightGrams) {
 
   /** Maps a persisted catalog food to its API read model. */
   public static FoodCatalogResponse from(CatalogFood food) {
@@ -45,6 +46,7 @@ public record FoodCatalogResponse(
         food.saturatedFatG(),
         food.foodGroupId(),
         food.primaryMacro() == null ? null : food.primaryMacro().name(),
-        food.preparation() == null ? null : food.preparation().name());
+        food.preparation() == null ? null : food.preparation().name(),
+        food.unitWeightGrams());
   }
 }

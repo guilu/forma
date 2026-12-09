@@ -1,6 +1,7 @@
 package dev.diegobarrioh.forma.delivery.store;
 
 import dev.diegobarrioh.forma.application.CatalogStoreProduct;
+import dev.diegobarrioh.forma.domain.PackageSizeParser;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -47,10 +48,8 @@ public record StoreProductRequest(
      */
     @Size(max = 64) String storeCategoryExternalId,
     /*
-     * The one detail on this form that no shop publishes separately (V48). Everything else the
-     * catalogue knows about a package -- barcode, amount, unit, whether it is still sold -- arrives
-     * on a sync and is not offered here, because a form that lets somebody retype it is a form that
-     * lets them disagree with the shop.
+     * Brand (V48) plus structured package amount & unit (editable in Administrar -> Tienda,
+     * issue #306). Barcode, availability and sync timestamp stay owned by shop sync.
      */
     @Size(max = 100) String brand,
     @Positive BigDecimal packageAmount,
@@ -83,7 +82,7 @@ public record StoreProductRequest(
         null,
         null,
         packageAmount,
-        packageUnit == null || packageUnit.isBlank() ? null : packageUnit.trim().toUpperCase(),
+        PackageSizeParser.normalizeUnit(packageUnit),
         true,
         null,
         brand == null || brand.isBlank() ? null : brand);

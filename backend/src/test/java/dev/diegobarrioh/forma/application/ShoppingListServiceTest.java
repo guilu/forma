@@ -1670,6 +1670,190 @@ class ShoppingListServiceTest {
         .hasMessageContaining("uncovered");
   }
 
+  @Test
+  void computesUnitPackagesFromFoodUnitWeightAndMarksUncalculableItems() {
+    CatalogStoreProduct eggs =
+        catalogProductFor("mercadona-eggs", "Huevos grandes L", "eggs", "12", "UD", "3.05");
+    CatalogStoreProduct batata =
+        catalogProductFor("mercadona-69239", "Batata", "sweet-potato", "0.45", "KG", "1.10");
+    CatalogStoreProduct mysteryFruit =
+        catalogProductFor("mercadona-mystery", "Fruta sin peso", "mystery", null, null, "2.00");
+    CatalogStoreProduct unitWithoutWeight =
+        catalogProductFor("mercadona-kiwis", "Kiwis", "kiwi", "6", "UD", "2.50");
+
+    StoreProductRepository catalog =
+        new StoreProductRepository() {
+          @Override
+          public List<CatalogStoreProduct> findAll(String store) {
+            return List.of(eggs, batata, mysteryFruit, unitWithoutWeight);
+          }
+
+          @Override
+          public Optional<CatalogStoreProduct> findById(String id) {
+            return Optional.empty();
+          }
+
+          @Override
+          public void insert(CatalogStoreProduct product) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public void update(CatalogStoreProduct product) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public boolean delete(String id) {
+            throw new UnsupportedOperationException();
+          }
+        };
+
+    FoodCatalogRepository foodCatalog =
+        new FoodCatalogRepository() {
+          private final List<CatalogFood> all =
+              List.of(
+                  new CatalogFood(
+                      "eggs",
+                      "Huevos",
+                      new BigDecimal("120.0"),
+                      143,
+                      new BigDecimal("13.0"),
+                      new BigDecimal("1.0"),
+                      new BigDecimal("10.0"),
+                      null,
+                      null,
+                      null,
+                      null,
+                      "PROTEINA",
+                      null,
+                      null,
+                      new BigDecimal("60.0")));
+
+          @Override
+          public List<CatalogFood> findAll() {
+            return all;
+          }
+
+          @Override
+          public Optional<CatalogFood> findById(String id) {
+            return all.stream().filter(food -> food.id().equals(id)).findFirst();
+          }
+
+          @Override
+          public void insert(CatalogFood food) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public void update(CatalogFood food) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public boolean delete(String id) {
+            throw new UnsupportedOperationException();
+          }
+        };
+
+    // 14 servings of 120 g eggs (1680 g) + 500 g batata + 300 g mystery + 300 g kiwi
+    List<ResolvedDay> days = new ArrayList<>();
+    for (int d = 1; d <= 7; d++) {
+      List<ResolvedItem> items = new ArrayList<>();
+      items.add(resolvedItem("eggs", "Huevos", 120.0));
+      items.add(resolvedItem("eggs", "Huevos", 120.0));
+      if (d == 1) {
+        items.add(resolvedItem("sweet-potato", "Batata", 500.0));
+        items.add(resolvedItem("mystery", "Fruta sin peso", 300.0));
+        items.add(resolvedItem("kiwi", "Kiwis", 300.0));
+      }
+      days.add(
+          new ResolvedDay(
+              NutritionDayType.STRENGTH,
+              1,
+              d,
+              null,
+              null,
+              MacroTargets.none(),
+              new NutritionTotals(0, 0, 0, 0),
+              null,
+              List.of(
+                  new ResolvedMeal(
+                      UUID.randomUUID(),
+                      MealType.BREAKFAST,
+                      "Desayuno",
+                      null,
+                      false,
+                      null,
+                      MacroTargets.none(),
+                      new NutritionTotals(0, 0, 0, 0),
+                      items))));
+    }
+
+    FakePlannedWeekSource planSource =
+        new FakePlannedWeekSource(
+            new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan #306", GENERATED_AT), days);
+    FakeListRepository freshLists = new FakeListRepository();
+    ShoppingProductRepository emptyProducts =
+        new ShoppingProductRepository() {
+          @Override
+          public List<StoredShoppingProduct> findAllByOwner(UUID userId) {
+            return List.of();
+          }
+
+          @Override
+          public StoredShoppingProduct create(UUID userId, ShoppingProduct product) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public Optional<StoredShoppingProduct> update(
+              UUID userId, String id, ShoppingProduct product) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public int addMissingCatalogReferences(UUID userId, List<String> storeProductIds) {
+            return 0;
+          }
+        };
+
+    ShoppingListService svc =
+        new ShoppingListService(
+            freshLists,
+            emptyProducts,
+            new ShoppingBudgetService(emptyProducts, () -> USER_ID),
+            () -> USER_ID,
+            catalog,
+            planSource,
+            id -> Optional.empty(),
+            Clock.fixed(GENERATED_AT, ZoneOffset.UTC),
+            foodCatalog);
+
+    ShoppingListView view = svc.regenerate();
+
+    Map<String, ShoppingListView.Entry> byProduct =
+        view.items().stream()
+            .collect(java.util.stream.Collectors.toMap(ShoppingListView.Entry::productId, e -> e));
+
+    assertThat(byProduct.get("mercadona-eggs").quantity()).isEqualTo(3);
+    assertThat(byProduct.get("mercadona-eggs").quantityCalculated()).isTrue();
+
+    assertThat(byProduct.get("mercadona-69239").quantity()).isEqualTo(2);
+    assertThat(byProduct.get("mercadona-69239").quantityCalculated()).isTrue();
+
+    assertThat(byProduct.get("mercadona-mystery").quantity()).isEqualTo(1);
+    assertThat(byProduct.get("mercadona-mystery").quantityCalculated()).isFalse();
+
+    assertThat(byProduct.get("mercadona-kiwis").quantity()).isEqualTo(1);
+    assertThat(byProduct.get("mercadona-kiwis").quantityCalculated()).isFalse();
+  }
+
+  private static ResolvedItem resolvedItem(String foodId, String label, double grams) {
+    return new ResolvedItem(
+        foodId, label, grams, new NutritionTotals(0, 0, 0, 0), false, null, null);
+  }
+
   private static final class FakePlannedWeekSource implements PlannedWeekSource {
     private PlanInfo activePlan;
     private List<ResolvedDay> activeDays;

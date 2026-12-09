@@ -166,12 +166,18 @@ export function formatPlanGrams(grams: number): string {
  * Devuelve `null` para artículos sin gramos pedidos del plan (catálogo o manuales).
  */
 export function formatPlanCoverage(
-  item: Pick<ShoppingItem, 'requiredGrams' | 'quantity' | 'packageSize' | 'unit'>,
+  item: Pick<
+    ShoppingItem,
+    'requiredGrams' | 'quantity' | 'packageSize' | 'unit' | 'quantityCalculated'
+  >,
 ): string | null {
   if (item.requiredGrams == null) {
     return null;
   }
   const needed = `${formatPlanGrams(item.requiredGrams)} pedidos`;
+  if (item.quantityCalculated === false) {
+    return needed;
+  }
   const pkg = item.packageSize?.trim();
   if (pkg) {
     return `${needed} · ${item.quantity} × ${pkg}`;

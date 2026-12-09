@@ -1,5 +1,6 @@
 package dev.diegobarrioh.forma.application;
 
+import dev.diegobarrioh.forma.domain.PackageSizeParser;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import java.math.BigDecimal;
 
@@ -87,6 +88,9 @@ public record CatalogStoreProduct(
    * time a price changed.
    */
   public CatalogStoreProduct refreshedWith(ImportableProduct fresh) {
+    var parsedPackage =
+        PackageSizeParser.fromAmountAndUnit(fresh.packageAmount(), fresh.packageUnit())
+            .or(() -> PackageSizeParser.parse(fresh.packaging()));
     return new CatalogStoreProduct(
         id,
         store,
@@ -101,8 +105,8 @@ public record CatalogStoreProduct(
         fresh.imageUrl(),
         storeCategoryId,
         fresh.ean(),
-        fresh.packageAmount(),
-        fresh.packageUnit(),
+        parsedPackage.map(PackageSizeParser.ParsedPackage::amount).orElse(null),
+        parsedPackage.map(PackageSizeParser.ParsedPackage::unit).orElse(null),
         fresh.available(),
         // Stamped by the act of asking, not by what came back: a refresh that finds the product
         // unchanged still means the price was checked today.

@@ -66,6 +66,12 @@ export interface CatalogFood {
    * to weigh it dry or cooked.
    */
   readonly preparation?: Preparation;
+  /**
+   * Approximate weight of one physical unit in grams (e.g. 60 g per egg), used
+   * to calculate shopping packages sold in `UD` (V75, issue #306). Absent when
+   * unknown or not applicable.
+   */
+  readonly unitWeightGrams?: number;
 }
 
 /** Lists the whole catalog, ordered by id. */

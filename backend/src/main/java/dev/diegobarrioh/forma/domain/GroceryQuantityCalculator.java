@@ -1,7 +1,9 @@
 package dev.diegobarrioh.forma.domain;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Locale;
+import java.util.OptionalInt;
 
 /**
  * Cuántos envases hay que comprar para cubrir los gramos que pide el plan.
@@ -13,16 +15,21 @@ import java.util.Locale;
  * una y pico: en la compra no existe la fracción de envase, y quedarse corto es peor que sobrar —
  * uno se arregla la semana que viene y el otro te deja sin desayunar el domingo.
  *
- * <p><b>Un envase sin cantidad declarada pide una unidad.</b> Los plátanos se venden «kg» y la
- * ensalada en «bolsa»: la tienda no dice cuánto trae, así que dividir exigiría inventarse el peso.
- * Una unidad es lo que alguien apuntaría a mano, y es honesto porque no finge un cálculo.
+ * <p><b>Sin dato suficiente no se finge un resultado.</b> {@link #packagesForCovering} devuelve
+ * {@link OptionalInt#empty()} cuando falta la cantidad del envase, la unidad no es convertible o el
+ * envase va en {@code UD} pero el alimento no declara {@code unitWeightGrams}. Quien llama decide
+ * entonces cómo marcar el artículo («cantidad sin calcular») en vez de presentar un 1 como si
+ * hubiera salido de una cuenta real.
  */
 public final class GroceryQuantityCalculator {
+
+  private static final BigDecimal THOUSAND = BigDecimal.valueOf(1000);
 
   private GroceryQuantityCalculator() {}
 
   /**
-   * Envases necesarios para cubrir {@code neededGrams}.
+   * Envases necesarios para cubrir {@code neededGrams} convirtiendo solo unidades de masa ({@code
+   * G} y {@code KG}). Devuelve 1 cuando no aplica.
    *
    * @param neededGrams lo que suma la semana del plan para ese alimento
    * @param packageAmount lo que trae el envase, o {@code null} si la tienda no lo dice
@@ -31,54 +38,99 @@ public final class GroceryQuantityCalculator {
    * @return al menos 1, siempre
    */
   public static int packagesFor(double neededGrams, BigDecimal packageAmount, String packageUnit) {
-    Double packageGrams = gramsPerPackage(packageAmount, packageUnit, false);
-    if (packageGrams == null || packageGrams <= 0 || neededGrams <= 0) {
+    if (neededGrams <= 0 || packageAmount == null || packageAmount.signum() <= 0) {
       return 1;
     }
-    return (int) Math.max(1, Math.ceil(neededGrams / packageGrams));
+    BigDecimal packageGrams = massGramsPerPackage(packageAmount, packageUnit);
+    if (packageGrams == null || packageGrams.signum() <= 0) {
+      return 1;
+    }
+    return ceilDivideAtLeastOne(BigDecimal.valueOf(neededGrams), packageGrams);
   }
 
   /**
-   * Variante para planificación de compra semanal que también estima envases en litros ({@code L})
-   * asumiendo ~1000 g/L cuando el plan requiere más volumen que un envase.
+   * Envases necesarios para cubrir {@code neededGrams} en la compra semanal sin peso por unidad del
+   * alimento.
    */
-  public static int packagesForCovering(
+  public static OptionalInt packagesForCovering(
       double neededGrams, BigDecimal packageAmount, String packageUnit) {
-    Double packageGrams = gramsPerPackage(packageAmount, packageUnit, true);
-    if (packageGrams == null || packageGrams <= 0 || neededGrams <= 0) {
-      return 1;
+    return packagesForCovering(neededGrams, packageAmount, packageUnit, null);
+  }
+
+  /**
+   * Envases necesarios para cubrir {@code neededGrams} en la compra semanal:
+   *
+   * <ul>
+   *   <li>{@code G} y {@code KG}: conversión directa a gramos.
+   *   <li>{@code L}: estimación de ~1000 g/L para líquidos.
+   *   <li>{@code UD}: convierte gramos → unidades redondeando hacia arriba con {@code
+   *       unitWeightGrams}, y unidades → envases redondeando hacia arriba con {@code
+   *       packageAmount}. Si falta {@code unitWeightGrams} (o es {@code <= 0}), devuelve vacío.
+   *   <li>Cualquier otra unidad o ausencia de cantidad positiva: devuelve vacío.
+   * </ul>
+   *
+   * @return número entero de envases (&gt;= 1), o vacío si no se puede calcular con los datos
+   *     disponibles
+   */
+  public static OptionalInt packagesForCovering(
+      double neededGrams,
+      BigDecimal packageAmount,
+      String packageUnit,
+      BigDecimal unitWeightGrams) {
+    if (neededGrams <= 0
+        || packageAmount == null
+        || packageAmount.signum() <= 0
+        || packageUnit == null
+        || packageUnit.isBlank()) {
+      return OptionalInt.empty();
     }
-    return (int) Math.max(1, Math.ceil(neededGrams / packageGrams));
+    BigDecimal needed = BigDecimal.valueOf(neededGrams);
+    return switch (packageUnit.trim().toUpperCase(Locale.ROOT)) {
+      case "G" -> OptionalInt.of(ceilDivideAtLeastOne(needed, packageAmount));
+      case "KG", "L" ->
+          OptionalInt.of(ceilDivideAtLeastOne(needed, packageAmount.multiply(THOUSAND)));
+      case "UD" -> {
+        if (unitWeightGrams == null || unitWeightGrams.signum() <= 0) {
+          yield OptionalInt.empty();
+        }
+        BigDecimal neededUnits = needed.divide(unitWeightGrams, 0, RoundingMode.CEILING);
+        yield OptionalInt.of(ceilDivideAtLeastOne(neededUnits, packageAmount));
+      }
+      default -> OptionalInt.empty();
+    };
+  }
+
+  /**
+   * Indica si el envase permite calcular envases semanales sin peso por unidad ({@code G}, {@code
+   * KG} o {@code L} con cantidad positiva).
+   */
+  public static boolean isCoverablePackage(BigDecimal packageAmount, String packageUnit) {
+    return isCoverablePackage(packageAmount, packageUnit, null);
   }
 
   /**
    * Indica si el envase declara una cantidad positiva y una unidad que {@link #packagesForCovering}
-   * puede convertir a gramos ({@code G}, {@code KG} o {@code L}).
+   * puede calcular ({@code G}, {@code KG}, {@code L}, o {@code UD} cuando el alimento tiene {@code
+   * unitWeightGrams} positivo).
    */
-  public static boolean isCoverablePackage(BigDecimal packageAmount, String packageUnit) {
-    Double packageGrams = gramsPerPackage(packageAmount, packageUnit, true);
-    return packageGrams != null && packageGrams > 0;
+  public static boolean isCoverablePackage(
+      BigDecimal packageAmount, String packageUnit, BigDecimal unitWeightGrams) {
+    return packagesForCovering(1.0, packageAmount, packageUnit, unitWeightGrams).isPresent();
   }
 
-  /**
-   * Los gramos que trae un envase, o {@code null} cuando no se puede saber.
-   *
-   * <p>Solo se convierten las unidades de masa. Un litro de leche pesa aproximadamente un kilo y un
-   * litro de aceite no, así que tratar el volumen como masa metería un error de casi el 10% en el
-   * aceite para ahorrarse una unidad — y las unidades sueltas («12 uds» de huevos) no se convierten
-   * en gramos de ninguna manera sensata sin saber lo que pesa un huevo. En ambos casos la respuesta
-   * honesta es que este cálculo no aplica salvo cuando {@code approximateVolume} está habilitado
-   * para estimar botellas en la compra semanal.
-   */
-  private static Double gramsPerPackage(BigDecimal amount, String unit, boolean approximateVolume) {
-    if (amount == null || unit == null) {
+  private static BigDecimal massGramsPerPackage(BigDecimal amount, String unit) {
+    if (unit == null || unit.isBlank()) {
       return null;
     }
-    return switch (unit.toUpperCase(Locale.ROOT)) {
-      case "G" -> amount.doubleValue();
-      case "KG" -> amount.doubleValue() * 1000;
-      case "L" -> approximateVolume ? amount.doubleValue() * 1000 : null;
+    return switch (unit.trim().toUpperCase(Locale.ROOT)) {
+      case "G" -> amount;
+      case "KG" -> amount.multiply(THOUSAND);
       default -> null;
     };
+  }
+
+  private static int ceilDivideAtLeastOne(BigDecimal numerator, BigDecimal denominator) {
+    int divided = numerator.divide(denominator, 0, RoundingMode.CEILING).intValueExact();
+    return Math.max(1, divided);
   }
 }

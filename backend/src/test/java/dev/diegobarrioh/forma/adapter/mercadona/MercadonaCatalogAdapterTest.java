@@ -182,9 +182,59 @@ class MercadonaCatalogAdapterTest {
         .satisfies(
             product -> {
               assertThat(product.packaging()).isEqualTo("Garrafa 5 l");
-              assertThat(product.packageAmount()).isEqualByComparingTo("5.0");
-              assertThat(product.packageUnit()).isEqualTo("l");
+              assertThat(product.packageAmount()).isEqualByComparingTo("5");
+              assertThat(product.packageUnit()).isEqualTo("L");
             });
+  }
+
+  /**
+   * Formats like «Botella 1 l», «Paquete 0.2 kg», «Pieza 0.45 kg» and «Pieza 0.17 kg» must yield a
+   * normalised uppercase unit whether they arrive in {@code unit_size}/{@code size_format} or only
+   * inside {@code packaging}. And a missing or zero {@code unit_size} must never emit a dangling
+   * {@code packageUnit} without an amount.
+   */
+  @Test
+  void parsesMercadonaPackageFormatsAndNeverEmitsHalfAPair() {
+    transport.serve(
+        CATEGORIES_URL,
+        """
+        {"results":[{"id":1,"name":"Varios","categories":[
+          {"id":10,"name":"Varios","published":true}]}]}
+        """,
+        CATEGORIES_URL + "10/",
+        """
+        {"id":10,"name":"Varios","categories":[{"id":100,"name":"Varios","products":[
+          {"id":"4740","packaging":"Botella","published":true,
+           "display_name":"Aceite de oliva virgen extra",
+           "price_instructions":{"unit_price":"4.80","unit_size":1.0,"size_format":"l"}},
+          {"id":"34865","packaging":"Paquete","published":true,
+           "display_name":"Almendra natural",
+           "price_instructions":{"unit_price":"2.60","unit_size":0.2,"size_format":"kg"}},
+          {"id":"69239","packaging":"Pieza 0.45 kg","published":true,
+           "display_name":"Batata",
+           "price_instructions":{"unit_price":"0.99"}},
+          {"id":"3819","packaging":"Pieza 0.17 kg","published":true,
+           "display_name":"Plátano de Canarias",
+           "price_instructions":{"unit_price":"0.39","unit_size":null,"size_format":"kg"}},
+          {"id":"9999","packaging":"Bote","published":true,
+           "display_name":"Sin tamaño válido",
+           "price_instructions":{"unit_price":"1.10","unit_size":0,"size_format":"kg"}}]}]}
+        """);
+
+    List<ImportableProduct> products = adapter.products();
+
+    assertThat(products)
+        .extracting(
+            ImportableProduct::externalId,
+            ImportableProduct::packaging,
+            ImportableProduct::packageAmount,
+            ImportableProduct::packageUnit)
+        .containsExactly(
+            tuple("4740", "Botella 1 l", new java.math.BigDecimal("1"), "L"),
+            tuple("34865", "Paquete 0.2 kg", new java.math.BigDecimal("0.2"), "KG"),
+            tuple("69239", "Pieza 0.45 kg", new java.math.BigDecimal("0.45"), "KG"),
+            tuple("3819", "Pieza 0.17 kg", new java.math.BigDecimal("0.17"), "KG"),
+            tuple("9999", "Bote 0 kg", null, null));
   }
 
   /** A listing that states no size states none in both forms; nothing is invented to fill them. */

@@ -39,7 +39,8 @@ public record FoodCatalogRequest(
     @PositiveOrZero BigDecimal saturatedFatG,
     @Size(max = 32) String foodGroupId,
     PrimaryMacro primaryMacro,
-    Preparation preparation) {
+    Preparation preparation,
+    @DecimalMin("0.1") BigDecimal unitWeightGrams) {
 
   /** Maps the request onto the application's own type. */
   public CatalogFood toCatalogFood() {
@@ -57,6 +58,7 @@ public record FoodCatalogRequest(
         saturatedFatG,
         foodGroupId,
         primaryMacro,
-        preparation);
+        preparation,
+        unitWeightGrams);
   }
 }

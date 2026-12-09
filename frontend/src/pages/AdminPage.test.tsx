@@ -554,4 +554,41 @@ describe('AdminPage', () => {
       expect(within(dialog).getByLabelText('Estado')).toHaveValue('CRUDO');
     });
   });
+
+  describe('unit weight in grams (#306)', () => {
+    it('shows the stored unit weight and sends updates or clears it', async () => {
+      const eggs: CatalogFood = {
+        id: 'eggs',
+        name: 'Huevos',
+        servingSizeG: 120,
+        kcal: 143,
+        proteinG: 13,
+        carbsG: 1,
+        fatG: 10,
+        foodGroupId: 'PROTEINA',
+        unitWeightGrams: 60,
+      };
+      listMock.mockResolvedValue([eggs]);
+      updateMock.mockResolvedValue({ ...eggs, unitWeightGrams: 65 });
+      const user = userEvent.setup();
+
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: 'Editar Huevos' }));
+
+      const dialog = await screen.findByRole('dialog', { name: /Editar Huevos/ });
+      const unitWeight = within(dialog).getByLabelText('Peso por unidad (g)');
+      expect(unitWeight).toHaveValue(60);
+
+      await user.clear(unitWeight);
+      await user.type(unitWeight, '65');
+      await user.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+
+      await waitFor(() =>
+        expect(updateMock).toHaveBeenCalledWith(
+          'eggs',
+          expect.objectContaining({ unitWeightGrams: 65 }),
+        ),
+      );
+    });
+  });
 });

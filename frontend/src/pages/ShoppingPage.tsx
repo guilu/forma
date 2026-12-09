@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { Chip } from '../components/Chip';
@@ -206,6 +207,7 @@ export function ShoppingPage() {
                           ...it,
                           quantity: result.quantity,
                           estimatedCostEur: result.estimatedCostEur,
+                          quantityCalculated: true,
                         }
                       : it,
                   ),
@@ -582,6 +584,7 @@ function renderContent(
                 {group.items.map((item) => {
                   const uses = item.uses ?? [];
                   const hasUses = uses.length > 0;
+                  const isUncalculated = item.quantityCalculated === false;
                   const coverageSummary = hasUses ? formatPlanCoverage(item) : null;
                   const isExpanded = hasUses && expandedIds.has(item.id);
                   const usesPanelId = `shopping-item-uses-${item.id}`;
@@ -590,8 +593,17 @@ function renderContent(
                       <span className={styles.product}>
                         <ProductThumb imageUrl={item.imageUrl} />
                         <span className={styles.productText}>
-                          <span className={item.checked ? styles.checkedName : styles.productName}>
-                            {item.productName}
+                          <span className={styles.productNameRow}>
+                            <span
+                              className={item.checked ? styles.checkedName : styles.productName}
+                            >
+                              {item.productName}
+                            </span>
+                            {isUncalculated && (
+                              <Badge tone="warning" className={styles.uncalculatedBadge}>
+                                Cantidad sin calcular
+                              </Badge>
+                            )}
                           </span>
                           {(item.servings != null ||
                             item.packageSize ||

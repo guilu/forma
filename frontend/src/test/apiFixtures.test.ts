@@ -95,13 +95,14 @@ const ROUTES: readonly Route[] = [
         'an empty items fixture never exercises the real table layout',
       ).toBeGreaterThan(0);
       let itemsWithUses = 0;
+      let uncalculatedItems = 0;
       for (const item of items) {
         expect(isRecord(item), 'each shopping item must be an object').toBe(true);
         const record = item as Record<string, unknown>;
         // Every field ShoppingPage.tsx reads off a ShoppingItem (src/api/shopping.ts):
         // category (grouping/tabs), estimatedCostEur (price cell), catalogued
-        // (quantity stepper + edit button gating), requiredGrams + uses (#304)
-        // plus the rest of the contract.
+        // (quantity stepper + edit button gating), requiredGrams + uses (#304),
+        // quantityCalculated (#306) plus the rest of the contract.
         expectFields(
           record,
           [
@@ -117,9 +118,17 @@ const ROUTES: readonly Route[] = [
             'checked',
             'requiredGrams',
             'uses',
+            'quantityCalculated',
           ],
           'ShoppingItem',
         );
+        expect(
+          typeof record.quantityCalculated,
+          'ShoppingItem.quantityCalculated must be a boolean',
+        ).toBe('boolean');
+        if (record.quantityCalculated === false) {
+          uncalculatedItems += 1;
+        }
         expect(Array.isArray(record.uses), 'ShoppingItem.uses must be an array').toBe(true);
         const uses = record.uses as unknown[];
         if (uses.length > 0) {
@@ -145,6 +154,10 @@ const ROUTES: readonly Route[] = [
       expect(
         itemsWithUses,
         'at least one fixture item must carry plan uses so the UI disclosure is exercised',
+      ).toBeGreaterThan(0);
+      expect(
+        uncalculatedItems,
+        'at least one fixture item must have quantityCalculated: false so the uncalculated badge is exercised',
       ).toBeGreaterThan(0);
 
       expect(Array.isArray(list.uncovered), 'ShoppingList.uncovered must be an array').toBe(true);

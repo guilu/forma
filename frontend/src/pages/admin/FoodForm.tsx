@@ -99,6 +99,7 @@ export function FoodForm({ food, groups, onCancel, onSaved }: FoodFormProps) {
   // Empty is "nobody has decided", which is not the same as TAL_CUAL. The
   // question not applying to oil is an answer; not having been asked is not.
   const [preparation, setPreparation] = useState<string>(food?.preparation ?? '');
+  const [unitWeightGrams, setUnitWeightGrams] = useState(text(food?.unitWeightGrams));
   const [kcal, setKcal] = useState(text(food?.kcal));
   const [proteinG, setProteinG] = useState(text(food?.proteinG));
   const [carbsG, setCarbsG] = useState(text(food?.carbsG));
@@ -145,6 +146,7 @@ export function FoodForm({ food, groups, onCancel, onSaved }: FoodFormProps) {
       foodGroupId: category === '' ? undefined : category,
       primaryMacro: primaryMacro === '' ? undefined : (primaryMacro as PrimaryMacro),
       preparation: preparation === '' ? undefined : (preparation as Preparation),
+      unitWeightGrams: unitWeightGrams.trim() === '' ? undefined : Number(unitWeightGrams),
     };
     try {
       // The food first, then its labels: a new one has no id to hang them off
@@ -247,6 +249,24 @@ export function FoodForm({ food, groups, onCancel, onSaved }: FoodFormProps) {
           </option>
         ))}
       </SelectField>
+      <div>
+        <TextField
+          id="food-unit-weight"
+          label="Peso por unidad (g)"
+          type="number"
+          min="0.1"
+          step="0.1"
+          suffix="g"
+          placeholder="Ej. 60"
+          value={unitWeightGrams}
+          disabled={pending}
+          onChange={(event) => setUnitWeightGrams(event.target.value)}
+        />
+        <p className={styles.hint}>
+          Opcional. Se usa en Compra para calcular envases vendidos por unidades (p. ej. 60 g por
+          huevo).
+        </p>
+      </div>
 
       {/* Absent rather than empty while the vocabulary is in flight: a legend
           over nothing reads as "this food can carry no labels". */}

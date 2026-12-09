@@ -45,7 +45,8 @@ class FoodCatalogControllerTest {
         new BigDecimal("1.2"),
         "CARBOHIDRATO",
         null,
-        null);
+        null,
+        new BigDecimal("60.0"));
   }
 
   private static CatalogFood rice() {
@@ -99,7 +100,8 @@ class FoodCatalogControllerTest {
         .andExpect(jsonPath("$.fiberG").value(10.6))
         .andExpect(jsonPath("$.sugarsG").value(0.0))
         .andExpect(jsonPath("$.sodiumMg").value(2.0))
-        .andExpect(jsonPath("$.saturatedFatG").value(1.2));
+        .andExpect(jsonPath("$.saturatedFatG").value(1.2))
+        .andExpect(jsonPath("$.unitWeightGrams").value(60.0));
   }
 
   @Test
@@ -114,7 +116,8 @@ class FoodCatalogControllerTest {
         .andExpect(jsonPath("$.fiberG").value(Matchers.nullValue()))
         .andExpect(jsonPath("$.sugarsG").value(Matchers.nullValue()))
         .andExpect(jsonPath("$.sodiumMg").value(Matchers.nullValue()))
-        .andExpect(jsonPath("$.saturatedFatG").value(Matchers.nullValue()));
+        .andExpect(jsonPath("$.saturatedFatG").value(Matchers.nullValue()))
+        .andExpect(jsonPath("$.unitWeightGrams").value(Matchers.nullValue()));
   }
 
   @Test

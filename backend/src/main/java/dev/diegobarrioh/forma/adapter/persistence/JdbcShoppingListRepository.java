@@ -50,7 +50,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class JdbcShoppingListRepository implements ShoppingListRepository {
 
   private static final String ITEM_COLUMNS =
-      "id, product_id, quantity, estimated_cost_eur, checked, unit, servings";
+      "id, product_id, quantity, estimated_cost_eur, checked, unit, servings, quantity_calculated";
 
   private static final RowMapper<StoredShoppingListItem> ITEM_MAPPER =
       (rs, rowNum) ->
@@ -62,7 +62,9 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
                   rs.getBigDecimal("estimated_cost_eur"),
                   rs.getBoolean("checked"),
                   ShoppingUnit.valueOf(rs.getString("unit")),
-                  readNullableInt(rs, "servings")));
+                  readNullableInt(rs, "servings"),
+                  List.of(),
+                  rs.getBoolean("quantity_calculated")));
 
   private final JdbcTemplate jdbcTemplate;
 
@@ -127,8 +129,8 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
       jdbcTemplate.update(
           "INSERT INTO shopping_list_items"
               + " (id, shopping_list_id, product_id, quantity, estimated_cost_eur, checked, unit,"
-              + " servings)"
-              + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+              + " servings, quantity_calculated)"
+              + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
           itemId,
           listId,
           item.productId(),
@@ -136,7 +138,8 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
           item.estimatedCostEur(),
           item.checked(),
           item.unit().name(),
-          item.servings());
+          item.servings(),
+          item.quantityCalculated());
       insertItemUses(itemId, item.uses());
     }
     insertUncovered(listId, uncovered == null ? List.of() : uncovered);
@@ -157,7 +160,8 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
     UUID itemUuid = UUID.fromString(itemId);
     int updated =
         jdbcTemplate.update(
-            "UPDATE shopping_list_items SET quantity = ?, estimated_cost_eur = ? WHERE id = ?"
+            "UPDATE shopping_list_items SET quantity = ?, estimated_cost_eur = ?,"
+                + " quantity_calculated = TRUE WHERE id = ?"
                 + " AND shopping_list_id IN (SELECT id FROM shopping_lists WHERE user_id = ?)",
             quantity,
             estimatedCostEur,
@@ -382,7 +386,8 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
             item.checked(),
             item.unit(),
             item.servings(),
-            uses));
+            uses,
+            item.quantityCalculated()));
   }
 
   private static OffsetDateTime toOffsetDateTime(Instant instant) {
