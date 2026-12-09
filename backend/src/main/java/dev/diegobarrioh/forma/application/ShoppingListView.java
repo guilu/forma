@@ -106,6 +106,11 @@ public record ShoppingListView(
    *     when the item was not generated from a nutrition plan
    * @param quantityCalculated whether {@code quantity} was actually calculated from plan grams and
    *     package/unit weight (issue #306); {@code false} flags a provisional quantity in the UI
+   * @param foodId catalog food id when linked or generated from a plan (issue #307); nullable
+   * @param pantryDeductedGrams grams deducted from non-expired pantry stock at generation time
+   *     (issue #307); {@code 0} when nothing was deducted
+   * @param coveredByPantry true when {@code quantity == 0} because the pantry covers the full
+   *     weekly requirement (issue #307)
    */
   public record Entry(
       String id,
@@ -124,10 +129,55 @@ public record ShoppingListView(
       String imageUrl,
       BigDecimal requiredGrams,
       List<ShoppingListItemUse> uses,
-      boolean quantityCalculated) {
+      boolean quantityCalculated,
+      String foodId,
+      BigDecimal pantryDeductedGrams,
+      boolean coveredByPantry) {
 
     public Entry {
       uses = uses == null ? List.of() : List.copyOf(uses);
+      pantryDeductedGrams = pantryDeductedGrams == null ? BigDecimal.ZERO : pantryDeductedGrams;
+    }
+
+    public Entry(
+        String id,
+        String productId,
+        String productName,
+        ShoppingCategory category,
+        int quantity,
+        boolean catalogued,
+        BigDecimal estimatedCostEur,
+        boolean checked,
+        ShoppingUnit unit,
+        Integer servings,
+        String productUrl,
+        String packageSize,
+        BigDecimal unitPriceEur,
+        String imageUrl,
+        BigDecimal requiredGrams,
+        List<ShoppingListItemUse> uses,
+        boolean quantityCalculated) {
+      this(
+          id,
+          productId,
+          productName,
+          category,
+          quantity,
+          catalogued,
+          estimatedCostEur,
+          checked,
+          unit,
+          servings,
+          productUrl,
+          packageSize,
+          unitPriceEur,
+          imageUrl,
+          requiredGrams,
+          uses,
+          quantityCalculated,
+          null,
+          BigDecimal.ZERO,
+          false);
     }
 
     public Entry(
