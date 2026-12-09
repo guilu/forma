@@ -1,4 +1,9 @@
-import type { ShoppingItem, ShoppingItemUse } from '../api/shopping';
+import type {
+  ShoppingItem,
+  ShoppingItemUse,
+  ShoppingUncoveredItem,
+  ShoppingUncoveredReason,
+} from '../api/shopping';
 import { measure } from '../format/measures';
 
 /**
@@ -180,4 +185,64 @@ export function formatPlanCoverage(
 /** Línea legible de un uso concreto del plan: «Lun · Comida · 300 g». */
 export function formatItemUseSlot(use: ShoppingItemUse): string {
   return `${shortDayLabel(use.dayOfWeek)} · ${mealDisplayName(use.mealName, use.mealType)} · ${formatPlanGrams(use.grams)}`;
+}
+
+/** Día y comida de una entrada no cubierta: «Dom · Comida». */
+export function formatUncoveredSlot(
+  entry: Pick<ShoppingUncoveredItem, 'dayOfWeek' | 'mealName' | 'mealType'>,
+): string {
+  return `${shortDayLabel(entry.dayOfWeek)} · ${mealDisplayName(entry.mealName, entry.mealType)}`;
+}
+
+/**
+ * Agrupación solo visual de entradas no cubiertas con idéntico motivo y texto (#305).
+ * Los datos llegan siempre una entrada por comida desde el backend; agrupar repeticiones
+ * exactas (como las 7 piezas de fruta semanales) mantiene compacto el aviso en móvil.
+ */
+export interface UncoveredGroup {
+  readonly key: string;
+  readonly reason: ShoppingUncoveredReason;
+  readonly text: string;
+  readonly entries: readonly ShoppingUncoveredItem[];
+  readonly slots: readonly string[];
+}
+
+export function groupUncoveredItems(
+  items: readonly ShoppingUncoveredItem[],
+): readonly UncoveredGroup[] {
+  const groups = new Map<
+    string,
+    {
+      readonly reason: ShoppingUncoveredReason;
+      readonly text: string;
+      readonly entries: ShoppingUncoveredItem[];
+      readonly slots: string[];
+    }
+  >();
+
+  for (const item of items) {
+    const text = item.text.trim();
+    const key = `${item.reason}::${text}`;
+    const existing = groups.get(key);
+    const slot = formatUncoveredSlot(item);
+    if (existing) {
+      existing.entries.push(item);
+      existing.slots.push(slot);
+    } else {
+      groups.set(key, {
+        reason: item.reason,
+        text,
+        entries: [item],
+        slots: [slot],
+      });
+    }
+  }
+
+  return Array.from(groups.entries(), ([key, value]) => ({
+    key,
+    reason: value.reason,
+    text: value.text,
+    entries: value.entries,
+    slots: value.slots,
+  }));
 }

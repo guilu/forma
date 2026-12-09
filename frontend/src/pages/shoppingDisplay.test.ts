@@ -3,6 +3,8 @@ import {
   formatItemUseSlot,
   formatPlanCoverage,
   formatPlanGrams,
+  formatUncoveredSlot,
+  groupUncoveredItems,
   mealDisplayName,
   shortDayLabel,
   shortUnitLabel,
@@ -107,5 +109,57 @@ describe('plan uses display helpers (#304)', () => {
         grams: 300,
       }),
     ).toBe('Lun · Comida · 300 g');
+  });
+});
+
+describe('uncovered meals display helpers (#305)', () => {
+  it('formats day and meal slot as Day · Meal', () => {
+    expect(
+      formatUncoveredSlot({
+        dayOfWeek: 'SUNDAY',
+        mealType: 'LUNCH',
+        mealName: 'Comida',
+      }),
+    ).toBe('Dom · Comida');
+  });
+
+  it('groups repeated identical notices while keeping distinct reasons or texts separate', () => {
+    const groups = groupUncoveredItems([
+      {
+        dayOfWeek: 'MONDAY',
+        mealType: 'SNACK',
+        mealName: 'Merienda',
+        reason: 'INSTRUCTIONS_WITH_ITEMS',
+        text: 'Con una pieza de fruta. El Excel no dice cuál.',
+      },
+      {
+        dayOfWeek: 'TUESDAY',
+        mealType: 'MID_MORNING',
+        mealName: 'Media mañana',
+        reason: 'INSTRUCTIONS_WITH_ITEMS',
+        text: 'Con una pieza de fruta. El Excel no dice cuál.',
+      },
+      {
+        dayOfWeek: 'SUNDAY',
+        mealType: 'LUNCH',
+        mealName: 'Comida',
+        reason: 'INSTRUCTIONS_ONLY',
+        text: 'Comida libre controlada: una proteína, un carbohidrato y una verdura.',
+      },
+      {
+        dayOfWeek: 'SUNDAY',
+        mealType: 'DINNER',
+        mealName: 'Cena',
+        reason: 'UNRESOLVED',
+        text: 'Receta no encontrada: guiso-borrado',
+      },
+    ]);
+
+    expect(groups).toHaveLength(3);
+    expect(groups[0]?.entries).toHaveLength(2);
+    expect(groups[0]?.slots).toEqual(['Lun · Merienda', 'Mar · Media mañana']);
+    expect(groups[1]?.slots).toEqual(['Dom · Comida']);
+    expect(groups[2]?.reason).toBe('UNRESOLVED');
+    expect(groups[2]?.slots).toEqual(['Dom · Cena']);
   });
 });

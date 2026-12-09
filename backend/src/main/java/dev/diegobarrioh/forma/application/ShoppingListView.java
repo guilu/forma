@@ -5,6 +5,7 @@ import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
+import dev.diegobarrioh.forma.domain.ShoppingListUncoveredItem;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -27,6 +28,8 @@ import java.util.UUID;
  * @param sourcePlanName display name of the plan this list was generated from when still present
  * @param stale true when the active plan changed or was edited after {@code generatedAt}, or when a
  *     list generated from the plan belongs to an earlier week than the current one
+ * @param uncovered planned meals and unresolved lines not covered by this list (issue #305); empty
+ *     for catalog lists or when no list has been generated yet
  */
 public record ShoppingListView(
     LocalDate weekStartDate,
@@ -37,7 +40,36 @@ public record ShoppingListView(
     ShoppingListSource source,
     UUID sourcePlanId,
     String sourcePlanName,
-    boolean stale) {
+    boolean stale,
+    List<ShoppingListUncoveredItem> uncovered) {
+
+  public ShoppingListView {
+    items = items == null ? List.of() : List.copyOf(items);
+    uncovered = uncovered == null ? List.of() : List.copyOf(uncovered);
+  }
+
+  public ShoppingListView(
+      LocalDate weekStartDate,
+      ShoppingListStatus status,
+      List<Entry> items,
+      ShoppingBudget budget,
+      Instant generatedAt,
+      ShoppingListSource source,
+      UUID sourcePlanId,
+      String sourcePlanName,
+      boolean stale) {
+    this(
+        weekStartDate,
+        status,
+        items,
+        budget,
+        generatedAt,
+        source,
+        sourcePlanId,
+        sourcePlanName,
+        stale,
+        List.of());
+  }
 
   public ShoppingListView(
       LocalDate weekStartDate,
@@ -45,7 +77,7 @@ public record ShoppingListView(
       List<Entry> items,
       ShoppingBudget budget,
       Instant generatedAt) {
-    this(weekStartDate, status, items, budget, generatedAt, null, null, null, false);
+    this(weekStartDate, status, items, budget, generatedAt, null, null, null, false, List.of());
   }
 
   /**

@@ -20,7 +20,8 @@ public record ShoppingListResponse(
     String source,
     String sourcePlanId,
     String sourcePlanName,
-    boolean stale) {
+    boolean stale,
+    List<UncoveredItem> uncovered) {
 
   public record Item(
       String id,
@@ -43,6 +44,10 @@ public record ShoppingListResponse(
   /** One planned day/meal usage for a shopping list item (issue #304). */
   public record ItemUse(
       String dayOfWeek, String mealType, String mealName, String dishName, BigDecimal grams) {}
+
+  /** One planned meal or unresolved line not covered by this shopping list (issue #305). */
+  public record UncoveredItem(
+      String dayOfWeek, String mealType, String mealName, String reason, String text) {}
 
   /**
    * @param weeklyThresholdEur the FOR-152 plan cost-threshold constant (&lt;120 €/sem)
@@ -88,6 +93,17 @@ public record ShoppingListResponse(
                                         use.grams()))
                             .toList()))
             .toList();
+    List<UncoveredItem> uncovered =
+        view.uncovered().stream()
+            .map(
+                entry ->
+                    new UncoveredItem(
+                        entry.dayOfWeek().name(),
+                        entry.mealType().name(),
+                        entry.mealName(),
+                        entry.reason().name(),
+                        entry.text()))
+            .toList();
     Budget budget =
         new Budget(
             view.budget().weeklyEur(),
@@ -106,6 +122,7 @@ public record ShoppingListResponse(
         view.source() == null ? null : view.source().name(),
         view.sourcePlanId() == null ? null : view.sourcePlanId().toString(),
         view.sourcePlanName(),
-        view.stale());
+        view.stale(),
+        uncovered);
   }
 }

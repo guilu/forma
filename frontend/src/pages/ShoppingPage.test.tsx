@@ -18,6 +18,8 @@ import {
   type ShoppingItem,
   type ShoppingList,
   type ShoppingProduct,
+  type ShoppingUncoveredItem,
+  type ShoppingUncoveredReason,
 } from '../api/shopping';
 import { axe } from '../test/axe';
 
@@ -1192,5 +1194,152 @@ describe('ShoppingPage plan uses (#304)', () => {
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(within(chickenRow).queryByText('Lun · Comida · 300 g')).not.toBeInTheDocument();
+  });
+});
+
+describe('ShoppingPage uncovered plan meals (#305)', () => {
+  function uncoveredEntry(
+    dayOfWeek: string,
+    reason: ShoppingUncoveredReason,
+    text: string,
+    mealType = 'LUNCH',
+    mealName = 'Comida',
+  ): ShoppingUncoveredItem {
+    return { dayOfWeek, mealType, mealName, reason, text };
+  }
+
+  const listWithUncovered: ShoppingList = {
+    ...list,
+    uncovered: [
+      ...(
+        [
+          ['MONDAY', 'SNACK', 'Merienda'],
+          ['TUESDAY', 'MID_MORNING', 'Media mañana'],
+          ['WEDNESDAY', 'SNACK', 'Merienda'],
+          ['THURSDAY', 'SNACK', 'Merienda'],
+          ['FRIDAY', 'BREAKFAST', 'Desayuno'],
+          ['SATURDAY', 'SNACK', 'Merienda'],
+          ['SUNDAY', 'MID_MORNING', 'Media mañana'],
+        ] as const
+      ).map(([dayOfWeek, mealType, mealName]) =>
+        uncoveredEntry(
+          dayOfWeek,
+          'INSTRUCTIONS_WITH_ITEMS',
+          'Con una pieza de fruta. El Excel no dice cuál.',
+          mealType,
+          mealName,
+        ),
+      ),
+      uncoveredEntry(
+        'SUNDAY',
+        'INSTRUCTIONS_ONLY',
+        'Comida libre controlada: una proteína, un carbohidrato y una verdura.',
+      ),
+      uncoveredEntry(
+        'SUNDAY',
+        'UNRESOLVED',
+        'Receta no encontrada: guiso-borrado',
+        'DINNER',
+        'Cena',
+      ),
+    ],
+  };
+
+  it('renders the uncovered meals notice grouped cleanly, separate from items, and collapsible', async () => {
+    getListMock.mockResolvedValue(listWithUncovered);
+    const user = userEvent.setup();
+
+    const { container } = renderPage();
+
+    const heading = await screen.findByRole('heading', {
+      name: 'Lo que esta lista no cubre',
+      level: 2,
+    });
+    const notice = heading.closest('section') as HTMLElement;
+
+    expect(within(notice).getByText('9 comidas')).toBeInTheDocument();
+    expect(within(notice).getByText('7 veces')).toBeInTheDocument();
+    expect(
+      within(notice).getByText('Con una pieza de fruta. El Excel no dice cuál.'),
+    ).toBeInTheDocument();
+    expect(
+      within(notice).getByText(
+        'Lun · Merienda, Mar · Media mañana, Mié · Merienda, Jue · Merienda, Vie · Desayuno, Sáb · Merienda, Dom · Media mañana',
+      ),
+    ).toBeInTheDocument();
+    expect(within(notice).getByText('Dom · Comida')).toBeInTheDocument();
+    expect(
+      within(notice).getByText(
+        'Comida libre controlada: una proteína, un carbohidrato y una verdura.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(notice).getByText('Dom · Cena')).toBeInTheDocument();
+    expect(within(notice).getByText('Receta no encontrada: guiso-borrado')).toBeInTheDocument();
+    expect(within(notice).getByText('Sin resolver')).toBeInTheDocument();
+
+    // Ningún aviso aparece como artículo comprable ni altera el contador de productos ni el presupuesto.
+    expect(screen.getByRole('tab', { name: /Todas \(5\)/ })).toBeInTheDocument();
+    expect(screen.getByText(/24\.60/)).toBeInTheDocument();
+
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Plegar y desplegar el aviso.
+    const toggle = within(notice).getByRole('button', { name: /Ocultar/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      within(notice).queryByText(
+        'Comida libre controlada: una proteína, un carbohidrato y una verdura.',
+      ),
+    ).not.toBeInTheDocument();
+
+    await user.click(within(notice).getByRole('button', { name: /Ver detalle/ }));
+    expect(
+      within(notice).getByText(
+        'Comida libre controlada: una proteína, un carbohidrato y una verdura.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('starts collapsed when there are more than four distinct uncovered notices', async () => {
+    getListMock.mockResolvedValue({
+      ...list,
+      uncovered: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'].map((day, index) =>
+        uncoveredEntry(day, 'INSTRUCTIONS_ONLY', `Regla ${index + 1}`),
+      ),
+    });
+    const user = userEvent.setup();
+
+    renderPage();
+
+    const heading = await screen.findByRole('heading', {
+      name: 'Lo que esta lista no cubre',
+      level: 2,
+    });
+    const notice = heading.closest('section') as HTMLElement;
+    const toggle = within(notice).getByRole('button', { name: /Ver detalle/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(notice).queryByText('Regla 1')).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(within(notice).getByText('Regla 1')).toBeInTheDocument();
+  });
+
+  it('hides the uncovered notice for catalog lists and when uncovered is empty', async () => {
+    getListMock.mockResolvedValue({
+      ...list,
+      source: 'CATALOG',
+      sourcePlanId: null,
+      sourcePlanName: null,
+      uncovered: [],
+    });
+
+    renderPage();
+    await screen.findByRole('checkbox', { name: /Avena 1 kg/ });
+
+    expect(
+      screen.queryByRole('heading', { name: 'Lo que esta lista no cubre' }),
+    ).not.toBeInTheDocument();
   });
 });

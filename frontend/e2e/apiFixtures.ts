@@ -313,6 +313,18 @@ const MUSCLE_MAPS: Record<string, readonly { muscle: string; load: string }[]> =
 };
 
 /** Endpoint path → response body. Matched exactly on the pathname. */
+// Las 7 piezas de fruta del plan activo (#305): una entrada por comida en la respuesta.
+const FRUIT_TEXT = 'Con una pieza de fruta. El Excel no dice cuál.';
+const FRUIT_MEALS: ReadonlyArray<readonly [string, string, string]> = [
+  ['MONDAY', 'SNACK', 'Merienda'],
+  ['TUESDAY', 'MID_MORNING', 'Media mañana'],
+  ['WEDNESDAY', 'SNACK', 'Merienda'],
+  ['THURSDAY', 'SNACK', 'Merienda'],
+  ['FRIDAY', 'BREAKFAST', 'Desayuno'],
+  ['SATURDAY', 'SNACK', 'Merienda'],
+  ['SUNDAY', 'MID_MORNING', 'Media mañana'],
+];
+
 const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
   ['/api/v1/auth/me', { id: 'e2e-user', email: 'e2e@forma.test' }],
   /*
@@ -820,6 +832,31 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
         weeklyThresholdEur: 120,
         overThreshold: false,
       },
+      // Comidas del plan no cubiertas por la lista (#305): una entrada por comida,
+      // reflejando las 7 piezas de fruta y la comida/cena del domingo del plan activo.
+      uncovered: [
+        ...FRUIT_MEALS.map(([dayOfWeek, mealType, mealName]) => ({
+          dayOfWeek,
+          mealType,
+          mealName,
+          reason: 'INSTRUCTIONS_WITH_ITEMS',
+          text: FRUIT_TEXT,
+        })),
+        {
+          dayOfWeek: 'SUNDAY',
+          mealType: 'LUNCH',
+          mealName: 'Comida',
+          reason: 'INSTRUCTIONS_ONLY',
+          text: 'Comida libre controlada: una proteína, un carbohidrato y una verdura.',
+        },
+        {
+          dayOfWeek: 'SUNDAY',
+          mealType: 'DINNER',
+          mealName: 'Cena',
+          reason: 'INSTRUCTIONS_WITH_ITEMS',
+          text: 'Pescado o huevos, a elegir. El Excel ofrece las dos y no elige.',
+        },
+      ],
     },
   ],
 ];

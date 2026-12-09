@@ -23,6 +23,8 @@ import dev.diegobarrioh.forma.domain.ShoppingListItem;
 import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
+import dev.diegobarrioh.forma.domain.ShoppingListUncoveredItem;
+import dev.diegobarrioh.forma.domain.ShoppingListUncoveredReason;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import dev.diegobarrioh.forma.support.WebMvcAuthTestConfig;
 import java.math.BigDecimal;
@@ -95,7 +97,14 @@ class ShoppingListControllerTest {
         ShoppingListSource.PLAN,
         PLAN_ID,
         "Plan recomposición",
-        false);
+        false,
+        List.of(
+            new ShoppingListUncoveredItem(
+                DayOfWeek.SUNDAY,
+                MealType.LUNCH,
+                "Comida",
+                ShoppingListUncoveredReason.INSTRUCTIONS_ONLY,
+                "Comida libre controlada: una proteína, un carbohidrato y una verdura.")));
   }
 
   @Test
@@ -128,6 +137,13 @@ class ShoppingListControllerTest {
         .andExpect(jsonPath("$.items[0].uses[1].dayOfWeek").value("WEDNESDAY"))
         .andExpect(jsonPath("$.items[0].uses[1].dishName").value("Bol de avena y proteína"))
         .andExpect(jsonPath("$.items[0].uses[1].grams").value(600.0))
+        .andExpect(jsonPath("$.uncovered[0].dayOfWeek").value("SUNDAY"))
+        .andExpect(jsonPath("$.uncovered[0].mealType").value("LUNCH"))
+        .andExpect(jsonPath("$.uncovered[0].mealName").value("Comida"))
+        .andExpect(jsonPath("$.uncovered[0].reason").value("INSTRUCTIONS_ONLY"))
+        .andExpect(
+            jsonPath("$.uncovered[0].text")
+                .value("Comida libre controlada: una proteína, un carbohidrato y una verdura."))
         .andExpect(jsonPath("$.budget.weeklyEur").value(24.60))
         .andExpect(jsonPath("$.budget.monthlyEur").value(106.52))
         .andExpect(jsonPath("$.budget.weeklyThresholdEur").value(120.00))
@@ -191,7 +207,8 @@ class ShoppingListControllerTest {
         .andExpect(content().string(containsString("\"servings\":null")))
         .andExpect(content().string(containsString("\"productUrl\":null")))
         .andExpect(content().string(containsString("\"requiredGrams\":null")))
-        .andExpect(content().string(containsString("\"uses\":[]")));
+        .andExpect(content().string(containsString("\"uses\":[]")))
+        .andExpect(content().string(containsString("\"uncovered\":[]")));
   }
 
   @Test

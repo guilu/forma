@@ -77,6 +77,7 @@ const ROUTES: readonly Route[] = [
           'sourcePlanId',
           'sourcePlanName',
           'stale',
+          'uncovered',
         ],
         'ShoppingList',
       );
@@ -145,6 +146,29 @@ const ROUTES: readonly Route[] = [
         itemsWithUses,
         'at least one fixture item must carry plan uses so the UI disclosure is exercised',
       ).toBeGreaterThan(0);
+
+      expect(Array.isArray(list.uncovered), 'ShoppingList.uncovered must be an array').toBe(true);
+      const uncovered = list.uncovered as unknown[];
+      expect(
+        uncovered.length,
+        'at least one uncovered meal must be present in the shopping fixture so the notice UI is exercised',
+      ).toBeGreaterThan(0);
+      const validReasons = new Set(['INSTRUCTIONS_ONLY', 'INSTRUCTIONS_WITH_ITEMS', 'UNRESOLVED']);
+      for (const entry of uncovered) {
+        expect(isRecord(entry), 'each uncovered entry must be an object').toBe(true);
+        const record = entry as Record<string, unknown>;
+        expectFields(
+          record,
+          ['dayOfWeek', 'mealType', 'mealName', 'reason', 'text'],
+          'ShoppingUncoveredItem',
+        );
+        expect(
+          validReasons.has(String(record.reason)),
+          `ShoppingUncoveredItem.reason must be known, got ${String(record.reason)}`,
+        ).toBe(true);
+        expect(typeof record.text, 'ShoppingUncoveredItem.text must be a string').toBe('string');
+        expect((record.text as string).trim().length).toBeGreaterThan(0);
+      }
     },
   },
 ];

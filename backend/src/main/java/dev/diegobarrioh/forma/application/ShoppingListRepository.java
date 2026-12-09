@@ -2,6 +2,7 @@ package dev.diegobarrioh.forma.application;
 
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
+import dev.diegobarrioh.forma.domain.ShoppingListUncoveredItem;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -32,9 +33,9 @@ public interface ShoppingListRepository {
   Optional<StoredShoppingListItem> setChecked(UUID userId, String itemId, boolean checked);
 
   /**
-   * Replaces {@code userId}'s active list's items, sets {@code week_start_date}, {@code
-   * generated_at}, {@code source} and {@code source_plan_id}, creating the first active list if
-   * that owner has none yet.
+   * Replaces {@code userId}'s active list's items and uncovered plan entries, sets {@code
+   * week_start_date}, {@code generated_at}, {@code source} and {@code source_plan_id}, creating the
+   * first active list if that owner has none yet.
    *
    * <p>{@code weekStartDate} is computed once by the caller from its {@code Clock} so it always
    * matches the date used to select the active nutrition plan's week.
@@ -45,7 +46,19 @@ public interface ShoppingListRepository {
       LocalDate weekStartDate,
       Instant generatedAt,
       ShoppingListSource source,
-      UUID sourcePlanId);
+      UUID sourcePlanId,
+      List<ShoppingListUncoveredItem> uncovered);
+
+  /** Convenience overload when no uncovered plan entries exist (e.g. catalog lists and tests). */
+  default Optional<ActiveShoppingList> regenerate(
+      UUID userId,
+      List<ShoppingListItem> items,
+      LocalDate weekStartDate,
+      Instant generatedAt,
+      ShoppingListSource source,
+      UUID sourcePlanId) {
+    return regenerate(userId, items, weekStartDate, generatedAt, source, sourcePlanId, List.of());
+  }
 
   /**
    * Updates an item's quantity and recalculated cost (FOR-109), scoped to {@code userId}'s own
