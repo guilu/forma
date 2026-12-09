@@ -1343,3 +1343,84 @@ describe('ShoppingPage uncovered plan meals (#305)', () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe('ShoppingPage uncalculated quantity (#306)', () => {
+  it('flags items with quantityCalculated=false and avoids presenting 1 as a calculated coverage', async () => {
+    getListMock.mockResolvedValue({
+      ...list,
+      items: [
+        {
+          id: 'i-eggs',
+          productId: 'p-eggs',
+          productName: 'Huevos grandes L',
+          category: 'LACTEOS_Y_HUEVOS',
+          quantity: 3,
+          unit: 'UD',
+          servings: 14,
+          packageSize: 'Paquete 12 ud',
+          estimatedCostEur: 9.15,
+          catalogued: true,
+          checked: false,
+          requiredGrams: 1680,
+          quantityCalculated: true,
+          uses: [
+            {
+              dayOfWeek: 'MONDAY',
+              mealType: 'BREAKFAST',
+              mealName: 'Desayuno',
+              dishName: null,
+              grams: 1680,
+            },
+          ],
+        },
+        {
+          id: 'i-batata',
+          productId: 'p-batata',
+          productName: 'Boniato',
+          category: 'CEREALES_Y_LEGUMBRES',
+          quantity: 1,
+          unit: 'UD',
+          servings: 2,
+          packageSize: 'kg',
+          estimatedCostEur: 2.35,
+          catalogued: true,
+          checked: false,
+          requiredGrams: 500,
+          quantityCalculated: false,
+          uses: [
+            {
+              dayOfWeek: 'TUESDAY',
+              mealType: 'LUNCH',
+              mealName: 'Comida',
+              dishName: null,
+              grams: 500,
+            },
+          ],
+        },
+      ],
+      budget: { weeklyEur: 11.5, monthlyEur: 49.8 },
+    });
+
+    const { container } = renderPage();
+
+    const eggsRow = (await screen.findByRole('checkbox', { name: /Huevos grandes L/ })).closest(
+      'li',
+    ) as HTMLElement;
+    expect(within(eggsRow).queryByText('Cantidad sin calcular')).not.toBeInTheDocument();
+    expect(
+      within(eggsRow).getByRole('button', { name: /1680 g pedidos · 3 × Paquete 12 ud/ }),
+    ).toBeInTheDocument();
+
+    const batataRow = screen
+      .getByRole('checkbox', { name: /Boniato/ })
+      .closest('li') as HTMLElement;
+    expect(within(batataRow).getByText('Cantidad sin calcular')).toBeInTheDocument();
+    const batataCoverage = within(batataRow).getByRole('button', { name: /500 g pedidos/ });
+    expect(batataCoverage).not.toHaveTextContent(/1 ×/);
+    expect(
+      within(batataRow).getByRole('button', { name: 'Aumentar cantidad de Boniato' }),
+    ).toBeEnabled();
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});

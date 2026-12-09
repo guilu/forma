@@ -91,6 +91,16 @@ describe('plan uses display helpers (#304)', () => {
 
     expect(
       formatPlanCoverage({
+        requiredGrams: 500,
+        quantity: 1,
+        packageSize: 'kg',
+        unit: 'UD',
+        quantityCalculated: false,
+      }),
+    ).toBe('500 g pedidos');
+
+    expect(
+      formatPlanCoverage({
         requiredGrams: null,
         quantity: 1,
         packageSize: '1 kg',

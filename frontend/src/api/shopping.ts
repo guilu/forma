@@ -62,6 +62,12 @@ export interface ShoppingItem {
   readonly requiredGrams?: number | null;
   /** Días y comidas del plan donde se usa este artículo; vacío en catálogo o manuales. */
   readonly uses?: readonly ShoppingItemUse[];
+  /**
+   * Indica si {@link quantity} se calculó a partir de los gramos del plan y del envase/peso por
+   * unidad (#306). Cuando es `false`, la cantidad es un 1 provisional y la pantalla lo señala como
+   * «Cantidad sin calcular».
+   */
+  readonly quantityCalculated?: boolean;
 }
 
 /** Weekly + monthly budget. */

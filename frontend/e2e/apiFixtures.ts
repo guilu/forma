@@ -513,9 +513,39 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
   ['/api/v1/nutrition/plans', NUTRITION_PLANS],
   [
     '/api/v1/foods',
-    [{ id: 'oats', name: 'Copos de avena', kcal: 370, proteinG: 13, carbsG: 60, fatG: 7 }],
+    [
+      {
+        id: 'oats',
+        name: 'Copos de avena',
+        servingSizeG: 60,
+        kcal: 370,
+        proteinG: 13,
+        carbsG: 60,
+        fatG: 7,
+        foodGroupId: 'CARBOHIDRATO',
+        primaryMacro: 'CARBS',
+        preparation: 'CRUDO',
+        unitWeightGrams: null,
+      },
+      {
+        id: 'eggs',
+        name: 'Huevos',
+        servingSizeG: 120,
+        kcal: 143,
+        proteinG: 13,
+        carbsG: 1,
+        fatG: 10,
+        foodGroupId: 'PROTEINA',
+        primaryMacro: 'FAT',
+        preparation: 'CRUDO',
+        unitWeightGrams: 60,
+      },
+    ],
   ],
   ['/api/v1/foods/oats/servings', []],
+  ['/api/v1/foods/eggs/servings', []],
+  ['/api/v1/foods/eggs/tags', []],
+  ['/api/v1/tags', []],
   // All three provider rows the backend knows about, so the settings checks
   // see what the UI does with the two FORMA does not offer yet.
   [
@@ -571,6 +601,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           estimatedCostEur: 1.35,
           checked: false,
           requiredGrams: 160,
+          quantityCalculated: true,
           uses: [
             {
               dayOfWeek: 'TUESDAY',
@@ -601,6 +632,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           estimatedCostEur: 2.65,
           checked: false,
           requiredGrams: 120,
+          quantityCalculated: true,
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -645,6 +677,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           estimatedCostEur: 2.1,
           checked: false,
           requiredGrams: 600,
+          quantityCalculated: true,
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -682,6 +715,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           estimatedCostEur: 1.8,
           checked: false,
           requiredGrams: 450,
+          quantityCalculated: true,
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -719,6 +753,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           estimatedCostEur: 1.45,
           checked: false,
           requiredGrams: 320,
+          quantityCalculated: true,
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -756,6 +791,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           estimatedCostEur: 9.98,
           checked: false,
           requiredGrams: 680,
+          quantityCalculated: true,
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -793,6 +829,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           estimatedCostEur: 2.75,
           checked: false,
           requiredGrams: 180,
+          quantityCalculated: true,
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -817,18 +854,43 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
             },
           ],
         },
+        {
+          id: 's8',
+          productId: 'p8',
+          productName: 'Boniato a granel',
+          category: 'CEREALES_Y_LEGUMBRES',
+          quantity: 1,
+          catalogued: true,
+          unit: 'UD',
+          servings: 2,
+          packageSize: 'kg',
+          estimatedCostEur: 2.35,
+          checked: false,
+          requiredGrams: 500,
+          quantityCalculated: false,
+          uses: [
+            {
+              dayOfWeek: 'TUESDAY',
+              mealType: 'LUNCH',
+              mealName: 'Comida',
+              dishName: null,
+              grams: 250,
+            },
+            {
+              dayOfWeek: 'FRIDAY',
+              mealType: 'LUNCH',
+              mealName: 'Comida',
+              dishName: null,
+              grams: 250,
+            },
+          ],
+        },
       ],
-      // Sums the items above (FOR-38); monthly is the FOR-152 weekly-times-4.33
-      // approximation and the threshold/overThreshold pair mirrors
-      // `ShoppingListResponse.Budget` (weeklyThresholdEur < 120 €/sem, FOR-150 rule 6).
-      //
-      // `monthlyEur` follows `ShoppingBudgetCalculator`'s own rounding rather than
-      // being eyeballed: 22.08 × 4.33 = 95.6064, which HALF_UP at scale 2 is 95.61.
-      // A fixture that rounds differently from the calculator it stands in for is a
-      // trap for whoever later compares the two.
+      // Sums the items above (FOR-38): 22.08 + 2.35 = 24.43; monthly = 24.43 × 4.33 = 105.7819
+      // → 105.78 (HALF_UP at scale 2). The uncalculated item contributes its provisional 1 package.
       budget: {
-        weeklyEur: 22.08,
-        monthlyEur: 95.61,
+        weeklyEur: 24.43,
+        monthlyEur: 105.78,
         weeklyThresholdEur: 120,
         overThreshold: false,
       },
