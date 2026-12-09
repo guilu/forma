@@ -3,6 +3,7 @@ package dev.diegobarrioh.forma.domain;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
@@ -116,6 +117,38 @@ public final class GroceryQuantityCalculator {
   public static boolean isCoverablePackage(
       BigDecimal packageAmount, String packageUnit, BigDecimal unitWeightGrams) {
     return packagesForCovering(1.0, packageAmount, packageUnit, unitWeightGrams).isPresent();
+  }
+
+  /**
+   * Gramos que contiene un envase del producto, o vacío si no declara cantidad positiva, la unidad
+   * no es convertible o va en {@code UD} sin {@code unitWeightGrams} positivo en el alimento (issue
+   * #307).
+   *
+   * <ul>
+   *   <li>{@code G}: {@code packageAmount}
+   *   <li>{@code KG}, {@code L}: {@code packageAmount × 1000} (estimación ~1000 g/L para líquidos)
+   *   <li>{@code UD}: {@code packageAmount × unitWeightGrams}
+   * </ul>
+   */
+  public static Optional<BigDecimal> packageGrams(
+      BigDecimal packageAmount, String packageUnit, BigDecimal unitWeightGrams) {
+    if (packageAmount == null
+        || packageAmount.signum() <= 0
+        || packageUnit == null
+        || packageUnit.isBlank()) {
+      return Optional.empty();
+    }
+    return switch (packageUnit.trim().toUpperCase(Locale.ROOT)) {
+      case "G" -> Optional.of(packageAmount);
+      case "KG", "L" -> Optional.of(packageAmount.multiply(THOUSAND));
+      case "UD" -> {
+        if (unitWeightGrams == null || unitWeightGrams.signum() <= 0) {
+          yield Optional.empty();
+        }
+        yield Optional.of(packageAmount.multiply(unitWeightGrams));
+      }
+      default -> Optional.empty();
+    };
   }
 
   private static BigDecimal massGramsPerPackage(BigDecimal amount, String unit) {

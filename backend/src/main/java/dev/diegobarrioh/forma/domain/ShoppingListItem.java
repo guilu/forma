@@ -14,7 +14,8 @@ import java.util.List;
  * new checked state.
  *
  * @param productId stable id of a FOR-36 shopping product; required, non-blank
- * @param quantity number of units/packages; must be >= 1
+ * @param quantity number of units/packages to buy; {@code >= 1} normally, or {@code 0} when the
+ *     plan requirement is fully covered by existing pantry stock ({@code pantryDeductedGrams > 0})
  * @param estimatedCostEur estimated line cost in euros; nullable when unknown, otherwise
  *     non-negative
  * @param checked whether the item has been picked up
@@ -28,6 +29,10 @@ import java.util.List;
  *     product package/unit weight (or comes from a catalog-fallback / manual override); {@code
  *     false} means {@code quantity} is only a provisional placeholder and must be flagged in the UI
  *     (issue #306)
+ * @param foodId optional id of the {@code food_catalog} entry when generated from a nutrition plan
+ *     (issue #307); {@code null} for catalog-fallback or legacy items
+ * @param pantryDeductedGrams grams deducted from non-expired pantry stock at generation time (issue
+ *     #307); {@code 0} when nothing was deducted
  */
 public record ShoppingListItem(
     String productId,
@@ -37,13 +42,25 @@ public record ShoppingListItem(
     ShoppingUnit unit,
     Integer servings,
     List<ShoppingListItemUse> uses,
-    boolean quantityCalculated) {
+    boolean quantityCalculated,
+    String foodId,
+    BigDecimal pantryDeductedGrams) {
+
+  private static final BigDecimal ZERO_GRAMS = BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP);
 
   public ShoppingListItem {
     if (productId == null || productId.isBlank()) {
       throw new IllegalArgumentException("productId must not be blank");
     }
-    if (quantity < 1) {
+    pantryDeductedGrams =
+        pantryDeductedGrams == null
+            ? ZERO_GRAMS
+            : pantryDeductedGrams.setScale(1, RoundingMode.HALF_UP);
+    if (pantryDeductedGrams.signum() < 0) {
+      throw new IllegalArgumentException(
+          "pantryDeductedGrams must be >= 0, was: " + pantryDeductedGrams);
+    }
+    if (quantity < 0 || (quantity == 0 && pantryDeductedGrams.signum() == 0)) {
       throw new IllegalArgumentException("quantity must be >= 1, was: " + quantity);
     }
     // Nulo es un precio que nadie ha dicho, y es distinto de cero: lo que el plan pide y la tienda
@@ -58,7 +75,32 @@ public record ShoppingListItem(
     if (servings != null && servings < 1) {
       throw new IllegalArgumentException("servings must be >= 1 when present, was: " + servings);
     }
+    if (foodId != null && foodId.isBlank()) {
+      foodId = null;
+    }
     uses = uses == null ? List.of() : List.copyOf(uses);
+  }
+
+  public ShoppingListItem(
+      String productId,
+      int quantity,
+      BigDecimal estimatedCostEur,
+      boolean checked,
+      ShoppingUnit unit,
+      Integer servings,
+      List<ShoppingListItemUse> uses,
+      boolean quantityCalculated) {
+    this(
+        productId,
+        quantity,
+        estimatedCostEur,
+        checked,
+        unit,
+        servings,
+        uses,
+        quantityCalculated,
+        null,
+        ZERO_GRAMS);
   }
 
   public ShoppingListItem(
@@ -85,7 +127,21 @@ public record ShoppingListItem(
   /** Returns a copy of this item with the given checked state. */
   public ShoppingListItem withChecked(boolean value) {
     return new ShoppingListItem(
-        productId, quantity, estimatedCostEur, value, unit, servings, uses, quantityCalculated);
+        productId,
+        quantity,
+        estimatedCostEur,
+        value,
+        unit,
+        servings,
+        uses,
+        quantityCalculated,
+        foodId,
+        pantryDeductedGrams);
+  }
+
+  /** Indica si la necesidad semanal de este alimento queda cubierta por completo con despensa. */
+  public boolean isCoveredByPantry() {
+    return quantity == 0 && pantryDeductedGrams.signum() > 0;
   }
 
   /**

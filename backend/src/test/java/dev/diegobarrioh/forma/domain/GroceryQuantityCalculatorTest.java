@@ -162,4 +162,29 @@ class GroceryQuantityCalculatorTest {
                 new BigDecimal("12"), "UD", BigDecimal.ZERO))
         .isFalse();
   }
+
+  @Test
+  void packageGramsConvertsMassVolumeAndWeightedUnits() {
+    assertThat(GroceryQuantityCalculator.packageGrams(new BigDecimal("500"), "G", null))
+        .get()
+        .isEqualTo(new BigDecimal("500"));
+    assertThat(GroceryQuantityCalculator.packageGrams(new BigDecimal("0.8"), "KG", null))
+        .get()
+        .usingComparator(BigDecimal::compareTo)
+        .isEqualTo(new BigDecimal("800"));
+    assertThat(GroceryQuantityCalculator.packageGrams(new BigDecimal("1"), "L", null))
+        .get()
+        .usingComparator(BigDecimal::compareTo)
+        .isEqualTo(new BigDecimal("1000"));
+    assertThat(
+            GroceryQuantityCalculator.packageGrams(
+                new BigDecimal("12"), "UD", new BigDecimal("60")))
+        .get()
+        .usingComparator(BigDecimal::compareTo)
+        .isEqualTo(new BigDecimal("720"));
+
+    assertThat(GroceryQuantityCalculator.packageGrams(new BigDecimal("12"), "UD", null)).isEmpty();
+    assertThat(GroceryQuantityCalculator.packageGrams(null, "KG", null)).isEmpty();
+    assertThat(GroceryQuantityCalculator.packageGrams(new BigDecimal("1"), "PACK", null)).isEmpty();
+  }
 }

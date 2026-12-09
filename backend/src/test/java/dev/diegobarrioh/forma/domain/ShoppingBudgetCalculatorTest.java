@@ -3,6 +3,7 @@ package dev.diegobarrioh.forma.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -128,5 +129,72 @@ class ShoppingBudgetCalculatorTest {
     ShoppingBudget budget = ShoppingBudgetCalculator.budget(list, prices);
 
     assertThat(budget.overThreshold()).isTrue();
+  }
+
+  @Test
+  void separatesWeeklyPurchaseFromWeeklyPlanConsumptionCostAndCountsOmissions() {
+    ShoppingListItem wheyCovered =
+        new ShoppingListItem(
+            "p-whey",
+            0,
+            BigDecimal.ZERO,
+            false,
+            ShoppingUnit.UD,
+            6,
+            List.of(
+                new ShoppingListItemUse(
+                    DayOfWeek.MONDAY, MealType.BREAKFAST, "Desayuno", null, new BigDecimal("190"))),
+            true,
+            "whey-protein",
+            new BigDecimal("190"));
+    ShoppingListItem oatsToBuy =
+        new ShoppingListItem(
+            "p-oats",
+            1,
+            new BigDecimal("1.60"),
+            false,
+            ShoppingUnit.UD,
+            5,
+            List.of(
+                new ShoppingListItemUse(
+                    DayOfWeek.MONDAY, MealType.BREAKFAST, "Desayuno", null, new BigDecimal("400"))),
+            true,
+            "oats",
+            BigDecimal.ZERO);
+    ShoppingListItem unconvertible =
+        new ShoppingListItem(
+            "p-sweet-potato",
+            1,
+            new BigDecimal("2.00"),
+            false,
+            ShoppingUnit.UD,
+            2,
+            List.of(
+                new ShoppingListItemUse(
+                    DayOfWeek.TUESDAY, MealType.LUNCH, "Comida", null, new BigDecimal("500"))),
+            false,
+            "sweet-potato",
+            BigDecimal.ZERO);
+
+    Map<String, ShoppingBudgetCalculator.ProductPricing> pricing =
+        Map.of(
+            "p-whey",
+                new ShoppingBudgetCalculator.ProductPricing(
+                    new BigDecimal("22.00"), new BigDecimal("1000")),
+            "p-oats",
+                new ShoppingBudgetCalculator.ProductPricing(
+                    new BigDecimal("1.60"), new BigDecimal("800")),
+            "p-sweet-potato",
+                new ShoppingBudgetCalculator.ProductPricing(new BigDecimal("2.00"), null));
+
+    ShoppingBudget budget =
+        ShoppingBudgetCalculator.budgetWithConsumption(
+            list(wheyCovered, oatsToBuy, unconvertible), pricing);
+
+    // Compra esta semana: 0 € (whey cubierto) + 1.60 € (avena) + 2.00 € (boniato) = 3.60 €.
+    assertThat(budget.weeklyEur()).isEqualByComparingTo("3.60");
+    // Coste de lo que comes: 190/1000 * 22.00 (4.18) + 400/800 * 1.60 (0.80) = 4.98 €; omite 1.
+    assertThat(budget.weeklyConsumptionEur()).isEqualByComparingTo("4.98");
+    assertThat(budget.consumptionOmittedItems()).isEqualTo(1);
   }
 }
