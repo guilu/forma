@@ -18,6 +18,8 @@ import {
   type ShoppingItem,
   type ShoppingList,
   type ShoppingProduct,
+  type ShoppingUncoveredItem,
+  type ShoppingUncoveredReason,
 } from '../api/shopping';
 import { axe } from '../test/axe';
 
@@ -1196,72 +1198,50 @@ describe('ShoppingPage plan uses (#304)', () => {
 });
 
 describe('ShoppingPage uncovered plan meals (#305)', () => {
+  function uncoveredEntry(
+    dayOfWeek: string,
+    reason: ShoppingUncoveredReason,
+    text: string,
+    mealType = 'LUNCH',
+    mealName = 'Comida',
+  ): ShoppingUncoveredItem {
+    return { dayOfWeek, mealType, mealName, reason, text };
+  }
+
   const listWithUncovered: ShoppingList = {
     ...list,
     uncovered: [
-      {
-        dayOfWeek: 'MONDAY',
-        mealType: 'SNACK',
-        mealName: 'Merienda',
-        reason: 'INSTRUCTIONS_WITH_ITEMS',
-        text: 'Con una pieza de fruta. El Excel no dice cuál.',
-      },
-      {
-        dayOfWeek: 'TUESDAY',
-        mealType: 'MID_MORNING',
-        mealName: 'Media mañana',
-        reason: 'INSTRUCTIONS_WITH_ITEMS',
-        text: 'Con una pieza de fruta. El Excel no dice cuál.',
-      },
-      {
-        dayOfWeek: 'WEDNESDAY',
-        mealType: 'SNACK',
-        mealName: 'Merienda',
-        reason: 'INSTRUCTIONS_WITH_ITEMS',
-        text: 'Con una pieza de fruta. El Excel no dice cuál.',
-      },
-      {
-        dayOfWeek: 'THURSDAY',
-        mealType: 'SNACK',
-        mealName: 'Merienda',
-        reason: 'INSTRUCTIONS_WITH_ITEMS',
-        text: 'Con una pieza de fruta. El Excel no dice cuál.',
-      },
-      {
-        dayOfWeek: 'FRIDAY',
-        mealType: 'BREAKFAST',
-        mealName: 'Desayuno',
-        reason: 'INSTRUCTIONS_WITH_ITEMS',
-        text: 'Con una pieza de fruta. El Excel no dice cuál.',
-      },
-      {
-        dayOfWeek: 'SATURDAY',
-        mealType: 'SNACK',
-        mealName: 'Merienda',
-        reason: 'INSTRUCTIONS_WITH_ITEMS',
-        text: 'Con una pieza de fruta. El Excel no dice cuál.',
-      },
-      {
-        dayOfWeek: 'SUNDAY',
-        mealType: 'MID_MORNING',
-        mealName: 'Media mañana',
-        reason: 'INSTRUCTIONS_WITH_ITEMS',
-        text: 'Con una pieza de fruta. El Excel no dice cuál.',
-      },
-      {
-        dayOfWeek: 'SUNDAY',
-        mealType: 'LUNCH',
-        mealName: 'Comida',
-        reason: 'INSTRUCTIONS_ONLY',
-        text: 'Comida libre controlada: una proteína, un carbohidrato y una verdura.',
-      },
-      {
-        dayOfWeek: 'SUNDAY',
-        mealType: 'DINNER',
-        mealName: 'Cena',
-        reason: 'UNRESOLVED',
-        text: 'Receta no encontrada: guiso-borrado',
-      },
+      ...(
+        [
+          ['MONDAY', 'SNACK', 'Merienda'],
+          ['TUESDAY', 'MID_MORNING', 'Media mañana'],
+          ['WEDNESDAY', 'SNACK', 'Merienda'],
+          ['THURSDAY', 'SNACK', 'Merienda'],
+          ['FRIDAY', 'BREAKFAST', 'Desayuno'],
+          ['SATURDAY', 'SNACK', 'Merienda'],
+          ['SUNDAY', 'MID_MORNING', 'Media mañana'],
+        ] as const
+      ).map(([dayOfWeek, mealType, mealName]) =>
+        uncoveredEntry(
+          dayOfWeek,
+          'INSTRUCTIONS_WITH_ITEMS',
+          'Con una pieza de fruta. El Excel no dice cuál.',
+          mealType,
+          mealName,
+        ),
+      ),
+      uncoveredEntry(
+        'SUNDAY',
+        'INSTRUCTIONS_ONLY',
+        'Comida libre controlada: una proteína, un carbohidrato y una verdura.',
+      ),
+      uncoveredEntry(
+        'SUNDAY',
+        'UNRESOLVED',
+        'Receta no encontrada: guiso-borrado',
+        'DINNER',
+        'Cena',
+      ),
     ],
   };
 
@@ -1325,43 +1305,9 @@ describe('ShoppingPage uncovered plan meals (#305)', () => {
   it('starts collapsed when there are more than four distinct uncovered notices', async () => {
     getListMock.mockResolvedValue({
       ...list,
-      uncovered: [
-        {
-          dayOfWeek: 'MONDAY',
-          mealType: 'LUNCH',
-          mealName: 'Comida',
-          reason: 'INSTRUCTIONS_ONLY',
-          text: 'Regla 1',
-        },
-        {
-          dayOfWeek: 'TUESDAY',
-          mealType: 'LUNCH',
-          mealName: 'Comida',
-          reason: 'INSTRUCTIONS_ONLY',
-          text: 'Regla 2',
-        },
-        {
-          dayOfWeek: 'WEDNESDAY',
-          mealType: 'LUNCH',
-          mealName: 'Comida',
-          reason: 'INSTRUCTIONS_ONLY',
-          text: 'Regla 3',
-        },
-        {
-          dayOfWeek: 'THURSDAY',
-          mealType: 'LUNCH',
-          mealName: 'Comida',
-          reason: 'INSTRUCTIONS_ONLY',
-          text: 'Regla 4',
-        },
-        {
-          dayOfWeek: 'FRIDAY',
-          mealType: 'LUNCH',
-          mealName: 'Comida',
-          reason: 'INSTRUCTIONS_ONLY',
-          text: 'Regla 5',
-        },
-      ],
+      uncovered: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'].map((day, index) =>
+        uncoveredEntry(day, 'INSTRUCTIONS_ONLY', `Regla ${index + 1}`),
+      ),
     });
     const user = userEvent.setup();
 
