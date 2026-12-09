@@ -93,13 +93,16 @@ const ROUTES: readonly Route[] = [
         items.length,
         'an empty items fixture never exercises the real table layout',
       ).toBeGreaterThan(0);
+      let itemsWithUses = 0;
       for (const item of items) {
         expect(isRecord(item), 'each shopping item must be an object').toBe(true);
+        const record = item as Record<string, unknown>;
         // Every field ShoppingPage.tsx reads off a ShoppingItem (src/api/shopping.ts):
         // category (grouping/tabs), estimatedCostEur (price cell), catalogued
-        // (quantity stepper + edit button gating) plus the rest of the contract.
+        // (quantity stepper + edit button gating), requiredGrams + uses (#304)
+        // plus the rest of the contract.
         expectFields(
-          item as Record<string, unknown>,
+          record,
           [
             'id',
             'productId',
@@ -111,10 +114,37 @@ const ROUTES: readonly Route[] = [
             'servings',
             'estimatedCostEur',
             'checked',
+            'requiredGrams',
+            'uses',
           ],
           'ShoppingItem',
         );
+        expect(Array.isArray(record.uses), 'ShoppingItem.uses must be an array').toBe(true);
+        const uses = record.uses as unknown[];
+        if (uses.length > 0) {
+          itemsWithUses += 1;
+          let sumGrams = 0;
+          for (const use of uses) {
+            expect(isRecord(use), 'each shopping item use must be an object').toBe(true);
+            const useRecord = use as Record<string, unknown>;
+            expectFields(
+              useRecord,
+              ['dayOfWeek', 'mealType', 'mealName', 'dishName', 'grams'],
+              'ShoppingItemUse',
+            );
+            expect(typeof useRecord.grams, 'ShoppingItemUse.grams must be a number').toBe('number');
+            sumGrams += useRecord.grams as number;
+          }
+          expect(record.requiredGrams, 'requiredGrams must match sum of uses').toBeCloseTo(
+            sumGrams,
+            1,
+          );
+        }
       }
+      expect(
+        itemsWithUses,
+        'at least one fixture item must carry plan uses so the UI disclosure is exercised',
+      ).toBeGreaterThan(0);
     },
   },
 ];
