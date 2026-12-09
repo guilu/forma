@@ -24,6 +24,10 @@ import java.util.List;
  *     applicable (e.g. items not linked to a nutrition food), must be >= 1 when present
  * @param uses days, meals and grams from the nutrition plan where this item is used (issue #304);
  *     empty for catalog-fallback or manually-added items
+ * @param quantityCalculated whether {@code quantity} was actually calculated from plan grams and
+ *     product package/unit weight (or comes from a catalog-fallback / manual override); {@code
+ *     false} means {@code quantity} is only a provisional placeholder and must be flagged in the UI
+ *     (issue #306)
  */
 public record ShoppingListItem(
     String productId,
@@ -32,7 +36,8 @@ public record ShoppingListItem(
     boolean checked,
     ShoppingUnit unit,
     Integer servings,
-    List<ShoppingListItemUse> uses) {
+    List<ShoppingListItemUse> uses,
+    boolean quantityCalculated) {
 
   public ShoppingListItem {
     if (productId == null || productId.isBlank()) {
@@ -62,13 +67,25 @@ public record ShoppingListItem(
       BigDecimal estimatedCostEur,
       boolean checked,
       ShoppingUnit unit,
+      Integer servings,
+      List<ShoppingListItemUse> uses) {
+    this(productId, quantity, estimatedCostEur, checked, unit, servings, uses, true);
+  }
+
+  public ShoppingListItem(
+      String productId,
+      int quantity,
+      BigDecimal estimatedCostEur,
+      boolean checked,
+      ShoppingUnit unit,
       Integer servings) {
-    this(productId, quantity, estimatedCostEur, checked, unit, servings, List.of());
+    this(productId, quantity, estimatedCostEur, checked, unit, servings, List.of(), true);
   }
 
   /** Returns a copy of this item with the given checked state. */
   public ShoppingListItem withChecked(boolean value) {
-    return new ShoppingListItem(productId, quantity, estimatedCostEur, value, unit, servings, uses);
+    return new ShoppingListItem(
+        productId, quantity, estimatedCostEur, value, unit, servings, uses, quantityCalculated);
   }
 
   /**

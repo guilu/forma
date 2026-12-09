@@ -104,6 +104,8 @@ public record ShoppingListView(
    *     {@code null} for catalog-fallback or manual items without plan uses
    * @param uses ordered list of plan days/meals/dishes where this item is used (issue #304); empty
    *     when the item was not generated from a nutrition plan
+   * @param quantityCalculated whether {@code quantity} was actually calculated from plan grams and
+   *     package/unit weight (issue #306); {@code false} flags a provisional quantity in the UI
    */
   public record Entry(
       String id,
@@ -121,10 +123,48 @@ public record ShoppingListView(
       BigDecimal unitPriceEur,
       String imageUrl,
       BigDecimal requiredGrams,
-      List<ShoppingListItemUse> uses) {
+      List<ShoppingListItemUse> uses,
+      boolean quantityCalculated) {
 
     public Entry {
       uses = uses == null ? List.of() : List.copyOf(uses);
+    }
+
+    public Entry(
+        String id,
+        String productId,
+        String productName,
+        ShoppingCategory category,
+        int quantity,
+        boolean catalogued,
+        BigDecimal estimatedCostEur,
+        boolean checked,
+        ShoppingUnit unit,
+        Integer servings,
+        String productUrl,
+        String packageSize,
+        BigDecimal unitPriceEur,
+        String imageUrl,
+        BigDecimal requiredGrams,
+        List<ShoppingListItemUse> uses) {
+      this(
+          id,
+          productId,
+          productName,
+          category,
+          quantity,
+          catalogued,
+          estimatedCostEur,
+          checked,
+          unit,
+          servings,
+          productUrl,
+          packageSize,
+          unitPriceEur,
+          imageUrl,
+          requiredGrams,
+          uses,
+          true);
     }
 
     public Entry(

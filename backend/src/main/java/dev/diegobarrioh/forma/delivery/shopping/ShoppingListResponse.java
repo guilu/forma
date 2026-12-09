@@ -39,7 +39,8 @@ public record ShoppingListResponse(
       BigDecimal unitPriceEur,
       String imageUrl,
       BigDecimal requiredGrams,
-      List<ItemUse> uses) {}
+      List<ItemUse> uses,
+      boolean quantityCalculated) {}
 
   /** One planned day/meal usage for a shopping list item (issue #304). */
   public record ItemUse(
@@ -91,7 +92,8 @@ public record ShoppingListResponse(
                                         use.mealName(),
                                         use.dishName(),
                                         use.grams()))
-                            .toList()))
+                            .toList(),
+                        entry.quantityCalculated()))
             .toList();
     List<UncoveredItem> uncovered =
         view.uncovered().stream()
