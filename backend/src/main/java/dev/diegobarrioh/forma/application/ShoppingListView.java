@@ -2,6 +2,7 @@ package dev.diegobarrioh.forma.application;
 
 import dev.diegobarrioh.forma.domain.ShoppingBudget;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
+import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
@@ -67,6 +68,10 @@ public record ShoppingListView(
    *     — never fabricated for non-food items
    * @param productUrl provider link-out target resolved from {@code ShoppingProduct.url} (FOR-109);
    *     {@code null} when the product does not resolve or has no stored URL — never a broken link
+   * @param requiredGrams total weekly grams required by the plan across {@code uses} (issue #304);
+   *     {@code null} for catalog-fallback or manual items without plan uses
+   * @param uses ordered list of plan days/meals/dishes where this item is used (issue #304); empty
+   *     when the item was not generated from a nutrition plan
    */
   public record Entry(
       String id,
@@ -82,7 +87,13 @@ public record ShoppingListView(
       String productUrl,
       String packageSize,
       BigDecimal unitPriceEur,
-      String imageUrl) {
+      String imageUrl,
+      BigDecimal requiredGrams,
+      List<ShoppingListItemUse> uses) {
+
+    public Entry {
+      uses = uses == null ? List.of() : List.copyOf(uses);
+    }
 
     public Entry(
         String id,
@@ -110,7 +121,9 @@ public record ShoppingListView(
           productUrl,
           null,
           null,
-          null);
+          null,
+          null,
+          List.of());
     }
 
     public Entry(
@@ -141,7 +154,43 @@ public record ShoppingListView(
           productUrl,
           packageSize,
           unitPriceEur,
-          null);
+          null,
+          null,
+          List.of());
+    }
+
+    public Entry(
+        String id,
+        String productId,
+        String productName,
+        ShoppingCategory category,
+        int quantity,
+        boolean catalogued,
+        BigDecimal estimatedCostEur,
+        boolean checked,
+        ShoppingUnit unit,
+        Integer servings,
+        String productUrl,
+        String packageSize,
+        BigDecimal unitPriceEur,
+        String imageUrl) {
+      this(
+          id,
+          productId,
+          productName,
+          category,
+          quantity,
+          catalogued,
+          estimatedCostEur,
+          checked,
+          unit,
+          servings,
+          productUrl,
+          packageSize,
+          unitPriceEur,
+          imageUrl,
+          null,
+          List.of());
     }
   }
 }

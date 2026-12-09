@@ -36,7 +36,13 @@ public record ShoppingListResponse(
       String productUrl,
       String packageSize,
       BigDecimal unitPriceEur,
-      String imageUrl) {}
+      String imageUrl,
+      BigDecimal requiredGrams,
+      List<ItemUse> uses) {}
+
+  /** One planned day/meal usage for a shopping list item (issue #304). */
+  public record ItemUse(
+      String dayOfWeek, String mealType, String mealName, String dishName, BigDecimal grams) {}
 
   /**
    * @param weeklyThresholdEur the FOR-152 plan cost-threshold constant (&lt;120 €/sem)
@@ -69,7 +75,18 @@ public record ShoppingListResponse(
                         entry.productUrl(),
                         entry.packageSize(),
                         entry.unitPriceEur(),
-                        entry.imageUrl()))
+                        entry.imageUrl(),
+                        entry.requiredGrams(),
+                        entry.uses().stream()
+                            .map(
+                                use ->
+                                    new ItemUse(
+                                        use.dayOfWeek().name(),
+                                        use.mealType().name(),
+                                        use.mealName(),
+                                        use.dishName(),
+                                        use.grams()))
+                            .toList()))
             .toList();
     Budget budget =
         new Budget(
