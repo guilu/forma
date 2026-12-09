@@ -1,4 +1,5 @@
 import type {
+  PantryItem,
   ShoppingItem,
   ShoppingItemUse,
   ShoppingUncoveredItem,
@@ -168,13 +169,16 @@ export function formatPlanGrams(grams: number): string {
 export function formatPlanCoverage(
   item: Pick<
     ShoppingItem,
-    'requiredGrams' | 'quantity' | 'packageSize' | 'unit' | 'quantityCalculated'
+    'requiredGrams' | 'quantity' | 'packageSize' | 'unit' | 'quantityCalculated' | 'coveredByPantry'
   >,
 ): string | null {
   if (item.requiredGrams == null) {
     return null;
   }
   const needed = `${formatPlanGrams(item.requiredGrams)} pedidos`;
+  if (item.coveredByPantry) {
+    return `${needed} · cubierto por la despensa`;
+  }
   if (item.quantityCalculated === false) {
     return needed;
   }
@@ -186,6 +190,48 @@ export function formatPlanCoverage(
     return `${needed} · ${item.quantity} ${unitLabel(item.unit)}`;
   }
   return needed;
+}
+
+/** Etiqueta corta de descuento por despensa en una fila de Compra («600 g en despensa»). */
+export function formatPantryDeduction(grams: number | undefined): string | null {
+  if (grams == null || grams <= 0) {
+    return null;
+  }
+  return `${formatPlanGrams(grams)} en despensa`;
+}
+
+const shortDateFormatter = new Intl.DateTimeFormat('es-ES', {
+  day: 'numeric',
+  month: 'short',
+});
+
+/** Formatea una fecha ISO `YYYY-MM-DD` de forma compacta («16 jul»). */
+export function formatShortDate(isoDate: string): string {
+  const parsed = new Date(`${isoDate}T00:00:00Z`);
+  return Number.isNaN(parsed.getTime()) ? isoDate : shortDateFormatter.format(parsed);
+}
+
+/** Texto legible de caducidad para una existencia de despensa (#307). */
+export function formatPantryExpiry(
+  item: Pick<PantryItem, 'expiresOn' | 'expired' | 'nonPerishable'>,
+): string {
+  if (item.expiresOn) {
+    const label = formatShortDate(item.expiresOn);
+    return item.expired ? `Caducada (${label})` : `Caduca el ${label}`;
+  }
+  return item.nonPerishable ? 'Sin caducidad' : 'Sin caducidad definida';
+}
+
+/** Subtítulo de la tarjeta «Coste de lo que comes» indicando omisiones si las hay (#307). */
+export function formatConsumptionUnit(omittedItems: number | undefined): string {
+  const omitted = omittedItems ?? 0;
+  if (omitted === 1) {
+    return 'coste del plan · omite 1 sin dato';
+  }
+  if (omitted > 1) {
+    return `coste del plan · omite ${omitted} sin dato`;
+  }
+  return 'coste real del plan semanal';
 }
 
 /** Línea legible de un uso concreto del plan: «Lun · Comida · 300 g». */

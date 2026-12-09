@@ -82,10 +82,10 @@ const ROUTES: readonly Route[] = [
         'ShoppingList',
       );
       expect(isRecord(list.budget), 'ShoppingList.budget must be an object').toBe(true);
-      // ShoppingPage.tsx reads budget.weeklyEur directly (src/api/shopping.ts ShoppingBudget).
+      // ShoppingPage.tsx reads budget.weeklyEur and weeklyConsumptionEur directly (#307).
       expectFields(
         list.budget as Record<string, unknown>,
-        ['weeklyEur', 'monthlyEur'],
+        ['weeklyEur', 'monthlyEur', 'weeklyConsumptionEur', 'consumptionOmittedItems'],
         'ShoppingList.budget',
       );
       expect(Array.isArray(list.items), 'ShoppingList.items must be an array').toBe(true);
@@ -96,13 +96,15 @@ const ROUTES: readonly Route[] = [
       ).toBeGreaterThan(0);
       let itemsWithUses = 0;
       let uncalculatedItems = 0;
+      let discountedItems = 0;
+      let coveredItems = 0;
       for (const item of items) {
         expect(isRecord(item), 'each shopping item must be an object').toBe(true);
         const record = item as Record<string, unknown>;
         // Every field ShoppingPage.tsx reads off a ShoppingItem (src/api/shopping.ts):
         // category (grouping/tabs), estimatedCostEur (price cell), catalogued
         // (quantity stepper + edit button gating), requiredGrams + uses (#304),
-        // quantityCalculated (#306) plus the rest of the contract.
+        // quantityCalculated (#306), foodId + pantryDeductedGrams + coveredByPantry (#307).
         expectFields(
           record,
           [
@@ -119,6 +121,9 @@ const ROUTES: readonly Route[] = [
             'requiredGrams',
             'uses',
             'quantityCalculated',
+            'foodId',
+            'pantryDeductedGrams',
+            'coveredByPantry',
           ],
           'ShoppingItem',
         );
@@ -126,8 +131,22 @@ const ROUTES: readonly Route[] = [
           typeof record.quantityCalculated,
           'ShoppingItem.quantityCalculated must be a boolean',
         ).toBe('boolean');
+        expect(
+          typeof record.pantryDeductedGrams,
+          'ShoppingItem.pantryDeductedGrams must be a number',
+        ).toBe('number');
+        expect(
+          typeof record.coveredByPantry,
+          'ShoppingItem.coveredByPantry must be a boolean',
+        ).toBe('boolean');
         if (record.quantityCalculated === false) {
           uncalculatedItems += 1;
+        }
+        if (record.coveredByPantry === true) {
+          coveredItems += 1;
+          expect(record.quantity, 'coveredByPantry items must have quantity 0').toBe(0);
+        } else if ((record.pantryDeductedGrams as number) > 0) {
+          discountedItems += 1;
         }
         expect(Array.isArray(record.uses), 'ShoppingItem.uses must be an array').toBe(true);
         const uses = record.uses as unknown[];
@@ -159,6 +178,14 @@ const ROUTES: readonly Route[] = [
         uncalculatedItems,
         'at least one fixture item must have quantityCalculated: false so the uncalculated badge is exercised',
       ).toBeGreaterThan(0);
+      expect(
+        discountedItems,
+        'at least one fixture item must show a partial pantry deduction (#307)',
+      ).toBeGreaterThan(0);
+      expect(
+        coveredItems,
+        'at least one fixture item must be fully covered by the pantry (#307)',
+      ).toBeGreaterThan(0);
 
       expect(Array.isArray(list.uncovered), 'ShoppingList.uncovered must be an array').toBe(true);
       const uncovered = list.uncovered as unknown[];
@@ -181,6 +208,33 @@ const ROUTES: readonly Route[] = [
         ).toBe(true);
         expect(typeof record.text, 'ShoppingUncoveredItem.text must be a string').toBe('string');
         expect((record.text as string).trim().length).toBeGreaterThan(0);
+      }
+    },
+  },
+  {
+    path: '/api/v1/shopping/pantry',
+    assert(body) {
+      expect(Array.isArray(body), 'listPantryItems() expects an array').toBe(true);
+      const entries = body as unknown[];
+      expect(entries.length, 'pantry fixture must not be empty').toBeGreaterThan(0);
+      for (const entry of entries) {
+        expect(isRecord(entry), 'each pantry entry must be an object').toBe(true);
+        expectFields(
+          entry as Record<string, unknown>,
+          [
+            'id',
+            'foodId',
+            'foodName',
+            'grams',
+            'addedOn',
+            'expiresOn',
+            'expired',
+            'source',
+            'shelfLifeDays',
+            'nonPerishable',
+          ],
+          'PantryItem',
+        );
       }
     },
   },

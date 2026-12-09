@@ -84,7 +84,17 @@ function optionsFor(
 }
 
 /** Empty string for an absent optional, so the input renders blank rather than "undefined". */
-const text = (value: number | undefined) => (value === undefined ? '' : String(value));
+const text = (value: number | null | undefined) =>
+  value === undefined || value === null ? '' : String(value);
+
+type ShelfLifeMode = '' | 'NON_PERISHABLE' | 'PERISHABLE';
+
+function initialShelfLifeMode(food: CatalogFood | undefined): ShelfLifeMode {
+  if (!food) return '';
+  if (food.nonPerishable) return 'NON_PERISHABLE';
+  if (food.shelfLifeDays != null && food.shelfLifeDays > 0) return 'PERISHABLE';
+  return '';
+}
 
 export function FoodForm({ food, groups, onCancel, onSaved }: FoodFormProps) {
   const notify = useNotify();
@@ -100,6 +110,10 @@ export function FoodForm({ food, groups, onCancel, onSaved }: FoodFormProps) {
   // question not applying to oil is an answer; not having been asked is not.
   const [preparation, setPreparation] = useState<string>(food?.preparation ?? '');
   const [unitWeightGrams, setUnitWeightGrams] = useState(text(food?.unitWeightGrams));
+  const [shelfLifeMode, setShelfLifeMode] = useState<ShelfLifeMode>(() =>
+    initialShelfLifeMode(food),
+  );
+  const [shelfLifeDays, setShelfLifeDays] = useState(text(food?.shelfLifeDays));
   const [kcal, setKcal] = useState(text(food?.kcal));
   const [proteinG, setProteinG] = useState(text(food?.proteinG));
   const [carbsG, setCarbsG] = useState(text(food?.carbsG));
@@ -147,6 +161,11 @@ export function FoodForm({ food, groups, onCancel, onSaved }: FoodFormProps) {
       primaryMacro: primaryMacro === '' ? undefined : (primaryMacro as PrimaryMacro),
       preparation: preparation === '' ? undefined : (preparation as Preparation),
       unitWeightGrams: unitWeightGrams.trim() === '' ? undefined : Number(unitWeightGrams),
+      nonPerishable: shelfLifeMode === 'NON_PERISHABLE',
+      shelfLifeDays:
+        shelfLifeMode === 'PERISHABLE' && shelfLifeDays.trim() !== ''
+          ? Number(shelfLifeDays)
+          : null,
     };
     try {
       // The food first, then its labels: a new one has no id to hang them off
@@ -265,6 +284,44 @@ export function FoodForm({ food, groups, onCancel, onSaved }: FoodFormProps) {
         <p className={styles.hint}>
           Opcional. Se usa en Compra para calcular envases vendidos por unidades (p. ej. 60 g por
           huevo).
+        </p>
+      </div>
+      <div>
+        <SelectField
+          id="food-shelf-life-mode"
+          label="Caducidad en despensa"
+          value={shelfLifeMode}
+          disabled={pending}
+          onChange={(event) => {
+            const next = event.target.value as ShelfLifeMode;
+            setShelfLifeMode(next);
+            if (next !== 'PERISHABLE') {
+              setShelfLifeDays('');
+            }
+          }}
+        >
+          <option value="">Sin definir (no se arrastra)</option>
+          <option value="NON_PERISHABLE">No caduca</option>
+          <option value="PERISHABLE">Caduca en días</option>
+        </SelectField>
+        {shelfLifeMode === 'PERISHABLE' && (
+          <TextField
+            id="food-shelf-life-days"
+            label="Duración (días)"
+            type="number"
+            min="1"
+            step="1"
+            suffix="días"
+            placeholder="Ej. 5"
+            required
+            value={shelfLifeDays}
+            disabled={pending}
+            onChange={(event) => setShelfLifeDays(event.target.value)}
+          />
+        )}
+        <p className={styles.hint}>
+          Se usa en Compra para arrastrar lo sobrante de una semana a la siguiente. Sin definir, por
+          seguridad no se arrastra.
         </p>
       </div>
 

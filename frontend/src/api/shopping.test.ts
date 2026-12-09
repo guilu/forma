@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  deletePantryItem,
   getShoppingList,
+  listPantryItems,
   listShoppingProducts,
   regenerateShoppingList,
   setItemChecked,
   updateItemQuantity,
   updateShoppingProduct,
+  upsertPantryItem,
 } from './shopping';
 import { type ApiClient } from './client';
 
@@ -92,5 +95,41 @@ describe('shopping API', () => {
       body: JSON.stringify({ quantity: 3 }),
     });
     expect(result).toBe(updated);
+  });
+
+  it('GETs, PUTs and DELETEs pantry entries (#307)', async () => {
+    const entry = {
+      id: 'p1',
+      foodId: 'whey-protein',
+      foodName: 'Whey proteína',
+      grams: 810,
+      addedOn: '2026-07-06',
+      expiresOn: null,
+      expired: false,
+      source: 'MANUAL',
+      shelfLifeDays: null,
+      nonPerishable: true,
+    };
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce([entry])
+      .mockResolvedValueOnce(entry)
+      .mockResolvedValueOnce(undefined);
+    const client: ApiClient = { baseUrl: 'http://test', request, requestBlob: vi.fn() };
+
+    expect(await listPantryItems(client)).toEqual([entry]);
+    expect(request).toHaveBeenCalledWith('/api/v1/shopping/pantry');
+
+    expect(await upsertPantryItem('whey-protein', 810, undefined, client)).toEqual(entry);
+    expect(request).toHaveBeenCalledWith('/api/v1/shopping/pantry/whey-protein', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grams: 810 }),
+    });
+
+    await deletePantryItem('whey-protein', client);
+    expect(request).toHaveBeenCalledWith('/api/v1/shopping/pantry/whey-protein', {
+      method: 'DELETE',
+    });
   });
 });

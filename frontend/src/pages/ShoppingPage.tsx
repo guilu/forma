@@ -37,14 +37,17 @@ import {
   groupItemsByCategory,
 } from './shoppingCategories';
 import {
+  formatConsumptionUnit,
   formatGeneratedAt,
   formatItemUseSlot,
+  formatPantryDeduction,
   formatPlanCoverage,
   formatWeekRange,
   groupUncoveredItems,
   totalServings,
   unitLabel,
 } from './shoppingDisplay';
+import { PantrySection } from './PantrySection';
 import styles from './ShoppingPage.module.css';
 import { euro } from '../format/measures';
 
@@ -114,6 +117,7 @@ export function ShoppingPage() {
   const [uncoveredExpanded, setUncoveredExpanded] = useState<boolean | null>(null);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
+  const [pantryRefreshKey, setPantryRefreshKey] = useState(0);
 
   function toggleExpanded(itemId: string) {
     setExpandedIds((current) => {
@@ -254,6 +258,7 @@ export function ShoppingPage() {
       setState({ status: 'ready', list: regenerated });
       setExpandedIds(new Set());
       setUncoveredExpanded(null);
+      setPantryRefreshKey((key) => key + 1);
       notify.success('Lista regenerada correctamente.');
     } catch (error) {
       setActionError(error instanceof ApiRequestError ? error.message : REGENERATE_ERROR);
@@ -321,6 +326,7 @@ export function ShoppingPage() {
         toggleExpanded,
         uncoveredExpanded,
         setUncoveredExpanded,
+        pantryRefreshKey,
       )}
       {editingItem && (
         <ProductEditModal
@@ -384,6 +390,7 @@ function renderContent(
   onToggleExpanded: (itemId: string) => void,
   uncoveredExpandedOverride: boolean | null,
   onSetUncoveredExpanded: (expanded: boolean) => void,
+  pantryRefreshKey: number,
 ) {
   if (state.status === 'loading') {
     return <LoadingState message="Cargando tu lista de compra…" />;
@@ -399,12 +406,14 @@ function renderContent(
   }
 
   const { items, budget, generatedAt, source } = state.list;
+  const itemsToBuy = items.filter((item) => !item.coveredByPantry);
+  const coveredItems = items.filter((item) => item.coveredByPantry);
   const uncovered = source === 'CATALOG' ? [] : (state.list.uncovered ?? []);
   const uncoveredGroups = groupUncoveredItems(uncovered);
   const uncoveredExpanded =
     uncoveredExpandedOverride ?? uncoveredGroups.length <= UNCOVERED_AUTO_COLLAPSE_THRESHOLD;
-  const tabs = buildCategoryTabs(items);
-  const filteredItems = filterItemsByCategory(items, selectedCategory);
+  const tabs = buildCategoryTabs(itemsToBuy);
+  const filteredItems = filterItemsByCategory(itemsToBuy, selectedCategory);
   const groups = groupItemsByCategory(filteredItems);
 
   return (
@@ -414,11 +423,15 @@ function renderContent(
           label="Productos"
           headingLevel={2}
           icon="shopping"
-          value={String(items.length)}
-          unit="productos únicos"
+          value={String(itemsToBuy.length)}
+          unit={
+            coveredItems.length > 0
+              ? `por comprar · ${coveredItems.length} en despensa`
+              : 'productos únicos'
+          }
         />
         <MetricCard
-          label="Total estimado"
+          label="Compra de esta semana"
           headingLevel={2}
           icon="goals"
           value={euro(budget.weeklyEur)}
@@ -428,6 +441,15 @@ function renderContent(
               : `~${euro(budget.monthlyEur)} / mes`
           }
         />
+        {budget.weeklyConsumptionEur != null && (
+          <MetricCard
+            label="Coste de lo que comes"
+            headingLevel={2}
+            icon="balance"
+            value={euro(budget.weeklyConsumptionEur)}
+            unit={formatConsumptionUnit(budget.consumptionOmittedItems)}
+          />
+        )}
         {/* "Porciones" aggregate tile (FOR-164 mockup): sums the per-item
             servings the backend returns, skipping non-food items
             (`servings: null`) rather than fabricating a figure. */}
@@ -542,6 +564,11 @@ function renderContent(
             </Button>
           }
         />
+      ) : itemsToBuy.length === 0 ? (
+        <EmptyState
+          title="Esta semana todo está cubierto por la despensa."
+          description="No necesitas comprar ningún envase nuevo; puedes revisar los usos del plan más abajo."
+        />
       ) : filteredItems.length === 0 ? (
         <EmptyState variant="filtered" title="No hay artículos en esta categoría." />
       ) : (
@@ -585,6 +612,7 @@ function renderContent(
                   const uses = item.uses ?? [];
                   const hasUses = uses.length > 0;
                   const isUncalculated = item.quantityCalculated === false;
+                  const pantryLabel = formatPantryDeduction(item.pantryDeductedGrams);
                   const coverageSummary = hasUses ? formatPlanCoverage(item) : null;
                   const isExpanded = hasUses && expandedIds.has(item.id);
                   const usesPanelId = `shopping-item-uses-${item.id}`;
@@ -599,6 +627,11 @@ function renderContent(
                             >
                               {item.productName}
                             </span>
+                            {pantryLabel && (
+                              <Badge tone="accent" className={styles.pantryBadge}>
+                                {pantryLabel}
+                              </Badge>
+                            )}
                             {isUncalculated && (
                               <Badge tone="warning" className={styles.uncalculatedBadge}>
                                 Cantidad sin calcular
@@ -755,6 +788,84 @@ function renderContent(
           ))}
         </Card>
       )}
+
+      {coveredItems.length > 0 && (
+        <Card className={styles.coveredCard}>
+          <section aria-labelledby="shopping-covered-heading" className={styles.coveredSection}>
+            <div className={styles.coveredHeader}>
+              <Icon name="checkCircle" size={18} className={styles.coveredIcon} />
+              <h2 id="shopping-covered-heading" className={styles.coveredHeading}>
+                Cubierto por la despensa
+              </h2>
+              <span className={styles.coveredCount}>
+                {coveredItems.length === 1 ? '1 artículo' : `${coveredItems.length} artículos`}
+              </span>
+            </div>
+            <ul className={styles.items}>
+              {coveredItems.map((item) => {
+                const uses = item.uses ?? [];
+                const hasUses = uses.length > 0;
+                const pantryLabel = formatPantryDeduction(item.pantryDeductedGrams);
+                const coverageSummary = hasUses ? formatPlanCoverage(item) : null;
+                const isExpanded = hasUses && expandedIds.has(item.id);
+                const usesPanelId = `shopping-item-uses-${item.id}`;
+                return (
+                  <li key={item.id} className={styles.coveredRow}>
+                    <span className={styles.product}>
+                      <ProductThumb imageUrl={item.imageUrl} />
+                      <span className={styles.productText}>
+                        <span className={styles.productNameRow}>
+                          <span className={styles.productName}>{item.productName}</span>
+                          <Badge tone="accent" className={styles.pantryBadge}>
+                            {pantryLabel ?? 'Cubierto por la despensa'}
+                          </Badge>
+                        </span>
+                        {hasUses && coverageSummary && (
+                          <button
+                            type="button"
+                            className={styles.usesToggle}
+                            aria-expanded={isExpanded}
+                            aria-controls={usesPanelId}
+                            onClick={() => onToggleExpanded(item.id)}
+                          >
+                            <Icon
+                              name="chevron"
+                              size={14}
+                              className={isExpanded ? styles.usesChevronOpen : styles.usesChevron}
+                            />
+                            <span>{coverageSummary}</span>
+                            <span className={styles.srOnly}> — ver usos de {item.productName}</span>
+                          </button>
+                        )}
+                      </span>
+                    </span>
+                    <span className={styles.coveredStatus}>No hay que comprar</span>
+                    {isExpanded && (
+                      <ul
+                        id={usesPanelId}
+                        className={styles.usesList}
+                        aria-label={`Usos en el plan de ${item.productName}`}
+                      >
+                        {uses.map((use, index) => (
+                          <li
+                            key={`${use.dayOfWeek}-${use.mealType}-${use.dishName ?? 'food'}-${index}`}
+                            className={styles.useRow}
+                          >
+                            <span className={styles.useSlot}>{formatItemUseSlot(use)}</span>
+                            {use.dishName && <span className={styles.useDish}>{use.dishName}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </Card>
+      )}
+
+      <PantrySection refreshKey={pantryRefreshKey} />
     </>
   );
 }

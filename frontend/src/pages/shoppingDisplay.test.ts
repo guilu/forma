@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatConsumptionUnit,
   formatItemUseSlot,
+  formatPantryDeduction,
+  formatPantryExpiry,
   formatPlanCoverage,
   formatPlanGrams,
   formatUncoveredSlot,
@@ -171,5 +174,40 @@ describe('uncovered meals display helpers (#305)', () => {
     expect(groups[1]?.slots).toEqual(['Dom · Comida']);
     expect(groups[2]?.reason).toBe('UNRESOLVED');
     expect(groups[2]?.slots).toEqual(['Dom · Cena']);
+  });
+});
+
+describe('pantry and dual budget display helpers (#307)', () => {
+  it('formats pantry deductions, covered coverage, expiry status, and consumption omissions', () => {
+    expect(formatPantryDeduction(600)).toBe('600 g en despensa');
+    expect(formatPantryDeduction(0)).toBeNull();
+    expect(formatPantryDeduction(undefined)).toBeNull();
+
+    expect(
+      formatPlanCoverage({
+        requiredGrams: 190,
+        quantity: 0,
+        packageSize: '1 kg',
+        unit: 'UD',
+        coveredByPantry: true,
+      }),
+    ).toBe('190 g pedidos · cubierto por la despensa');
+
+    expect(formatPantryExpiry({ expiresOn: null, expired: false, nonPerishable: true })).toBe(
+      'Sin caducidad',
+    );
+    expect(formatPantryExpiry({ expiresOn: null, expired: false, nonPerishable: false })).toBe(
+      'Sin caducidad definida',
+    );
+    expect(
+      formatPantryExpiry({ expiresOn: '2026-07-16', expired: false, nonPerishable: false }),
+    ).toMatch(/^Caduca el /);
+    expect(
+      formatPantryExpiry({ expiresOn: '2026-07-11', expired: true, nonPerishable: false }),
+    ).toMatch(/^Caducada \(/);
+
+    expect(formatConsumptionUnit(0)).toBe('coste real del plan semanal');
+    expect(formatConsumptionUnit(1)).toBe('coste del plan · omite 1 sin dato');
+    expect(formatConsumptionUnit(3)).toBe('coste del plan · omite 3 sin dato');
   });
 });
