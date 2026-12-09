@@ -20,17 +20,22 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 
 /**
  * Integration test for {@link JdbcShoppingListRepository} (FOR-39, FOR-108, FOR-109) against the
- * in-memory PostgreSQL-mode H2 with Flyway applied (ADR-007). Uses its own fixture (not the seed)
- * for determinism.
+ * in-memory PostgreSQL-mode H2 with Flyway applied (ADR-007). Uses its own H2 database and fixture
+ * (not the shared {@code application-test.yml} database) so clearing {@code shopping_lists} /
+ * {@code shopping_list_items} between tests never affects other {@code @SpringBootTest} classes.
  *
  * <p>FOR-145c (migration V33): {@code shopping_lists.user_id} FK-references {@code users(id)}, so
  * every call is scoped through the always-present legacy placeholder account.
  */
 @SpringBootTest
 @ActiveProfiles("test")
+@TestPropertySource(
+    properties =
+        "spring.datasource.url=jdbc:h2:mem:shopping_list_repository;MODE=PostgreSQL;DB_CLOSE_DELAY=-1")
 class JdbcShoppingListRepositoryTest {
 
   private static final String LIST_ID = "cccccccc-cccc-cccc-cccc-cccccccccccc";
