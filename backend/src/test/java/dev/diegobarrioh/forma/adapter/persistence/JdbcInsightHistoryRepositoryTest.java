@@ -41,8 +41,8 @@ class JdbcInsightHistoryRepositoryTest {
 
   @BeforeEach
   void clearTables() {
-    jdbcTemplate.update("DELETE FROM insight_history_recommendation");
-    jdbcTemplate.update("DELETE FROM insight_history");
+    jdbcTemplate.update("DELETE FROM insight_history_recommendation WHERE user_id = ?", OWNER);
+    jdbcTemplate.update("DELETE FROM insight_history WHERE user_id = ?", OWNER);
   }
 
   private static Recommendation recommendation(String message) {
@@ -135,8 +135,10 @@ class JdbcInsightHistoryRepositoryTest {
     assertThat(history.get(0).checkIn().latestWeightKg()).isEqualTo(71.0);
     assertThat(
             jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM insight_history_recommendation WHERE week_start_date = ?",
+                "SELECT COUNT(*) FROM insight_history_recommendation"
+                    + " WHERE user_id = ? AND week_start_date = ?",
                 Integer.class,
+                OWNER,
                 WEEK_2))
         .isEqualTo(2);
   }

@@ -44,7 +44,8 @@ class JdbcIntegrationRepositoryTest {
 
   @BeforeEach
   void seedTables() {
-    jdbcTemplate.update("DELETE FROM integration_connection");
+    jdbcTemplate.update(
+        "DELETE FROM integration_connection WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
     jdbcTemplate.update(
         "INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)",
@@ -55,7 +56,8 @@ class JdbcIntegrationRepositoryTest {
 
   @AfterEach
   void cleanUpOtherOwner() {
-    jdbcTemplate.update("DELETE FROM integration_connection");
+    jdbcTemplate.update(
+        "DELETE FROM integration_connection WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
   }
 

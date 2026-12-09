@@ -42,8 +42,11 @@ class JdbcGoalRepositoryTest {
 
   @BeforeEach
   void clearTables() {
-    jdbcTemplate.update("DELETE FROM goal_milestone");
-    jdbcTemplate.update("DELETE FROM goal");
+    jdbcTemplate.update(
+        "DELETE FROM goal_milestone WHERE goal_id IN (SELECT id FROM goal WHERE user_id IN (?, ?))",
+        OWNER,
+        OTHER_OWNER);
+    jdbcTemplate.update("DELETE FROM goal WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
     jdbcTemplate.update(
         "INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)",
@@ -60,8 +63,11 @@ class JdbcGoalRepositoryTest {
    */
   @AfterEach
   void cleanUpOtherOwner() {
-    jdbcTemplate.update("DELETE FROM goal_milestone");
-    jdbcTemplate.update("DELETE FROM goal");
+    jdbcTemplate.update(
+        "DELETE FROM goal_milestone WHERE goal_id IN (SELECT id FROM goal WHERE user_id IN (?, ?))",
+        OWNER,
+        OTHER_OWNER);
+    jdbcTemplate.update("DELETE FROM goal WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
   }
 

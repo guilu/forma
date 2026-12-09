@@ -40,7 +40,7 @@ class JdbcProgressPhotoRepositoryTest {
 
   @BeforeEach
   void clearTable() {
-    jdbcTemplate.update("DELETE FROM progress_photo");
+    jdbcTemplate.update("DELETE FROM progress_photo WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
     jdbcTemplate.update(
         "INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)",
@@ -57,7 +57,7 @@ class JdbcProgressPhotoRepositoryTest {
    */
   @AfterEach
   void cleanUpOtherOwner() {
-    jdbcTemplate.update("DELETE FROM progress_photo");
+    jdbcTemplate.update("DELETE FROM progress_photo WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
   }
 

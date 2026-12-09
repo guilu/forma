@@ -2,6 +2,7 @@ package dev.diegobarrioh.forma.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.diegobarrioh.forma.bootstrap.LegacyUserBootstrap;
 import dev.diegobarrioh.forma.domain.KeyNutrientTotals;
 import dev.diegobarrioh.forma.domain.MealType;
 import dev.diegobarrioh.forma.support.AuthTestSupport;
@@ -36,7 +37,8 @@ class MealLogConsumptionPersistenceTest {
 
   @BeforeEach
   void clearTable() {
-    jdbcTemplate.update("DELETE FROM meal_log_entry");
+    jdbcTemplate.update(
+        "DELETE FROM meal_log_entry WHERE user_id = ?", LegacyUserBootstrap.PLACEHOLDER_USER_ID);
     AuthTestSupport.authenticateThreadAsPlaceholderUser();
   }
 

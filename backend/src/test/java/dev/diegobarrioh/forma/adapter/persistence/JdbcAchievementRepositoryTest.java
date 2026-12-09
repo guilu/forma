@@ -40,7 +40,8 @@ class JdbcAchievementRepositoryTest {
 
   @BeforeEach
   void seedTables() {
-    jdbcTemplate.update("DELETE FROM earned_achievement");
+    jdbcTemplate.update(
+        "DELETE FROM earned_achievement WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
     jdbcTemplate.update(
         "INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)",
@@ -56,7 +57,8 @@ class JdbcAchievementRepositoryTest {
    */
   @AfterEach
   void cleanUpOtherOwner() {
-    jdbcTemplate.update("DELETE FROM earned_achievement");
+    jdbcTemplate.update(
+        "DELETE FROM earned_achievement WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
   }
 

@@ -43,7 +43,7 @@ class JdbcMealLogRepositoryTest {
 
   @BeforeEach
   void clearTable() {
-    jdbcTemplate.update("DELETE FROM meal_log_entry");
+    jdbcTemplate.update("DELETE FROM meal_log_entry WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
     jdbcTemplate.update(
         "INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)",
@@ -60,7 +60,7 @@ class JdbcMealLogRepositoryTest {
    */
   @AfterEach
   void cleanUpOtherOwner() {
-    jdbcTemplate.update("DELETE FROM meal_log_entry");
+    jdbcTemplate.update("DELETE FROM meal_log_entry WHERE user_id IN (?, ?)", OWNER, OTHER_OWNER);
     jdbcTemplate.update("DELETE FROM users WHERE id = ?", OTHER_OWNER);
   }
 
