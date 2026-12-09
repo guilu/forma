@@ -216,4 +216,72 @@ class ShoppingListTest {
           .hasMessageContaining("grams");
     }
   }
+
+  @Nested
+  class UncoveredItems {
+
+    @Test
+    void trimsMealNameAndText() {
+      ShoppingListUncoveredItem uncovered =
+          new ShoppingListUncoveredItem(
+              DayOfWeek.SUNDAY,
+              MealType.LUNCH,
+              "  Comida  ",
+              ShoppingListUncoveredReason.INSTRUCTIONS_ONLY,
+              "  Comida libre controlada  ");
+
+      assertThat(uncovered.dayOfWeek()).isEqualTo(DayOfWeek.SUNDAY);
+      assertThat(uncovered.mealType()).isEqualTo(MealType.LUNCH);
+      assertThat(uncovered.mealName()).isEqualTo("Comida");
+      assertThat(uncovered.reason()).isEqualTo(ShoppingListUncoveredReason.INSTRUCTIONS_ONLY);
+      assertThat(uncovered.text()).isEqualTo("Comida libre controlada");
+    }
+
+    @Test
+    void rejectsInvalidUncoveredItemArguments() {
+      assertThatThrownBy(
+              () ->
+                  new ShoppingListUncoveredItem(
+                      null,
+                      MealType.LUNCH,
+                      "Comida",
+                      ShoppingListUncoveredReason.INSTRUCTIONS_ONLY,
+                      "Texto"))
+          .isInstanceOf(NullPointerException.class);
+      assertThatThrownBy(
+              () ->
+                  new ShoppingListUncoveredItem(
+                      DayOfWeek.SUNDAY,
+                      null,
+                      "Comida",
+                      ShoppingListUncoveredReason.INSTRUCTIONS_ONLY,
+                      "Texto"))
+          .isInstanceOf(NullPointerException.class);
+      assertThatThrownBy(
+              () ->
+                  new ShoppingListUncoveredItem(
+                      DayOfWeek.SUNDAY,
+                      MealType.LUNCH,
+                      "  ",
+                      ShoppingListUncoveredReason.INSTRUCTIONS_ONLY,
+                      "Texto"))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("mealName");
+      assertThatThrownBy(
+              () ->
+                  new ShoppingListUncoveredItem(
+                      DayOfWeek.SUNDAY, MealType.LUNCH, "Comida", null, "Texto"))
+          .isInstanceOf(NullPointerException.class);
+      assertThatThrownBy(
+              () ->
+                  new ShoppingListUncoveredItem(
+                      DayOfWeek.SUNDAY,
+                      MealType.LUNCH,
+                      "Comida",
+                      ShoppingListUncoveredReason.UNRESOLVED,
+                      "   "))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("text");
+    }
+  }
 }

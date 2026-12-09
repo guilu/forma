@@ -8,6 +8,8 @@ import dev.diegobarrioh.forma.domain.ShoppingListItem;
 import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
+import dev.diegobarrioh.forma.domain.ShoppingListUncoveredItem;
+import dev.diegobarrioh.forma.domain.ShoppingListUncoveredReason;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
@@ -94,10 +96,10 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
   }
 
   /**
-   * Replaces the active list's items and stamps {@code week_start_date}, {@code generated_at},
-   * {@code source} and {@code source_plan_id}: deletes the existing rows and inserts fresh ones
-   * with newly generated ids, matching the "replaces items" requirement (spec.md) rather than
-   * trying to diff/merge with the previous list.
+   * Replaces the active list's items and uncovered plan entries, and stamps {@code
+   * week_start_date}, {@code generated_at}, {@code source} and {@code source_plan_id}: deletes the
+   * existing rows and inserts fresh ones with newly generated ids, matching the "replaces items"
+   * requirement (spec.md) rather than trying to diff/merge with the previous list.
    */
   @Override
   @Transactional
@@ -107,7 +109,8 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
       LocalDate weekStartDate,
       Instant generatedAt,
       ShoppingListSource source,
-      UUID sourcePlanId) {
+      UUID sourcePlanId,
+      List<ShoppingListUncoveredItem> uncovered) {
     // Sin lista activa se crea una, y ese es el arreglo. Antes se devolvía vacío, que el servicio
     // convertía en un 404: la cuenta no tenía lista, regenerar era la única forma de tenerla, y
     // regenerar exigía tener una. V23 borró las listas sembradas y nadie dejó una puerta para la
@@ -118,6 +121,7 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
             .orElseGet(
                 () -> createActiveList(userId, weekStartDate, generatedAt, source, sourcePlanId));
     jdbcTemplate.update("DELETE FROM shopping_list_items WHERE shopping_list_id = ?", listId);
+    jdbcTemplate.update("DELETE FROM shopping_list_uncovered WHERE shopping_list_id = ?", listId);
     for (ShoppingListItem item : items) {
       UUID itemId = UUID.randomUUID();
       jdbcTemplate.update(
@@ -135,6 +139,7 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
           item.servings());
       insertItemUses(itemId, item.uses());
     }
+    insertUncovered(listId, uncovered == null ? List.of() : uncovered);
     jdbcTemplate.update(
         "UPDATE shopping_lists SET week_start_date = ?, generated_at = ?, source = ?,"
             + " source_plan_id = ? WHERE id = ?",
@@ -241,6 +246,8 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
         rawItems.stream()
             .map(stored -> withUses(stored, usesByItem.getOrDefault(stored.id(), List.of())))
             .toList();
+    List<ShoppingListUncoveredItem> uncovered =
+        list.source() == ShoppingListSource.PLAN ? findUncoveredByList(listUuid) : List.of();
     return new ActiveShoppingList(
         list.id(),
         list.weekStartDate(),
@@ -249,7 +256,8 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
         items,
         list.generatedAt().toInstant(),
         list.source(),
-        list.sourcePlanId());
+        list.sourcePlanId(),
+        uncovered);
   }
 
   private Optional<StoredShoppingListItem> findItemRow(UUID userId, UUID itemUuid) {
@@ -325,6 +333,41 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
         rs.getString("meal_name"),
         rs.getString("dish_name"),
         rs.getBigDecimal("grams"));
+  }
+
+  private void insertUncovered(UUID listId, List<ShoppingListUncoveredItem> uncovered) {
+    for (int sortOrder = 0; sortOrder < uncovered.size(); sortOrder++) {
+      ShoppingListUncoveredItem entry = uncovered.get(sortOrder);
+      jdbcTemplate.update(
+          "INSERT INTO shopping_list_uncovered"
+              + " (id, shopping_list_id, day_of_week, meal_type, meal_name, reason, detail,"
+              + " sort_order)"
+              + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          UUID.randomUUID(),
+          listId,
+          entry.dayOfWeek().getValue(),
+          entry.mealType().name(),
+          entry.mealName(),
+          entry.reason().name(),
+          entry.text(),
+          sortOrder);
+    }
+  }
+
+  private List<ShoppingListUncoveredItem> findUncoveredByList(UUID listId) {
+    return jdbcTemplate.query(
+        "SELECT day_of_week, meal_type, meal_name, reason, detail"
+            + " FROM shopping_list_uncovered"
+            + " WHERE shopping_list_id = ?"
+            + " ORDER BY sort_order, day_of_week, id",
+        (rs, rowNum) ->
+            new ShoppingListUncoveredItem(
+                DayOfWeek.of(rs.getInt("day_of_week")),
+                MealType.valueOf(rs.getString("meal_type")),
+                rs.getString("meal_name"),
+                ShoppingListUncoveredReason.valueOf(rs.getString("reason")),
+                rs.getString("detail")),
+        listId);
   }
 
   private static StoredShoppingListItem withUses(

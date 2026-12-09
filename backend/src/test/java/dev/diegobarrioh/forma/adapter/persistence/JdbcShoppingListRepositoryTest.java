@@ -9,6 +9,8 @@ import dev.diegobarrioh.forma.domain.MealType;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
 import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
+import dev.diegobarrioh.forma.domain.ShoppingListUncoveredItem;
+import dev.diegobarrioh.forma.domain.ShoppingListUncoveredReason;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
@@ -389,6 +391,91 @@ class JdbcShoppingListRepositoryTest {
     assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM shopping_list_item_use", Integer.class))
+        .isZero();
+  }
+
+  @Test
+  void regeneratePersistsUncoveredEntriesInOrderReplacesOnRegenerateAndCascadesOnListDelete() {
+    LocalDate weekStart = LocalDate.of(2026, 8, 3);
+    Instant generatedAt = Instant.parse("2026-08-07T10:00:00Z");
+    List<ShoppingListUncoveredItem> uncovered =
+        List.of(
+            new ShoppingListUncoveredItem(
+                DayOfWeek.MONDAY,
+                MealType.SNACK,
+                "Merienda",
+                ShoppingListUncoveredReason.INSTRUCTIONS_WITH_ITEMS,
+                "Con una pieza de fruta. El Excel no dice cuál."),
+            new ShoppingListUncoveredItem(
+                DayOfWeek.SUNDAY,
+                MealType.LUNCH,
+                "Comida",
+                ShoppingListUncoveredReason.INSTRUCTIONS_ONLY,
+                "Comida libre controlada: una proteína, un carbohidrato y una verdura."),
+            new ShoppingListUncoveredItem(
+                DayOfWeek.SUNDAY,
+                MealType.DINNER,
+                "Cena",
+                ShoppingListUncoveredReason.UNRESOLVED,
+                "Receta no encontrada: guiso-borrado"));
+
+    ActiveShoppingList regenerated =
+        repository
+            .regenerate(
+                OWNER,
+                List.of(
+                    new ShoppingListItem(
+                        "p1", 1, new BigDecimal("2.50"), false, ShoppingUnit.UD, 1)),
+                weekStart,
+                generatedAt,
+                ShoppingListSource.PLAN,
+                null,
+                uncovered)
+            .orElseThrow();
+
+    assertThat(regenerated.uncovered()).containsExactlyElementsOf(uncovered);
+
+    ActiveShoppingList reread = repository.findActive(OWNER).orElseThrow();
+    assertThat(reread.uncovered()).containsExactlyElementsOf(uncovered);
+
+    // Regenerating from catalog clears shopping_list_uncovered.
+    ActiveShoppingList catalogList =
+        repository
+            .regenerate(
+                OWNER,
+                List.of(
+                    new ShoppingListItem(
+                        "p1", 1, new BigDecimal("2.50"), false, ShoppingUnit.UD, null)),
+                weekStart,
+                generatedAt.plusSeconds(60),
+                ShoppingListSource.CATALOG,
+                null,
+                List.of())
+            .orElseThrow();
+    assertThat(catalogList.uncovered()).isEmpty();
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM shopping_list_uncovered", Integer.class))
+        .isZero();
+
+    // ON DELETE CASCADE: deleting the parent list removes its uncovered rows.
+    repository.regenerate(
+        OWNER,
+        List.of(new ShoppingListItem("p1", 1, new BigDecimal("2.50"), false, ShoppingUnit.UD, 1)),
+        weekStart,
+        generatedAt.plusSeconds(120),
+        ShoppingListSource.PLAN,
+        null,
+        uncovered);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM shopping_list_uncovered", Integer.class))
+        .isEqualTo(3);
+    jdbcTemplate.update("DELETE FROM shopping_list_items");
+    jdbcTemplate.update("DELETE FROM shopping_lists");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM shopping_list_uncovered", Integer.class))
         .isZero();
   }
 }

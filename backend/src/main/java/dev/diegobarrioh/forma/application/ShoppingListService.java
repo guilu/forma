@@ -10,6 +10,8 @@ import dev.diegobarrioh.forma.domain.ShoppingListItem;
 import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
+import dev.diegobarrioh.forma.domain.ShoppingListUncoveredItem;
+import dev.diegobarrioh.forma.domain.ShoppingListUncoveredReason;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -176,7 +178,8 @@ public class ShoppingListService {
         active.source(),
         active.sourcePlanId(),
         sourcePlanName,
-        stale);
+        stale,
+        active.uncovered());
   }
 
   private String resolveSourcePlanName(
@@ -260,7 +263,8 @@ public class ShoppingListService {
         null,
         null,
         null,
-        false);
+        false,
+        List.of());
   }
 
   /**
@@ -302,14 +306,15 @@ public class ShoppingListService {
 
     Optional<PlannedWeekSource.ActivePlanWeek> activePlanWeek =
         plannedWeek.activePlanWeek(userId, today);
-    List<ShoppingListItem> fromPlan =
-        activePlanWeek.map(week -> itemsFromPlanDays(userId, week.days())).orElse(List.of());
-    boolean usedPlan = !fromPlan.isEmpty();
+    PlanBuild fromPlan =
+        activePlanWeek.map(week -> buildFromPlanDays(userId, week.days())).orElse(PlanBuild.EMPTY);
+    boolean usedPlan = !fromPlan.items().isEmpty();
     ShoppingListSource source = usedPlan ? ShoppingListSource.PLAN : ShoppingListSource.CATALOG;
     UUID sourcePlanId = usedPlan ? activePlanWeek.orElseThrow().plan().id() : null;
+    List<ShoppingListUncoveredItem> uncovered = usedPlan ? fromPlan.uncovered() : List.of();
     var freshItems =
         usedPlan
-            ? fromPlan
+            ? fromPlan.items()
             : productRepository.findAllByOwner(userId).stream()
                 .map(
                     product ->
@@ -322,7 +327,7 @@ public class ShoppingListService {
                             null))
                 .toList();
     listRepository
-        .regenerate(userId, freshItems, weekStartDate, generatedAt, source, sourcePlanId)
+        .regenerate(userId, freshItems, weekStartDate, generatedAt, source, sourcePlanId, uncovered)
         .orElseThrow(() -> new NotFoundException("No hay lista de compra activa"));
     return currentView();
   }
@@ -343,16 +348,41 @@ public class ShoppingListService {
    * <p>Vacío cuando no hay plan activo, y entonces quien llama se queda con el catálogo entero como
    * hasta ahora.
    */
-  private List<ShoppingListItem> itemsFromPlanDays(UUID userId, List<ResolvedDay> days) {
+  private record PlanBuild(
+      List<ShoppingListItem> items, List<ShoppingListUncoveredItem> uncovered) {
+    private static final PlanBuild EMPTY = new PlanBuild(List.of(), List.of());
+  }
+
+  private PlanBuild buildFromPlanDays(UUID userId, List<ResolvedDay> days) {
     List<ResolvedDay> orderedDays =
         days.stream().sorted(Comparator.comparingInt(ResolvedDay::dayNumber)).toList();
     Map<String, BigDecimal> gramsByFood = new LinkedHashMap<>();
     Map<String, List<ShoppingListItemUse>> usesByFood = new LinkedHashMap<>();
+    List<ShoppingListUncoveredItem> uncovered = new ArrayList<>();
     for (ResolvedDay day : orderedDays) {
       DayOfWeek dayOfWeek = DayOfWeek.of(day.dayNumber());
       for (ResolvedMeal meal : day.meals()) {
         String mealName = resolveMealName(meal);
+        if (meal.instructions() != null && !meal.instructions().isBlank()) {
+          ShoppingListUncoveredReason reason =
+              meal.items().isEmpty()
+                  ? ShoppingListUncoveredReason.INSTRUCTIONS_ONLY
+                  : ShoppingListUncoveredReason.INSTRUCTIONS_WITH_ITEMS;
+          uncovered.add(
+              new ShoppingListUncoveredItem(
+                  dayOfWeek, meal.mealType(), mealName, reason, meal.instructions().trim()));
+        }
         for (ResolvedItem item : meal.items()) {
+          if (item.unresolved() != null && !item.unresolved().isBlank()) {
+            uncovered.add(
+                new ShoppingListUncoveredItem(
+                    dayOfWeek,
+                    meal.mealType(),
+                    mealName,
+                    ShoppingListUncoveredReason.UNRESOLVED,
+                    unresolvedText(item)));
+            continue;
+          }
           String dishName =
               item.foodId() == null && item.label() != null && !item.label().isBlank()
                   ? item.label().trim()
@@ -375,7 +405,7 @@ public class ShoppingListService {
       }
     }
     if (gramsByFood.isEmpty()) {
-      return List.of();
+      return PlanBuild.EMPTY;
     }
 
     Map<String, CatalogStoreProduct> catalogByFood = new LinkedHashMap<>();
@@ -451,7 +481,14 @@ public class ShoppingListService {
                   weeklyServings,
                   uses));
         });
-    return items;
+    return new PlanBuild(items, uncovered);
+  }
+
+  private static String unresolvedText(ResolvedItem item) {
+    String ref = item.unresolved().trim();
+    return item.foodId() == null
+        ? "Receta no encontrada: " + ref
+        : "Alimento no encontrado: " + ref;
   }
 
   private static String resolveMealName(ResolvedMeal meal) {

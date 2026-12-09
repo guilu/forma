@@ -12,6 +12,8 @@ import dev.diegobarrioh.forma.domain.ShoppingListItem;
 import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
+import dev.diegobarrioh.forma.domain.ShoppingListUncoveredItem;
+import dev.diegobarrioh.forma.domain.ShoppingListUncoveredReason;
 import dev.diegobarrioh.forma.domain.ShoppingProduct;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
@@ -459,6 +461,7 @@ class ShoppingListServiceTest {
     private Instant generatedAt = GENERATED_AT;
     private ShoppingListSource source = ShoppingListSource.CATALOG;
     private UUID sourcePlanId = null;
+    private List<ShoppingListUncoveredItem> uncovered = List.of();
 
     // Mutable "persisted" items, keyed by id, so regenerate/updateQuantity/setChecked/findItem all
     // behave like a real store (subsequent findActive()/findItem() reflect prior writes), mirroring
@@ -510,7 +513,8 @@ class ShoppingListServiceTest {
               items,
               generatedAt,
               source,
-              sourcePlanId));
+              sourcePlanId,
+              uncovered));
     }
 
     @Override
@@ -540,7 +544,8 @@ class ShoppingListServiceTest {
         LocalDate newWeekStartDate,
         Instant newGeneratedAt,
         ShoppingListSource newSource,
-        UUID newSourcePlanId) {
+        UUID newSourcePlanId,
+        List<ShoppingListUncoveredItem> newUncovered) {
       // Regenerar CREA la lista cuando no hay ninguna, igual que el adaptador JDBC: era la única
       // puerta a la primera lista y estaba cerrada por dentro.
       this.hasActiveList = true;
@@ -554,6 +559,7 @@ class ShoppingListServiceTest {
       this.generatedAt = newGeneratedAt;
       this.source = newSource;
       this.sourcePlanId = newSourcePlanId;
+      this.uncovered = newUncovered == null ? List.of() : List.copyOf(newUncovered);
       return findActive(userId);
     }
 
@@ -1459,6 +1465,7 @@ class ShoppingListServiceTest {
     ShoppingListView view = service.regenerate();
 
     assertThat(view.source()).isEqualTo(ShoppingListSource.CATALOG);
+    assertThat(view.uncovered()).isEmpty();
     assertThat(view.items())
         .isNotEmpty()
         .allSatisfy(
@@ -1466,6 +1473,201 @@ class ShoppingListServiceTest {
               assertThat(entry.uses()).isEmpty();
               assertThat(entry.requiredGrams()).isNull();
             });
+  }
+
+  @Test
+  void surfacesInstructionsOnlyInstructionsWithItemsAndUnresolvedEntriesWithoutAddingCost() {
+    ResolvedDay sunday =
+        new ResolvedDay(
+            NutritionDayType.STRENGTH,
+            1,
+            7,
+            null,
+            null,
+            MacroTargets.none(),
+            new NutritionTotals(0, 0, 0, 0),
+            null,
+            List.of(
+                new ResolvedMeal(
+                    UUID.randomUUID(),
+                    MealType.LUNCH,
+                    "Comida",
+                    null,
+                    false,
+                    "Comida libre controlada: una proteína, un carbohidrato y una verdura.",
+                    MacroTargets.none(),
+                    new NutritionTotals(0, 0, 0, 0),
+                    List.of()),
+                new ResolvedMeal(
+                    UUID.randomUUID(),
+                    MealType.DINNER,
+                    "Cena",
+                    null,
+                    false,
+                    "Pescado o huevos, a elegir.",
+                    MacroTargets.none(),
+                    new NutritionTotals(0, 0, 0, 0),
+                    List.of(
+                        new ResolvedItem(
+                            "oats",
+                            "Avena",
+                            100,
+                            new NutritionTotals(0, 0, 0, 0),
+                            false,
+                            null,
+                            null)))));
+    ResolvedDay monday =
+        new ResolvedDay(
+            NutritionDayType.RUNNING,
+            1,
+            1,
+            null,
+            null,
+            MacroTargets.none(),
+            new NutritionTotals(0, 0, 0, 0),
+            null,
+            List.of(
+                new ResolvedMeal(
+                    UUID.randomUUID(),
+                    MealType.SNACK,
+                    "Merienda",
+                    null,
+                    false,
+                    "Con una pieza de fruta. El Excel no dice cuál.",
+                    MacroTargets.none(),
+                    new NutritionTotals(0, 0, 0, 0),
+                    List.of(
+                        new ResolvedItem(
+                            "oats",
+                            "Avena",
+                            100,
+                            new NutritionTotals(0, 0, 0, 0),
+                            false,
+                            null,
+                            null))),
+                new ResolvedMeal(
+                    UUID.randomUUID(),
+                    MealType.DINNER,
+                    "Cena",
+                    null,
+                    false,
+                    null,
+                    MacroTargets.none(),
+                    new NutritionTotals(0, 0, 0, 0),
+                    List.of(
+                        new ResolvedItem(
+                            null,
+                            "receta-borrada",
+                            0,
+                            new NutritionTotals(0, 0, 0, 0),
+                            false,
+                            null,
+                            "receta-borrada"),
+                        new ResolvedItem(
+                            "alimento-borrado",
+                            "alimento-borrado",
+                            0,
+                            new NutritionTotals(0, 0, 0, 0),
+                            false,
+                            null,
+                            "alimento-borrado")))));
+
+    CatalogStoreProduct oatsProduct =
+        catalogProductFor("mercadona-oats", "oats", "500", "G", "1.55");
+    FakeProductRepository oatsProducts =
+        new FakeProductRepository("oats", true, new BigDecimal("1.55"), "mercadona-oats");
+
+    // Baseline plan with ONLY the 200 g of oats and zero uncovered entries.
+    ShoppingListService baselineSvc =
+        new ShoppingListService(
+            new FakeListRepository(),
+            oatsProducts,
+            new ShoppingBudgetService(oatsProducts, () -> USER_ID),
+            () -> USER_ID,
+            new SingleProductCatalog(oatsProduct),
+            new FakePlannedWeekSource(
+                new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan base", GENERATED_AT),
+                List.of(dayEating("oats", 200))));
+    ShoppingListView baseline = baselineSvc.regenerate();
+
+    // Plan with the same 200 g of oats PLUS instructions-only, instructions-with-items, and
+    // unresolved recipe/food lines (passed out of day order to verify Monday..Sunday sorting).
+    ShoppingListService withUncoveredSvc =
+        new ShoppingListService(
+            new FakeListRepository(),
+            oatsProducts,
+            new ShoppingBudgetService(oatsProducts, () -> USER_ID),
+            () -> USER_ID,
+            new SingleProductCatalog(oatsProduct),
+            new FakePlannedWeekSource(
+                new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan con huecos", GENERATED_AT),
+                List.of(sunday, monday)));
+    ShoppingListView withUncovered = withUncoveredSvc.regenerate();
+
+    assertThat(withUncovered.items()).hasSize(1);
+    assertThat(withUncovered.uncovered())
+        .containsExactly(
+            new ShoppingListUncoveredItem(
+                DayOfWeek.MONDAY,
+                MealType.SNACK,
+                "Merienda",
+                ShoppingListUncoveredReason.INSTRUCTIONS_WITH_ITEMS,
+                "Con una pieza de fruta. El Excel no dice cuál."),
+            new ShoppingListUncoveredItem(
+                DayOfWeek.MONDAY,
+                MealType.DINNER,
+                "Cena",
+                ShoppingListUncoveredReason.UNRESOLVED,
+                "Receta no encontrada: receta-borrada"),
+            new ShoppingListUncoveredItem(
+                DayOfWeek.MONDAY,
+                MealType.DINNER,
+                "Cena",
+                ShoppingListUncoveredReason.UNRESOLVED,
+                "Alimento no encontrado: alimento-borrado"),
+            new ShoppingListUncoveredItem(
+                DayOfWeek.SUNDAY,
+                MealType.LUNCH,
+                "Comida",
+                ShoppingListUncoveredReason.INSTRUCTIONS_ONLY,
+                "Comida libre controlada: una proteína, un carbohidrato y una verdura."),
+            new ShoppingListUncoveredItem(
+                DayOfWeek.SUNDAY,
+                MealType.DINNER,
+                "Cena",
+                ShoppingListUncoveredReason.INSTRUCTIONS_WITH_ITEMS,
+                "Pescado o huevos, a elegir."));
+
+    // Ningún aviso aporta coste al presupuesto.
+    assertThat(withUncovered.budget().weeklyEur())
+        .isEqualByComparingTo(baseline.budget().weeklyEur())
+        .isEqualByComparingTo("1.55");
+    assertThat(withUncovered.budget().monthlyEur())
+        .isEqualByComparingTo(baseline.budget().monthlyEur());
+  }
+
+  @Test
+  void rejectsUncoveredEntriesOnCatalogActiveShoppingList() {
+    assertThatThrownBy(
+            () ->
+                new ActiveShoppingList(
+                    "list1",
+                    LocalDate.of(2026, 7, 6),
+                    ShoppingListStatus.ACTIVE,
+                    null,
+                    List.of(),
+                    GENERATED_AT,
+                    ShoppingListSource.CATALOG,
+                    null,
+                    List.of(
+                        new ShoppingListUncoveredItem(
+                            DayOfWeek.SUNDAY,
+                            MealType.LUNCH,
+                            "Comida",
+                            ShoppingListUncoveredReason.INSTRUCTIONS_ONLY,
+                            "Comida libre"))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("uncovered");
   }
 
   private static final class FakePlannedWeekSource implements PlannedWeekSource {
