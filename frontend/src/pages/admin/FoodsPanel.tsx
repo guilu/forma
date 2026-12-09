@@ -86,6 +86,16 @@ const detailsWith = (
     label: 'Peso por unidad',
     value: (food) => (food.unitWeightGrams ? `${food.unitWeightGrams} g` : '—'),
   },
+  {
+    glyph: '⏳',
+    label: 'Caducidad',
+    value: (food) =>
+      food.nonPerishable
+        ? 'No caduca'
+        : food.shelfLifeDays
+          ? `${food.shelfLifeDays} días`
+          : 'Sin definir',
+  },
   { glyph: '🍞', label: 'HC (hidratos)', value: (food) => `${food.carbsG} g` },
   { glyph: '🥩', label: 'Proteínas', value: (food) => `${food.proteinG} g` },
   { glyph: '💧', label: 'Grasa', value: (food) => `${food.fatG} g` },

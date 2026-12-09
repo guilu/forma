@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AdminPage } from '../AdminPage';
 import { NotificationProvider } from '../../components/NotificationProvider';
-import { listFoods, type CatalogFood } from '../../api/foods';
+import { listFoods, updateFood, type CatalogFood } from '../../api/foods';
 import {
   createStoreProduct,
   listStoreProducts,
@@ -210,5 +210,35 @@ describe('AdminPage — importing a store product for a food', () => {
     // Named, not coded: the message is built at render time, so it picks up the
     // chain's name as soon as the store list lands.
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/Mercadona/));
+  });
+
+  it('edits shelf life in days or non-perishable mode on a food (#307)', async () => {
+    const updateFoodMock = vi.mocked(updateFood);
+    updateFoodMock.mockReset();
+    updateFoodMock.mockResolvedValue({ ...oats, shelfLifeDays: 5, nonPerishable: false });
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <NotificationProvider>
+          <AdminPage />
+        </NotificationProvider>
+      </MemoryRouter>,
+    );
+    await screen.findByText('Copos de avena');
+    await user.click(screen.getByRole('button', { name: 'Editar Copos de avena' }));
+
+    const form = await screen.findByRole('dialog', { name: 'Editar Copos de avena' });
+    await user.selectOptions(within(form).getByLabelText('Caducidad en despensa'), 'PERISHABLE');
+    const daysInput = within(form).getByLabelText('Duración (días)');
+    await user.type(daysInput, '5');
+    await user.click(within(form).getByRole('button', { name: 'Guardar' }));
+
+    await waitFor(() =>
+      expect(updateFoodMock).toHaveBeenCalledWith(
+        'oats',
+        expect.objectContaining({ nonPerishable: false, shelfLifeDays: 5 }),
+      ),
+    );
   });
 });

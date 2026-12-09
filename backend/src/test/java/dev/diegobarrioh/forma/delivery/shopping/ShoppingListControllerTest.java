@@ -90,9 +90,18 @@ class ShoppingListControllerTest {
                         MealType.BREAKFAST,
                         "Desayuno",
                         "Bol de avena y proteína",
-                        new BigDecimal("600.0"))))),
+                        new BigDecimal("600.0"))),
+                true,
+                "oats",
+                new BigDecimal("200.0"),
+                false)),
         new ShoppingBudget(
-            new BigDecimal("24.60"), new BigDecimal("106.52"), new BigDecimal("120.00"), false),
+            new BigDecimal("24.60"),
+            new BigDecimal("106.52"),
+            new BigDecimal("120.00"),
+            false,
+            new BigDecimal("19.80"),
+            1),
         GENERATED_AT,
         ShoppingListSource.PLAN,
         PLAN_ID,
@@ -130,6 +139,9 @@ class ShoppingListControllerTest {
         .andExpect(jsonPath("$.items[0].productUrl").value("https://tienda.mercadona.es/p1"))
         .andExpect(jsonPath("$.items[0].requiredGrams").value(680.0))
         .andExpect(jsonPath("$.items[0].quantityCalculated").value(true))
+        .andExpect(jsonPath("$.items[0].foodId").value("oats"))
+        .andExpect(jsonPath("$.items[0].pantryDeductedGrams").value(200.0))
+        .andExpect(jsonPath("$.items[0].coveredByPantry").value(false))
         .andExpect(jsonPath("$.items[0].uses[0].dayOfWeek").value("MONDAY"))
         .andExpect(jsonPath("$.items[0].uses[0].mealType").value("BREAKFAST"))
         .andExpect(jsonPath("$.items[0].uses[0].mealName").value("Desayuno"))
@@ -148,7 +160,9 @@ class ShoppingListControllerTest {
         .andExpect(jsonPath("$.budget.weeklyEur").value(24.60))
         .andExpect(jsonPath("$.budget.monthlyEur").value(106.52))
         .andExpect(jsonPath("$.budget.weeklyThresholdEur").value(120.00))
-        .andExpect(jsonPath("$.budget.overThreshold").value(false));
+        .andExpect(jsonPath("$.budget.overThreshold").value(false))
+        .andExpect(jsonPath("$.budget.weeklyConsumptionEur").value(19.80))
+        .andExpect(jsonPath("$.budget.consumptionOmittedItems").value(1));
   }
 
   @Test

@@ -50,7 +50,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class JdbcShoppingListRepository implements ShoppingListRepository {
 
   private static final String ITEM_COLUMNS =
-      "id, product_id, quantity, estimated_cost_eur, checked, unit, servings, quantity_calculated";
+      "id, product_id, quantity, estimated_cost_eur, checked, unit, servings, quantity_calculated,"
+          + " food_id, pantry_deducted_grams";
 
   private static final RowMapper<StoredShoppingListItem> ITEM_MAPPER =
       (rs, rowNum) ->
@@ -64,7 +65,9 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
                   ShoppingUnit.valueOf(rs.getString("unit")),
                   readNullableInt(rs, "servings"),
                   List.of(),
-                  rs.getBoolean("quantity_calculated")));
+                  rs.getBoolean("quantity_calculated"),
+                  rs.getString("food_id"),
+                  rs.getBigDecimal("pantry_deducted_grams")));
 
   private final JdbcTemplate jdbcTemplate;
 
@@ -129,8 +132,8 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
       jdbcTemplate.update(
           "INSERT INTO shopping_list_items"
               + " (id, shopping_list_id, product_id, quantity, estimated_cost_eur, checked, unit,"
-              + " servings, quantity_calculated)"
-              + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+              + " servings, quantity_calculated, food_id, pantry_deducted_grams)"
+              + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
           itemId,
           listId,
           item.productId(),
@@ -139,7 +142,9 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
           item.checked(),
           item.unit().name(),
           item.servings(),
-          item.quantityCalculated());
+          item.quantityCalculated(),
+          item.foodId(),
+          item.pantryDeductedGrams());
       insertItemUses(itemId, item.uses());
     }
     insertUncovered(listId, uncovered == null ? List.of() : uncovered);
@@ -387,7 +392,9 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
             item.unit(),
             item.servings(),
             uses,
-            item.quantityCalculated()));
+            item.quantityCalculated(),
+            item.foodId(),
+            item.pantryDeductedGrams()));
   }
 
   private static OffsetDateTime toOffsetDateTime(Instant instant) {

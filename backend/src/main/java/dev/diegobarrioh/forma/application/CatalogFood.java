@@ -1,5 +1,6 @@
 package dev.diegobarrioh.forma.application;
 
+import dev.diegobarrioh.forma.domain.FoodShelfLife;
 import dev.diegobarrioh.forma.domain.Preparation;
 import dev.diegobarrioh.forma.domain.PrimaryMacro;
 import java.math.BigDecimal;
@@ -30,6 +31,10 @@ import java.math.BigDecimal;
  * @param preparation whether macros are raw, cooked or as-is, or {@code null} when undecided
  * @param unitWeightGrams approximate weight of one physical unit in grams (e.g. 60 g per egg), or
  *     {@code null} when not applicable or unknown (V75, issue #306)
+ * @param shelfLifeDays shelf life in days for perishable foods, or {@code null} when non-perishable
+ *     or unknown (V76, issue #307)
+ * @param nonPerishable whether this food does not expire in the pantry (V76, issue #307); {@code
+ *     false} with {@code shelfLifeDays == null} means unknown (conservative: does not carry over)
  */
 public record CatalogFood(
     String id,
@@ -46,7 +51,45 @@ public record CatalogFood(
     String foodGroupId,
     PrimaryMacro primaryMacro,
     Preparation preparation,
-    BigDecimal unitWeightGrams) {
+    BigDecimal unitWeightGrams,
+    Integer shelfLifeDays,
+    boolean nonPerishable) {
+
+  public CatalogFood(
+      String id,
+      String name,
+      BigDecimal servingSizeG,
+      int kcal,
+      BigDecimal proteinG,
+      BigDecimal carbsG,
+      BigDecimal fatG,
+      BigDecimal fiberG,
+      BigDecimal sugarsG,
+      BigDecimal sodiumMg,
+      BigDecimal saturatedFatG,
+      String foodGroupId,
+      PrimaryMacro primaryMacro,
+      Preparation preparation,
+      BigDecimal unitWeightGrams) {
+    this(
+        id,
+        name,
+        servingSizeG,
+        kcal,
+        proteinG,
+        carbsG,
+        fatG,
+        fiberG,
+        sugarsG,
+        sodiumMg,
+        saturatedFatG,
+        foodGroupId,
+        primaryMacro,
+        preparation,
+        unitWeightGrams,
+        null,
+        false);
+  }
 
   public CatalogFood(
       String id,
@@ -78,6 +121,13 @@ public record CatalogFood(
         foodGroupId,
         primaryMacro,
         preparation,
-        null);
+        null,
+        null,
+        false);
+  }
+
+  /** Shelf-life policy in the pantry domain vocabulary (issue #307). */
+  public FoodShelfLife shelfLife() {
+    return FoodShelfLife.from(nonPerishable, shelfLifeDays);
   }
 }

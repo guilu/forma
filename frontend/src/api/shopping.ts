@@ -68,14 +68,41 @@ export interface ShoppingItem {
    * «Cantidad sin calcular».
    */
   readonly quantityCalculated?: boolean;
+  /** Identificador del alimento del catálogo cuando proviene del plan o producto enlazado (#307). */
+  readonly foodId?: string | null;
+  /** Gramos descontados de la despensa no caducada al generar esta lista (#307). */
+  readonly pantryDeductedGrams?: number;
+  /** Verdadero cuando la despensa cubre toda la necesidad semanal (`quantity === 0`, #307). */
+  readonly coveredByPantry?: boolean;
 }
 
-/** Weekly + monthly budget. */
+/** Weekly + monthly budget, separating weekly purchase from real weekly plan consumption (#307). */
 export interface ShoppingBudget {
   readonly weeklyEur: number;
   readonly monthlyEur: number;
   readonly weeklyThresholdEur?: number;
   readonly overThreshold?: boolean;
+  /** «Coste de lo que comes esta semana» (coste real del plan); nulo si no hay consumo calculable. */
+  readonly weeklyConsumptionEur?: number | null;
+  /** Artículos del plan omitidos del coste real por falta de precio o envase convertible. */
+  readonly consumptionOmittedItems?: number;
+}
+
+/** Origen de una existencia en despensa (#307). */
+export type PantryItemSource = 'AUTO' | 'MANUAL';
+
+/** Existencia de un alimento en la despensa del usuario (#307). */
+export interface PantryItem {
+  readonly id: string;
+  readonly foodId: string;
+  readonly foodName: string;
+  readonly grams: number;
+  readonly addedOn: string;
+  readonly expiresOn: string | null;
+  readonly expired: boolean;
+  readonly source: PantryItemSource;
+  readonly shelfLifeDays: number | null;
+  readonly nonPerishable: boolean;
 }
 
 /** De dónde salió la lista de la compra: del plan nutricional activo o del catálogo completo. */
@@ -214,6 +241,33 @@ export function updateShoppingProduct(
 /** Removes an item from the active shopping list (e.g. already in pantry). */
 export function deleteShoppingItem(itemId: string, client: ApiClient = apiClient): Promise<void> {
   return client.request<void>(`/api/v1/shopping/list/items/${encodeURIComponent(itemId)}`, {
+    method: 'DELETE',
+  });
+}
+
+/** Lists the caller's current pantry entries (#307). */
+export function listPantryItems(client: ApiClient = apiClient): Promise<PantryItem[]> {
+  return client.request<PantryItem[]>('/api/v1/shopping/pantry');
+}
+
+/** Adds or manually corrects a food's grams in the caller's pantry (#307). */
+export function upsertPantryItem(
+  foodId: string,
+  grams: number,
+  addedOn?: string,
+  client: ApiClient = apiClient,
+): Promise<PantryItem> {
+  const payload = addedOn ? { grams, addedOn } : { grams };
+  return client.request<PantryItem>(`/api/v1/shopping/pantry/${encodeURIComponent(foodId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Deletes a food from the caller's pantry (#307). */
+export function deletePantryItem(foodId: string, client: ApiClient = apiClient): Promise<void> {
+  return client.request<void>(`/api/v1/shopping/pantry/${encodeURIComponent(foodId)}`, {
     method: 'DELETE',
   });
 }

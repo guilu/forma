@@ -49,6 +49,7 @@ public class CatalogFoodService {
       throw new ConflictException("Ya existe un alimento con ese identificador: " + food.id());
     }
     requireKnownFoodGroup(food.foodGroupId());
+    requireValidShelfLife(food);
     CatalogFood stored = withPrimaryMacro(food);
     repository.insert(stored);
     writeDefaultServing(stored);
@@ -66,6 +67,7 @@ public class CatalogFoodService {
   public CatalogFood update(String id, CatalogFood food) {
     getById(id);
     requireKnownFoodGroup(food.foodGroupId());
+    requireValidShelfLife(food);
     CatalogFood stored =
         new CatalogFood(
             id,
@@ -82,7 +84,9 @@ public class CatalogFoodService {
             food.foodGroupId(),
             food.primaryMacro(),
             food.preparation(),
-            food.unitWeightGrams());
+            food.unitWeightGrams(),
+            food.shelfLifeDays(),
+            food.nonPerishable());
     CatalogFood classified = withPrimaryMacro(stored);
     repository.update(classified);
     writeDefaultServing(classified);
@@ -114,6 +118,16 @@ public class CatalogFoodService {
   private void requireKnownFoodGroup(String foodGroupId) {
     if (foodGroupId != null && groups.find(foodGroupId).isEmpty()) {
       throw new ValidationException("No existe el grupo de alimentos: " + foodGroupId);
+    }
+  }
+
+  private void requireValidShelfLife(CatalogFood food) {
+    if (food.shelfLifeDays() != null && food.shelfLifeDays() <= 0) {
+      throw new ValidationException("La duración en días debe ser mayor que cero.");
+    }
+    if (food.nonPerishable() && food.shelfLifeDays() != null) {
+      throw new ValidationException(
+          "Un alimento que no caduca no puede tener duración en días a la vez.");
     }
   }
 
@@ -153,7 +167,9 @@ public class CatalogFoodService {
         food.foodGroupId(),
         dominant,
         food.preparation(),
-        food.unitWeightGrams());
+        food.unitWeightGrams(),
+        food.shelfLifeDays(),
+        food.nonPerishable());
   }
 
   private static Double toDouble(java.math.BigDecimal value) {

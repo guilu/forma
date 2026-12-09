@@ -125,6 +125,34 @@ class ShoppingListTest {
     }
 
     @Test
+    void allowsZeroQuantityWhenCoveredByPantry() {
+      ShoppingListItem covered =
+          new ShoppingListItem(
+              "p1",
+              0,
+              BigDecimal.ZERO,
+              false,
+              ShoppingUnit.UD,
+              3,
+              List.of(
+                  new ShoppingListItemUse(
+                      DayOfWeek.MONDAY,
+                      MealType.BREAKFAST,
+                      "Desayuno",
+                      null,
+                      new BigDecimal("190"))),
+              true,
+              "whey-protein",
+              new BigDecimal("190"));
+
+      assertThat(covered.isCoveredByPantry()).isTrue();
+      assertThat(covered.quantity()).isZero();
+      assertThat(covered.foodId()).isEqualTo("whey-protein");
+      assertThat(covered.pantryDeductedGrams()).isEqualByComparingTo("190.0");
+      assertThat(covered.withChecked(false).isCoveredByPantry()).isTrue();
+    }
+
+    @Test
     void rejectsNegativeCost() {
       assertThatThrownBy(
               () ->

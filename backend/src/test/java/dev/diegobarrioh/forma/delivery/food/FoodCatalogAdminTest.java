@@ -155,4 +155,63 @@ class FoodCatalogAdminTest {
                 .with(csrf()))
         .andExpect(status().isNoContent());
   }
+
+  @Test
+  void adminPersistsAndValidatesShelfLifeFields() throws Exception {
+    String perishable =
+        """
+        {
+          "id": "pantry-shelf-test",
+          "name": "Fresa de prueba",
+          "kcal": 32,
+          "proteinG": 0.7,
+          "carbsG": 7.7,
+          "fatG": 0.3,
+          "shelfLifeDays": 4,
+          "nonPerishable": false
+        }
+        """;
+    mockMvc
+        .perform(
+            post(PATH)
+                .with(asAdmin(SOMEONE, "admin@forma.test"))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(perishable))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.shelfLifeDays").value(4))
+        .andExpect(jsonPath("$.nonPerishable").value(false));
+
+    String nonPerishable =
+        perishable
+            .replace("\"shelfLifeDays\": 4,", "\"shelfLifeDays\": null,")
+            .replace("\"nonPerishable\": false", "\"nonPerishable\": true");
+    mockMvc
+        .perform(
+            put(PATH + "/pantry-shelf-test")
+                .with(asAdmin(SOMEONE, "admin@forma.test"))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(nonPerishable))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.nonPerishable").value(true));
+
+    String contradictory =
+        perishable.replace("\"nonPerishable\": false", "\"nonPerishable\": true");
+    mockMvc
+        .perform(
+            put(PATH + "/pantry-shelf-test")
+                .with(asAdmin(SOMEONE, "admin@forma.test"))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(contradictory))
+        .andExpect(status().isBadRequest());
+
+    mockMvc
+        .perform(
+            delete(PATH + "/pantry-shelf-test")
+                .with(asAdmin(SOMEONE, "admin@forma.test"))
+                .with(csrf()))
+        .andExpect(status().isNoContent());
+  }
 }

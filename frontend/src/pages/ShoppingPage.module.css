@@ -189,10 +189,62 @@
 
 /* Doubled selector so the compact badge sizing reliably beats Badge.module.css
    regardless of CSS module bundle order (docs/ui-guidelines.md). */
-.uncalculatedBadge.uncalculatedBadge {
+.uncalculatedBadge.uncalculatedBadge,
+.pantryBadge.pantryBadge {
   padding: 2px var(--space-2);
   font-size: var(--font-size-xs);
   font-weight: 600;
+}
+
+.coveredCard {
+  display: flex;
+  flex-direction: column;
+}
+
+.coveredSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.coveredHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.coveredIcon {
+  color: var(--color-accent-strong);
+  flex-shrink: 0;
+}
+
+.coveredHeading {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.coveredCount {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.coveredRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-1);
+  border-top: 1px solid var(--color-border);
+}
+
+.coveredStatus {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 .productName {
@@ -623,5 +675,10 @@
 
   .unit {
     text-align: left;
+  }
+
+  .coveredRow {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-2);
   }
 }

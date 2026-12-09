@@ -72,6 +72,17 @@ export interface CatalogFood {
    * unknown or not applicable.
    */
   readonly unitWeightGrams?: number;
+  /**
+   * Shelf life in days for perishable foods in the pantry (V76, issue #307).
+   * Absent/`null` when non-perishable or unknown.
+   */
+  readonly shelfLifeDays?: number | null;
+  /**
+   * True when the food does not expire in the pantry (V76, issue #307).
+   * `false` together with absent `shelfLifeDays` means unknown (conservative:
+   * leftovers do not carry over automatically).
+   */
+  readonly nonPerishable?: boolean;
 }
 
 /** Lists the whole catalog, ordered by id. */

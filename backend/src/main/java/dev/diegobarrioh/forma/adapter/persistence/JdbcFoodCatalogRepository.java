@@ -19,7 +19,8 @@ public class JdbcFoodCatalogRepository implements FoodCatalogRepository {
 
   private static final String COLUMNS =
       "id, name, kcal, protein_g, carbs_g, fat_g, fiber_g, sugars_g, sodium_mg,"
-          + " saturated_fat_g, food_group_id, primary_macro, preparation, unit_weight_grams";
+          + " saturated_fat_g, food_group_id, primary_macro, preparation, unit_weight_grams,"
+          + " shelf_life_days, non_perishable";
 
   /**
    * The food's own columns plus its default portion, which stopped being one of them in V49.
@@ -55,7 +56,9 @@ public class JdbcFoodCatalogRepository implements FoodCatalogRepository {
               rs.getString("preparation") == null
                   ? null
                   : Preparation.valueOf(rs.getString("preparation")),
-              rs.getBigDecimal("unit_weight_grams"));
+              rs.getBigDecimal("unit_weight_grams"),
+              readNullableInt(rs, "shelf_life_days"),
+              rs.getBoolean("non_perishable"));
 
   private final JdbcTemplate jdbcTemplate;
 
@@ -82,7 +85,7 @@ public class JdbcFoodCatalogRepository implements FoodCatalogRepository {
     jdbcTemplate.update(
         "INSERT INTO food_catalog ("
             + COLUMNS
-            + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         food.id(),
         food.name(),
         food.kcal(),
@@ -96,7 +99,9 @@ public class JdbcFoodCatalogRepository implements FoodCatalogRepository {
         food.foodGroupId(),
         name(food.primaryMacro()),
         name(food.preparation()),
-        food.unitWeightGrams());
+        food.unitWeightGrams(),
+        food.shelfLifeDays(),
+        food.nonPerishable());
   }
 
   @Override
@@ -107,7 +112,8 @@ public class JdbcFoodCatalogRepository implements FoodCatalogRepository {
             + " saturated_fat_g = ?, food_group_id = ?, primary_macro = ?,"
             // Stamped here rather than by a trigger: H2 and PostgreSQL spell those differently,
             // and this is the only place a food is ever rewritten.
-            + " preparation = ?, unit_weight_grams = ?, updated_at = CURRENT_TIMESTAMP"
+            + " preparation = ?, unit_weight_grams = ?, shelf_life_days = ?, non_perishable = ?,"
+            + " updated_at = CURRENT_TIMESTAMP"
             + " WHERE id = ?",
         food.name(),
         food.kcal(),
@@ -122,7 +128,15 @@ public class JdbcFoodCatalogRepository implements FoodCatalogRepository {
         name(food.primaryMacro()),
         name(food.preparation()),
         food.unitWeightGrams(),
+        food.shelfLifeDays(),
+        food.nonPerishable(),
         food.id());
+  }
+
+  private static Integer readNullableInt(java.sql.ResultSet rs, String column)
+      throws java.sql.SQLException {
+    int value = rs.getInt(column);
+    return rs.wasNull() ? null : value;
   }
 
   /** The stored token of an enum that may be absent — a food whose macros decide nothing. */

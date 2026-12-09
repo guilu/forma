@@ -4,6 +4,7 @@ import dev.diegobarrioh.forma.application.CatalogFood;
 import dev.diegobarrioh.forma.domain.Preparation;
 import dev.diegobarrioh.forma.domain.PrimaryMacro;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -40,7 +41,9 @@ public record FoodCatalogRequest(
     @Size(max = 32) String foodGroupId,
     PrimaryMacro primaryMacro,
     Preparation preparation,
-    @DecimalMin("0.1") BigDecimal unitWeightGrams) {
+    @DecimalMin("0.1") BigDecimal unitWeightGrams,
+    @Min(1) Integer shelfLifeDays,
+    Boolean nonPerishable) {
 
   /** Maps the request onto the application's own type. */
   public CatalogFood toCatalogFood() {
@@ -59,6 +62,8 @@ public record FoodCatalogRequest(
         foodGroupId,
         primaryMacro,
         preparation,
-        unitWeightGrams);
+        unitWeightGrams,
+        shelfLifeDays,
+        Boolean.TRUE.equals(nonPerishable));
   }
 }

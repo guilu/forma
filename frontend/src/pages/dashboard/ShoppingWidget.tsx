@@ -37,7 +37,12 @@ export function ShoppingWidget() {
     getShoppingList()
       .then((list) => {
         if (!active) return;
-        setState(list.items.length === 0 ? { status: 'empty' } : { status: 'ready', list });
+        const toBuy = list.items.filter((item) => !item.coveredByPantry);
+        setState(
+          toBuy.length === 0
+            ? { status: 'empty' }
+            : { status: 'ready', list: { ...list, items: toBuy } },
+        );
       })
       .catch(() => {
         if (active) setState({ status: 'error' });

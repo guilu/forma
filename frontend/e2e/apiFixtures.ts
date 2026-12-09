@@ -325,6 +325,57 @@ const FRUIT_MEALS: ReadonlyArray<readonly [string, string, string]> = [
   ['SUNDAY', 'MID_MORNING', 'Media mañana'],
 ];
 
+const PANTRY_ITEMS = [
+  {
+    id: 'pan-1',
+    foodId: 'whey-protein',
+    foodName: 'Whey proteína',
+    grams: 810,
+    addedOn: '2026-07-13',
+    expiresOn: null,
+    expired: false,
+    source: 'AUTO',
+    shelfLifeDays: null,
+    nonPerishable: true,
+  },
+  {
+    id: 'pan-2',
+    foodId: 'oats',
+    foodName: 'Copos de avena',
+    grams: 600,
+    addedOn: '2026-07-19',
+    expiresOn: null,
+    expired: false,
+    source: 'MANUAL',
+    shelfLifeDays: null,
+    nonPerishable: true,
+  },
+  {
+    id: 'pan-3',
+    foodId: 'fresh-cheese',
+    foodName: 'Queso fresco batido 0%',
+    grams: 300,
+    addedOn: '2026-07-13',
+    expiresOn: '2026-07-23',
+    expired: false,
+    source: 'AUTO',
+    shelfLifeDays: 10,
+    nonPerishable: false,
+  },
+  {
+    id: 'pan-4',
+    foodId: 'salad',
+    foodName: 'Ensalada preparada',
+    grams: 100,
+    addedOn: '2026-07-10',
+    expiresOn: '2026-07-15',
+    expired: true,
+    source: 'MANUAL',
+    shelfLifeDays: 5,
+    nonPerishable: false,
+  },
+];
+
 const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
   ['/api/v1/auth/me', { id: 'e2e-user', email: 'e2e@forma.test' }],
   /*
@@ -526,6 +577,8 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
         primaryMacro: 'CARBS',
         preparation: 'CRUDO',
         unitWeightGrams: null,
+        shelfLifeDays: null,
+        nonPerishable: true,
       },
       {
         id: 'eggs',
@@ -539,6 +592,38 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
         primaryMacro: 'FAT',
         preparation: 'CRUDO',
         unitWeightGrams: 60,
+        shelfLifeDays: 21,
+        nonPerishable: false,
+      },
+      {
+        id: 'whey-protein',
+        name: 'Whey proteína',
+        servingSizeG: 30,
+        kcal: 390,
+        proteinG: 78,
+        carbsG: 8,
+        fatG: 6,
+        foodGroupId: 'PROTEINA',
+        primaryMacro: 'PROTEIN',
+        preparation: 'TAL_CUAL',
+        unitWeightGrams: null,
+        shelfLifeDays: null,
+        nonPerishable: true,
+      },
+      {
+        id: 'salad',
+        name: 'Ensalada preparada',
+        servingSizeG: 150,
+        kcal: 25,
+        proteinG: 1.5,
+        carbsG: 4,
+        fatG: 0.2,
+        foodGroupId: 'VERDURA',
+        primaryMacro: 'CARBS',
+        preparation: 'TAL_CUAL',
+        unitWeightGrams: null,
+        shelfLifeDays: 5,
+        nonPerishable: false,
       },
     ],
   ],
@@ -577,6 +662,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
     },
   ],
   ['/api/v1/training/week', TRAINING_WEEK],
+  ['/api/v1/shopping/pantry', PANTRY_ITEMS],
   [
     '/api/v1/shopping/list',
     {
@@ -602,6 +688,9 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           checked: false,
           requiredGrams: 160,
           quantityCalculated: true,
+          foodId: 'tuna',
+          pantryDeductedGrams: 0,
+          coveredByPantry: false,
           uses: [
             {
               dayOfWeek: 'TUESDAY',
@@ -633,6 +722,9 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           checked: false,
           requiredGrams: 120,
           quantityCalculated: true,
+          foodId: 'almonds-walnuts',
+          pantryDeductedGrams: 0,
+          coveredByPantry: false,
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -678,6 +770,9 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           checked: false,
           requiredGrams: 600,
           quantityCalculated: true,
+          foodId: 'egg-whites',
+          pantryDeductedGrams: 0,
+          coveredByPantry: false,
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -716,6 +811,9 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           checked: false,
           requiredGrams: 450,
           quantityCalculated: true,
+          foodId: 'salad',
+          pantryDeductedGrams: 0,
+          coveredByPantry: false,
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -743,38 +841,41 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
         {
           id: 's5',
           productId: 'p5',
-          productName: 'Spaghetti integral Hacendado',
+          productName: 'Copos de avena Brüggen',
           category: 'CEREALES_Y_LEGUMBRES',
           quantity: 1,
           catalogued: true,
           unit: 'UD',
           servings: 3,
-          packageSize: '500 g',
+          packageSize: '800 g',
           estimatedCostEur: 1.45,
           checked: false,
-          requiredGrams: 320,
+          requiredGrams: 900,
           quantityCalculated: true,
+          foodId: 'oats',
+          pantryDeductedGrams: 600,
+          coveredByPantry: false,
           uses: [
             {
               dayOfWeek: 'MONDAY',
-              mealType: 'LUNCH',
-              mealName: 'Comida',
-              dishName: null,
-              grams: 120,
+              mealType: 'BREAKFAST',
+              mealName: 'Desayuno',
+              dishName: 'Bol de avena y proteína',
+              grams: 300,
             },
             {
               dayOfWeek: 'THURSDAY',
-              mealType: 'LUNCH',
-              mealName: 'Comida',
-              dishName: 'Pasta integral con salmón',
-              grams: 100,
+              mealType: 'BREAKFAST',
+              mealName: 'Desayuno',
+              dishName: 'Bol de avena y proteína',
+              grams: 300,
             },
             {
               dayOfWeek: 'SATURDAY',
-              mealType: 'LUNCH',
-              mealName: 'Comida',
+              mealType: 'BREAKFAST',
+              mealName: 'Desayuno',
               dishName: null,
-              grams: 100,
+              grams: 300,
             },
           ],
         },
@@ -792,6 +893,9 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           checked: false,
           requiredGrams: 680,
           quantityCalculated: true,
+          foodId: 'salmon',
+          pantryDeductedGrams: 0,
+          coveredByPantry: false,
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -830,6 +934,9 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           checked: false,
           requiredGrams: 180,
           quantityCalculated: true,
+          foodId: 'eggs',
+          pantryDeductedGrams: 0,
+          coveredByPantry: false,
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -868,6 +975,9 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           checked: false,
           requiredGrams: 500,
           quantityCalculated: false,
+          foodId: 'sweet-potato',
+          pantryDeductedGrams: 0,
+          coveredByPantry: false,
           uses: [
             {
               dayOfWeek: 'TUESDAY',
@@ -885,14 +995,50 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
             },
           ],
         },
+        {
+          id: 's9',
+          productId: 'p9',
+          productName: 'Whey proteína 1 kg',
+          category: 'PROTEINAS',
+          quantity: 0,
+          catalogued: true,
+          unit: 'UD',
+          servings: 2,
+          packageSize: '1 kg',
+          estimatedCostEur: 0,
+          checked: false,
+          requiredGrams: 190,
+          quantityCalculated: true,
+          foodId: 'whey-protein',
+          pantryDeductedGrams: 190,
+          coveredByPantry: true,
+          uses: [
+            {
+              dayOfWeek: 'MONDAY',
+              mealType: 'BREAKFAST',
+              mealName: 'Desayuno',
+              dishName: 'Bol de avena y proteína',
+              grams: 95,
+            },
+            {
+              dayOfWeek: 'THURSDAY',
+              mealType: 'SNACK',
+              mealName: 'Merienda',
+              dishName: null,
+              grams: 95,
+            },
+          ],
+        },
       ],
-      // Sums the items above (FOR-38): 22.08 + 2.35 = 24.43; monthly = 24.43 × 4.33 = 105.7819
-      // → 105.78 (HALF_UP at scale 2). The uncalculated item contributes its provisional 1 package.
+      // Compra de esta semana: 24.43 € (whey cubierto aporta 0 €); coste de lo que comes:
+      // suma proporcional por gramo de los 8 artículos convertibles (omite boniato sin envase).
       budget: {
         weeklyEur: 24.43,
         monthlyEur: 105.78,
         weeklyThresholdEur: 120,
         overThreshold: false,
+        weeklyConsumptionEur: 21.85,
+        consumptionOmittedItems: 1,
       },
       // Comidas del plan no cubiertas por la lista (#305): una entrada por comida,
       // reflejando las 7 piezas de fruta y la comida/cena del domingo del plan activo.
@@ -1227,6 +1373,32 @@ export function fixtureFor(pathname: string, method = 'GET'): FixtureResponse {
 
   if (/^\/api\/v1\/shopping\/list\/items\/[^/]+$/.test(pathname) && method === 'DELETE') {
     return { status: 204, body: undefined };
+  }
+
+  const pantryItemMatch = /^\/api\/v1\/shopping\/pantry\/([^/]+)$/.exec(pathname);
+  if (pantryItemMatch) {
+    if (method === 'DELETE') {
+      return { status: 204, body: undefined };
+    }
+    if (method === 'PUT') {
+      const foodId = decodeURIComponent(pantryItemMatch[1]);
+      const existing = PANTRY_ITEMS.find((entry) => entry.foodId === foodId);
+      return {
+        status: 200,
+        body: existing ?? {
+          id: `pan-${foodId}`,
+          foodId,
+          foodName: foodId,
+          grams: 500,
+          addedOn: '2026-07-20',
+          expiresOn: null,
+          expired: false,
+          source: 'MANUAL',
+          shelfLifeDays: null,
+          nonPerishable: false,
+        },
+      };
+    }
   }
 
   if (pathname === '/api/v1/profile/objectives' && method === 'PATCH') {

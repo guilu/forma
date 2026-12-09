@@ -8,19 +8,24 @@ import { formatGeneratedAt, totalServings, unitLabel } from './shoppingDisplay';
 import { NotificationProvider } from '../components/NotificationProvider';
 import { ApiRequestError } from '../api/client';
 import {
+  deletePantryItem,
   deleteShoppingItem,
   getShoppingList,
+  listPantryItems,
   listShoppingProducts,
   regenerateShoppingList,
   setItemChecked,
   updateItemQuantity,
   updateShoppingProduct,
+  upsertPantryItem,
+  type PantryItem,
   type ShoppingItem,
   type ShoppingList,
   type ShoppingProduct,
   type ShoppingUncoveredItem,
   type ShoppingUncoveredReason,
 } from '../api/shopping';
+import { listFoods } from '../api/foods';
 import { axe } from '../test/axe';
 
 /**
@@ -45,6 +50,13 @@ vi.mock('../api/shopping', () => ({
   regenerateShoppingList: vi.fn(),
   updateItemQuantity: vi.fn(),
   deleteShoppingItem: vi.fn(),
+  listPantryItems: vi.fn().mockResolvedValue([]),
+  upsertPantryItem: vi.fn(),
+  deletePantryItem: vi.fn(),
+}));
+
+vi.mock('../api/foods', () => ({
+  listFoods: vi.fn().mockResolvedValue([]),
 }));
 
 const getListMock = vi.mocked(getShoppingList);
@@ -54,6 +66,10 @@ const updateProductMock = vi.mocked(updateShoppingProduct);
 const regenerateListMock = vi.mocked(regenerateShoppingList);
 const updateQuantityMock = vi.mocked(updateItemQuantity);
 const deleteItemMock = vi.mocked(deleteShoppingItem);
+const listPantryMock = vi.mocked(listPantryItems);
+const upsertPantryMock = vi.mocked(upsertPantryItem);
+const deletePantryMock = vi.mocked(deletePantryItem);
+const listFoodsMock = vi.mocked(listFoods);
 
 /**
  * Fixture spans four categories (>= three required by tests.md), one `OTROS`
@@ -173,6 +189,12 @@ describe('ShoppingPage', () => {
     regenerateListMock.mockReset();
     updateQuantityMock.mockReset();
     deleteItemMock.mockReset();
+    listPantryMock.mockReset();
+    listPantryMock.mockResolvedValue([]);
+    upsertPantryMock.mockReset();
+    deletePantryMock.mockReset();
+    listFoodsMock.mockReset();
+    listFoodsMock.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -1420,6 +1442,161 @@ describe('ShoppingPage uncalculated quantity (#306)', () => {
     expect(
       within(batataRow).getByRole('button', { name: 'Aumentar cantidad de Boniato' }),
     ).toBeEnabled();
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('ShoppingPage pantry, covered items and dual budget (#307)', () => {
+  it('renders dual budget, pantry discount badge, covered-by-pantry uses, and pantry CRUD', async () => {
+    const pantryEntry: PantryItem = {
+      id: 'pan-1',
+      foodId: 'whey-protein',
+      foodName: 'Whey proteína',
+      grams: 810,
+      addedOn: '2026-07-13',
+      expiresOn: null,
+      expired: false,
+      source: 'AUTO',
+      shelfLifeDays: null,
+      nonPerishable: true,
+    };
+    listPantryMock.mockResolvedValue([pantryEntry]);
+    listFoodsMock.mockResolvedValue([
+      {
+        id: 'oats',
+        name: 'Copos de avena',
+        kcal: 370,
+        proteinG: 13,
+        carbsG: 60,
+        fatG: 7,
+        nonPerishable: true,
+        shelfLifeDays: null,
+      },
+    ]);
+    upsertPantryMock.mockResolvedValue({ ...pantryEntry, grams: 500, source: 'MANUAL' });
+    deletePantryMock.mockResolvedValue(undefined);
+
+    getListMock.mockResolvedValue({
+      ...list,
+      items: [
+        {
+          id: 'i-oats',
+          productId: 'p-oats',
+          productName: 'Copos de avena',
+          category: 'CEREALES_Y_LEGUMBRES',
+          quantity: 1,
+          unit: 'UD',
+          servings: 3,
+          packageSize: '800 g',
+          estimatedCostEur: 1.45,
+          catalogued: true,
+          checked: false,
+          requiredGrams: 900,
+          quantityCalculated: true,
+          foodId: 'oats',
+          pantryDeductedGrams: 600,
+          coveredByPantry: false,
+          uses: [
+            {
+              dayOfWeek: 'MONDAY',
+              mealType: 'BREAKFAST',
+              mealName: 'Desayuno',
+              dishName: null,
+              grams: 900,
+            },
+          ],
+        },
+        {
+          id: 'i-whey',
+          productId: 'p-whey',
+          productName: 'Whey proteína 1 kg',
+          category: 'PROTEINAS',
+          quantity: 0,
+          unit: 'UD',
+          servings: 2,
+          packageSize: '1 kg',
+          estimatedCostEur: 0,
+          catalogued: true,
+          checked: false,
+          requiredGrams: 190,
+          quantityCalculated: true,
+          foodId: 'whey-protein',
+          pantryDeductedGrams: 190,
+          coveredByPantry: true,
+          uses: [
+            {
+              dayOfWeek: 'MONDAY',
+              mealType: 'BREAKFAST',
+              mealName: 'Desayuno',
+              dishName: 'Bol de avena y proteína',
+              grams: 190,
+            },
+          ],
+        },
+      ],
+      budget: {
+        weeklyEur: 1.45,
+        monthlyEur: 6.28,
+        weeklyThresholdEur: 120,
+        overThreshold: false,
+        weeklyConsumptionEur: 5.81,
+        consumptionOmittedItems: 1,
+      },
+    });
+
+    const user = userEvent.setup();
+    const { container } = renderPage();
+
+    // Presupuesto dual visible
+    expect(
+      await screen.findByRole('heading', { name: 'Compra de esta semana', level: 2 }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Coste de lo que comes', level: 2 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/5\.81/)).toBeInTheDocument();
+    expect(screen.getByText(/omite 1 sin dato/)).toBeInTheDocument();
+
+    // Artículo parcialmente descontado muestra "600 g en despensa"
+    const oatsRow = screen
+      .getByRole('checkbox', { name: /Copos de avena/ })
+      .closest('li') as HTMLElement;
+    expect(within(oatsRow).getByText('600 g en despensa')).toBeInTheDocument();
+
+    // Artículo cubierto por la despensa no lleva checkbox pero conserva sus usos desplegables
+    const coveredHeading = screen.getByRole('heading', {
+      name: 'Cubierto por la despensa',
+      level: 2,
+    });
+    const coveredSection = coveredHeading.closest('section') as HTMLElement;
+    expect(within(coveredSection).queryByRole('checkbox')).not.toBeInTheDocument();
+    await user.click(
+      within(coveredSection).getByRole('button', {
+        name: /190 g pedidos · cubierto por la despensa/,
+      }),
+    );
+    expect(within(coveredSection).getByText('Bol de avena y proteína')).toBeInTheDocument();
+
+    // Panel de despensa: editar y borrar existencia
+    const pantryHeading = screen.getByRole('heading', { name: 'Despensa', level: 2 });
+    const pantrySection = pantryHeading.closest('section') as HTMLElement;
+    expect(within(pantrySection).getByText('810 g')).toBeInTheDocument();
+
+    await user.click(
+      within(pantrySection).getByRole('button', { name: 'Editar existencias de Whey proteína' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Ajustar Whey proteína' });
+    const gramsInput = within(dialog).getByLabelText('Gramos disponibles');
+    await user.clear(gramsInput);
+    await user.type(gramsInput, '500');
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(upsertPantryMock).toHaveBeenCalledWith('whey-protein', 500));
+
+    await user.click(
+      within(pantrySection).getByRole('button', { name: 'Quitar Whey proteína de la despensa' }),
+    );
+    await waitFor(() => expect(deletePantryMock).toHaveBeenCalledWith('whey-protein'));
 
     expect(await axe(container)).toHaveNoViolations();
   });

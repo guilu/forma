@@ -6,24 +6,27 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Computes the weekly and monthly shopping budget for a {@link ShoppingList} (FOR-38).
+ * Computes the weekly and monthly shopping budget for a {@link ShoppingList} (FOR-38, issue #307).
  *
- * <p>Pure, deterministic domain calculation (mirroring the FOR-21/FOR-28/FOR-32 precedents). The
- * weekly total is <em>derived</em> from the current product prices (unit price × item quantity),
- * summed — so the budget updates when a product price or an item quantity changes (spec FOR-38).
- * The monthly estimate is weekly × {@value #MONTHLY_FACTOR_TEXT} (weeks per month). Amounts sum raw
- * and are rounded once to two decimals.
+ * <p>Pure, deterministic domain calculation (ADR-001). Produces two complementary weekly figures:
  *
- * <p>An item whose product has no known price contributes zero (documented rule), so a missing
- * price never inflates the budget.
+ * <ul>
+ *   <li><strong>Compra de esta semana ({@code weeklyEur})</strong>: what is actually paid at
+ *       checkout this week ({@code unitPrice × item.quantity()}). Items covered by the pantry have
+ *       {@code quantity = 0} and contribute zero.
+ *   <li><strong>Coste de lo que comes esta semana ({@code weeklyConsumptionEur})</strong>: the real
+ *       weekly cost of the nutrition plan ({@code requiredGrams × unitPrice / packageGrams}) across
+ *       every plan item, whether bought this week or drawn from the pantry. Plan items without a
+ *       known price or convertible package are omitted and counted in {@code
+ *       consumptionOmittedItems}.
+ * </ul>
+ *
+ * <p>The monthly estimate is {@code weeklyEur ×} {@value #MONTHLY_FACTOR_TEXT}. Amounts sum raw and
+ * are rounded once to two decimals.
  *
  * <p><b>Cost threshold (FOR-152).</b> Every computed budget also carries the plan's single &lt;120
- * €/week cost threshold (epic FOR-148 slice 4, {@code docs/fitness_os.xlsm} sheet Dashboard: "Coste
- * compra semanal ... objetivo &lt;120 €/sem") and an {@code overThreshold} signal — {@code true}
- * only when the weekly total is <em>strictly greater than</em> the threshold, per the Excel's own
- * "&gt;120 €" rule (exactly 120.00 stays OK, matching specs/FOR-150's documented boundary). This
- * keeps the cost-vs-threshold comparison in the domain (ADR-001), not the UI or FOR-150's insight
- * rules, which only read the resulting flag.
+ * €/week cost threshold and an {@code overThreshold} signal — {@code true} only when {@code
+ * weeklyEur} is <em>strictly greater than</em> {@value #WEEKLY_COST_THRESHOLD_EUR_TEXT} €.
  */
 public final class ShoppingBudgetCalculator {
 
@@ -40,22 +43,69 @@ public final class ShoppingBudgetCalculator {
   private ShoppingBudgetCalculator() {}
 
   /**
-   * Budget for a list given the current unit price per product id (e.g. product {@code
-   * estimatedPriceEur}). Missing prices count as zero.
+   * Precio unitario del envase y contenido convertible en gramos de un producto (nullable cuando el
+   * precio o el envase no constan o no se pueden convertir).
+   */
+  public record ProductPricing(BigDecimal unitPriceEur, BigDecimal packageGrams) {}
+
+  /**
+   * Budget for a list given only the current unit price per product id (without package gram
+   * weights for per-gram consumption cost). Missing prices count as zero.
    */
   public static ShoppingBudget budget(ShoppingList list, Map<String, BigDecimal> unitPriceById) {
-    BigDecimal weekly =
-        list.items().stream()
-            .map(
-                item ->
-                    Optional.ofNullable(unitPriceById.get(item.productId()))
-                        .orElse(BigDecimal.ZERO)
-                        .multiply(BigDecimal.valueOf(item.quantity())))
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+    Map<String, ProductPricing> pricing =
+        unitPriceById.entrySet().stream()
+            .collect(
+                java.util.stream.Collectors.toMap(
+                    Map.Entry::getKey, entry -> new ProductPricing(entry.getValue(), null)));
+    return budgetWithConsumption(list, pricing);
+  }
+
+  /**
+   * Budget for a list given unit prices and convertible package gram weights per product id:
+   * computes both «compra de esta semana» and «coste de lo que comes esta semana» (issue #307).
+   */
+  public static ShoppingBudget budgetWithConsumption(
+      ShoppingList list, Map<String, ProductPricing> pricingById) {
+    BigDecimal weekly = BigDecimal.ZERO;
+    BigDecimal consumptionSum = BigDecimal.ZERO;
+    int pricedPlanItems = 0;
+    int omittedPlanItems = 0;
+
+    for (ShoppingListItem item : list.items()) {
+      ProductPricing pricing = pricingById.get(item.productId());
+      BigDecimal unitPrice =
+          Optional.ofNullable(pricing).map(ProductPricing::unitPriceEur).orElse(null);
+
+      if (unitPrice != null && item.quantity() > 0) {
+        weekly = weekly.add(unitPrice.multiply(BigDecimal.valueOf(item.quantity())));
+      }
+
+      BigDecimal requiredGrams = item.requiredGrams();
+      if (requiredGrams != null && requiredGrams.signum() > 0) {
+        BigDecimal packageGrams = pricing == null ? null : pricing.packageGrams();
+        if (unitPrice != null && packageGrams != null && packageGrams.signum() > 0) {
+          consumptionSum =
+              consumptionSum.add(
+                  unitPrice.multiply(requiredGrams).divide(packageGrams, 8, RoundingMode.HALF_UP));
+          pricedPlanItems++;
+        } else {
+          omittedPlanItems++;
+        }
+      }
+    }
 
     BigDecimal weeklyRounded = weekly.setScale(2, RoundingMode.HALF_UP);
     BigDecimal monthly = weekly.multiply(MONTHLY_FACTOR).setScale(2, RoundingMode.HALF_UP);
     boolean overThreshold = weeklyRounded.compareTo(WEEKLY_COST_THRESHOLD_EUR) > 0;
-    return new ShoppingBudget(weeklyRounded, monthly, WEEKLY_COST_THRESHOLD_EUR, overThreshold);
+    BigDecimal consumptionRounded =
+        pricedPlanItems > 0 ? consumptionSum.setScale(2, RoundingMode.HALF_UP) : null;
+    return new ShoppingBudget(
+        weeklyRounded,
+        monthly,
+        WEEKLY_COST_THRESHOLD_EUR,
+        overThreshold,
+        consumptionRounded,
+        omittedPlanItems);
   }
 }
