@@ -38,6 +38,10 @@ public class JdkHttpMercadonaTransport implements MercadonaHttpTransport {
     try {
       HttpResponse<String> response =
           httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+      if (response.statusCode() == 404 || response.statusCode() == 410) {
+        throw new MercadonaProductNotFoundException(
+            "Mercadona respondió con HTTP " + response.statusCode());
+      }
       if (response.statusCode() / 100 != 2) {
         throw new StoreCatalogUnavailableException(
             "Mercadona respondió con HTTP " + response.statusCode());

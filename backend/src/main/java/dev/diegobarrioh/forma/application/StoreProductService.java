@@ -2,7 +2,14 @@ package dev.diegobarrioh.forma.application;
 
 import dev.diegobarrioh.forma.domain.PackageSizeParser;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -19,16 +26,28 @@ public class StoreProductService {
   private final List<StoreCatalogSource> sources;
   private final StoreRepository stores;
   private final StoreCategoryRepository aisles;
+  private final Clock clock;
 
   public StoreProductService(
       StoreProductRepository repository,
       List<StoreCatalogSource> sources,
       StoreRepository stores,
       StoreCategoryRepository aisles) {
+    this(repository, sources, stores, aisles, Clock.systemDefaultZone());
+  }
+
+  @Autowired
+  public StoreProductService(
+      StoreProductRepository repository,
+      List<StoreCatalogSource> sources,
+      StoreRepository stores,
+      StoreCategoryRepository aisles,
+      Clock clock) {
     this.repository = repository;
     this.sources = sources;
     this.stores = stores;
     this.aisles = aisles;
+    this.clock = clock;
   }
 
   /** Catalog products, narrowed to one chain when {@code store} is given; all of them when null. */
@@ -37,6 +56,28 @@ public class StoreProductService {
       requireKnownStore(store);
     }
     return repository.findAll(store);
+  }
+
+  /**
+   * Catalog products that have a shop origin ({@code externalId}) backed by a registered {@link
+   * StoreCatalogSource}, ordered oldest/never-synced first so an interrupted batch always refreshed
+   * the stalest rows first (issue #318).
+   */
+  public List<CatalogStoreProduct> findRefreshable() {
+    Set<String> supportedStores =
+        sources.stream().map(StoreCatalogSource::store).collect(Collectors.toSet());
+    return repository.findAll(null).stream()
+        .filter(
+            product ->
+                product.externalId() != null
+                    && !product.externalId().isBlank()
+                    && supportedStores.contains(product.store()))
+        .sorted(
+            Comparator.comparing(
+                    CatalogStoreProduct::lastSyncedAt,
+                    Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(CatalogStoreProduct::id))
+        .toList();
   }
 
   /**
@@ -210,15 +251,20 @@ public class StoreProductService {
   }
 
   /**
-   * Re-reads a product from the shop it was imported from and stores what the shop owns (FOR-195).
+   * Re-reads a product from the shop it was imported from and stores what the shop owns (FOR-195,
+   * issue #318).
    *
    * <p>Name, package, price, link and photo are taken; the food link, the aisle and the notes stay
    * as the admin left them — see {@link CatalogStoreProduct#refreshedWith}. Prices move weekly and
    * curation does not.
    *
+   * <p>When the shop explicitly reports that the product no longer exists (empty {@link Optional}),
+   * the stored row keeps its curated data and last known price, is marked {@code available = false}
+   * with {@code lastSyncedAt = now} so list generation excludes it, and {@link NotFoundException}
+   * is still thrown to inform callers.
+   *
    * @throws NotFoundException when no product has that id, when no source speaks for its chain, or
-   *     when the shop no longer lists it — in that last case the stored row is left untouched, so a
-   *     discontinued product keeps the figures it had instead of being blanked
+   *     when the shop no longer lists it
    * @throws ConflictException when the product was never imported: a row typed by hand has no shop
    *     behind it, and refreshing it against nothing is not a thing to do quietly
    * @throws StoreCatalogUnavailableException when the shop cannot be reached
@@ -234,16 +280,16 @@ public class StoreProductService {
             .findFirst()
             .orElseThrow(
                 () -> new NotFoundException("No hay catálogo disponible para: " + stored.store()));
-    ImportableProduct fresh =
-        source
-            .findByExternalId(stored.externalId())
-            .orElseThrow(
-                () ->
-                    new NotFoundException(
-                        "La tienda ya no lista este producto: " + stored.externalId()));
+    Instant now = Instant.now(clock);
+    Optional<ImportableProduct> found = source.findByExternalId(stored.externalId());
+    if (found.isEmpty()) {
+      repository.update(stored.markedUnavailable(now));
+      throw new NotFoundException("La tienda ya no lista este producto: " + stored.externalId());
+    }
+    ImportableProduct fresh = found.get();
     CatalogStoreProduct refreshed =
         stored
-            .refreshedWith(fresh)
+            .refreshedWith(fresh, now)
             .onShelf(resolveAisle(stored.store(), fresh.storeCategoryExternalId()));
     repository.update(refreshed);
     return refreshed;

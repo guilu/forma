@@ -290,7 +290,10 @@ class StoreProductServiceTest {
     assertThatThrownBy(() -> service.refresh("propio")).isInstanceOf(ConflictException.class);
   }
 
-  /** The shop dropping a product is an answer, not a failure — and it must not blank our row. */
+  /**
+   * The shop dropping a product is an answer, not a failure: it must keep our curated row and last
+   * price intact, mark it unavailable and stamp {@code lastSyncedAt} (issue #318).
+   */
   @Test
   void reportsAProductTheShopNoLongerLists() {
     service.create(
@@ -316,7 +319,72 @@ class StoreProductServiceTest {
     mercadona.serveNothing();
 
     assertThatThrownBy(() -> service.refresh("mercadona-9")).isInstanceOf(NotFoundException.class);
-    assertThat(service.getById("mercadona-9").name()).isEqualTo("Descatalogado");
+    CatalogStoreProduct stored = service.getById("mercadona-9");
+    assertThat(stored.name()).isEqualTo("Descatalogado");
+    assertThat(stored.priceEur()).isEqualByComparingTo("1.00");
+    assertThat(stored.available()).isFalse();
+    assertThat(stored.lastSyncedAt()).isNotNull();
+  }
+
+  /**
+   * Refreshable products include only rows with a shop external id backed by a registered source,
+   * ordered never-synced first and then oldest-synced first (issue #318).
+   */
+  @Test
+  void findRefreshableReturnsSupportedShopProductsStalestFirst() {
+    java.time.Instant older = java.time.Instant.parse("2026-11-01T00:00:00Z");
+    java.time.Instant newer = java.time.Instant.parse("2026-12-01T00:00:00Z");
+    service.create(product("manual", "MERCADONA", "Manual sin externalId"));
+    service.create(
+        new CatalogStoreProduct(
+            "carrefour-1",
+            "CARREFOUR",
+            "Carrefour",
+            null,
+            null,
+            new BigDecimal("1.00"),
+            null,
+            ShoppingCategory.OTROS,
+            null,
+            "cf-1",
+            null,
+            null,
+            null,
+            null,
+            null,
+            true,
+            null,
+            null));
+    service.create(
+        product("mercadona-new", "MERCADONA", "Reciente")
+            .refreshedWith(imported("1", "Reciente", null), newer));
+    service.create(
+        product("mercadona-old", "MERCADONA", "Antiguo")
+            .refreshedWith(imported("2", "Antiguo", null), older));
+    service.create(
+        new CatalogStoreProduct(
+            "mercadona-never",
+            "MERCADONA",
+            "Nunca sincronizado",
+            null,
+            null,
+            new BigDecimal("1.00"),
+            null,
+            ShoppingCategory.OTROS,
+            null,
+            "3",
+            null,
+            null,
+            null,
+            null,
+            null,
+            true,
+            null,
+            null));
+
+    assertThat(service.findRefreshable())
+        .extracting(CatalogStoreProduct::id)
+        .containsExactly("mercadona-never", "mercadona-old", "mercadona-new");
   }
 
   private static final class FakeSource implements StoreCatalogSource {

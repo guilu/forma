@@ -88,6 +88,14 @@ public record CatalogStoreProduct(
    * time a price changed.
    */
   public CatalogStoreProduct refreshedWith(ImportableProduct fresh) {
+    return refreshedWith(fresh, java.time.Instant.now());
+  }
+
+  /**
+   * Same as {@link #refreshedWith(ImportableProduct)}, stamping {@code syncedAt} from the caller's
+   * clock so scheduled and manual refreshes remain deterministic under test.
+   */
+  public CatalogStoreProduct refreshedWith(ImportableProduct fresh, java.time.Instant syncedAt) {
     var parsedPackage =
         PackageSizeParser.fromAmountAndUnit(fresh.packageAmount(), fresh.packageUnit())
             .or(() -> PackageSizeParser.parse(fresh.packaging()));
@@ -110,9 +118,35 @@ public record CatalogStoreProduct(
         fresh.available(),
         // Stamped by the act of asking, not by what came back: a refresh that finds the product
         // unchanged still means the price was checked today.
-        java.time.Instant.now(),
+        syncedAt,
         // The curator's, not the shop's. No shop we read publishes a brand of its own, so a refresh
         // that overwrote this would replace something somebody typed with nothing.
+        brand);
+  }
+
+  /**
+   * Marks this product as no longer available in the shop while keeping its curated and last known
+   * figures intact (issue #318).
+   */
+  public CatalogStoreProduct markedUnavailable(java.time.Instant syncedAt) {
+    return new CatalogStoreProduct(
+        id,
+        store,
+        name,
+        foodId,
+        packageSize,
+        priceEur,
+        url,
+        category,
+        notes,
+        externalId,
+        imageUrl,
+        storeCategoryId,
+        ean,
+        packageAmount,
+        packageUnit,
+        false,
+        syncedAt,
         brand);
   }
 
