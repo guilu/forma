@@ -1929,3 +1929,20 @@ test.describe('the open day in the week strip', () => {
     });
   }
 });
+
+for (const viewport of [TINY, PHONE, DESKTOP]) {
+  test.describe(`shopping price staleness at ${viewport.width}px`, () => {
+    test.use({ viewport });
+
+    test('shows stale price age and unavailable product badge without overflowing', async ({
+      page,
+    }) => {
+      await gotoApp(page, '/app/shopping-list');
+
+      await expect(page.getByText('Precio de hace 12 días')).toBeVisible();
+      await expect(page.getByText('No disponible')).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectSinglePageScroller(page);
+    });
+  });
+}
