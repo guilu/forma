@@ -200,6 +200,24 @@ export function formatPantryDeduction(grams: number | undefined): string | null 
   return `${formatPlanGrams(grams)} en despensa`;
 }
 
+/**
+ * Etiqueta legible de antigüedad del precio cuando el backend marca el precio como antiguo o sin
+ * sincronizar (#318). Devuelve `null` para artículos sin precio o con precio al día.
+ */
+export function formatPriceStaleness(
+  item: Pick<ShoppingItem, 'estimatedCostEur' | 'priceStale' | 'priceAgeDays'>,
+): string | null {
+  if (item.estimatedCostEur === null || !item.priceStale) {
+    return null;
+  }
+  if (item.priceAgeDays == null) {
+    return 'Precio sin sincronizar';
+  }
+  return item.priceAgeDays === 1
+    ? 'Precio de hace 1 día'
+    : `Precio de hace ${item.priceAgeDays} días`;
+}
+
 const shortDateFormatter = new Intl.DateTimeFormat('es-ES', {
   day: 'numeric',
   month: 'short',

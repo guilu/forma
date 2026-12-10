@@ -74,6 +74,14 @@ export interface ShoppingItem {
   readonly pantryDeductedGrams?: number;
   /** Verdadero cuando la despensa cubre toda la necesidad semanal (`quantity === 0`, #307). */
   readonly coveredByPantry?: boolean;
+  /** Fecha ISO de última sincronización o comprobación del precio (#318); nulo si nunca consta. */
+  readonly priceSyncedAt?: string | null;
+  /** Días completos transcurridos desde {@link priceSyncedAt} (#318); nulo si no consta fecha. */
+  readonly priceAgeDays?: number | null;
+  /** Verdadero cuando el precio supera el umbral de antigüedad o nunca se ha sincronizado (#318). */
+  readonly priceStale?: boolean;
+  /** Falso cuando el producto del catálogo ya no está disponible en la tienda (#318). */
+  readonly productAvailable?: boolean;
 }
 
 /** Weekly + monthly budget, separating weekly purchase from real weekly plan consumption (#307). */

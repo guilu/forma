@@ -190,7 +190,8 @@
 /* Doubled selector so the compact badge sizing reliably beats Badge.module.css
    regardless of CSS module bundle order (docs/ui-guidelines.md). */
 .uncalculatedBadge.uncalculatedBadge,
-.pantryBadge.pantryBadge {
+.pantryBadge.pantryBadge,
+.unavailableBadge.unavailableBadge {
   padding: 2px var(--space-2);
   font-size: var(--font-size-xs);
   font-weight: 600;
@@ -261,6 +262,19 @@
 .servings {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
+}
+
+.priceAge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: var(--color-warning);
+}
+
+.priceAgeIcon {
+  flex-shrink: 0;
 }
 
 /* Inline disclosure trigger (not a pill Button, per ui-guidelines): shows the

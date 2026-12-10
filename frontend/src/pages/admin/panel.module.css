@@ -73,3 +73,26 @@
 .nameLink:hover {
   text-decoration: underline;
 }
+
+.nameWithStatus {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.unavailableBadge.unavailableBadge {
+  padding: 2px var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.syncDate {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.unsynced {
+  color: var(--color-warning);
+  white-space: nowrap;
+}

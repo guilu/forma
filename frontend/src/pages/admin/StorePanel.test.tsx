@@ -518,4 +518,34 @@ describe('AdminPage — the shopping catalog tab', () => {
       );
     });
   });
+
+  describe('last sync date and availability (#318)', () => {
+    it('shows the last synced date, flags unsynced shop products and marks unavailable rows', async () => {
+      listMock.mockResolvedValue([
+        { ...oats, lastSyncedAt: '2026-12-07T04:15:00Z', available: true },
+        {
+          ...oats,
+          id: 'mercadona-unsynced',
+          name: 'Atún sin sincronizar',
+          externalId: '18018',
+          lastSyncedAt: undefined,
+          available: false,
+        },
+        { ...salmon, externalId: undefined, lastSyncedAt: undefined, available: true },
+      ]);
+
+      await openStoreTab();
+
+      const table = await screen.findByRole('table', { name: 'Productos' });
+      const oatsRow = within(table).getByText('Copos de avena Brüggen').closest('tr')!;
+      expect(within(oatsRow).getByText(/7 dic 2026/i)).toBeInTheDocument();
+
+      const unsyncedRow = within(table).getByText('Atún sin sincronizar').closest('tr')!;
+      expect(within(unsyncedRow).getByText('Sin sincronizar')).toBeInTheDocument();
+      expect(within(unsyncedRow).getByText('No disponible')).toBeInTheDocument();
+
+      const manualRow = within(table).getByText('Salmón').closest('tr')!;
+      expect(within(manualRow).queryByText('Sin sincronizar')).not.toBeInTheDocument();
+    });
+  });
 });

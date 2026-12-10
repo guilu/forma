@@ -6,6 +6,7 @@ import {
   formatPantryExpiry,
   formatPlanCoverage,
   formatPlanGrams,
+  formatPriceStaleness,
   formatUncoveredSlot,
   groupUncoveredItems,
   mealDisplayName,
@@ -209,5 +210,25 @@ describe('pantry and dual budget display helpers (#307)', () => {
     expect(formatConsumptionUnit(0)).toBe('coste real del plan semanal');
     expect(formatConsumptionUnit(1)).toBe('coste del plan · omite 1 sin dato');
     expect(formatConsumptionUnit(3)).toBe('coste del plan · omite 3 sin dato');
+  });
+});
+
+describe('price staleness display helper (#318)', () => {
+  it('formats stale price age, unsynced store prices, and hides fresh or unpriced items', () => {
+    expect(
+      formatPriceStaleness({ estimatedCostEur: 2.65, priceStale: true, priceAgeDays: 12 }),
+    ).toBe('Precio de hace 12 días');
+    expect(
+      formatPriceStaleness({ estimatedCostEur: 2.65, priceStale: true, priceAgeDays: 1 }),
+    ).toBe('Precio de hace 1 día');
+    expect(
+      formatPriceStaleness({ estimatedCostEur: 2.65, priceStale: true, priceAgeDays: null }),
+    ).toBe('Precio sin sincronizar');
+    expect(
+      formatPriceStaleness({ estimatedCostEur: 2.65, priceStale: false, priceAgeDays: 2 }),
+    ).toBeNull();
+    expect(
+      formatPriceStaleness({ estimatedCostEur: null, priceStale: true, priceAgeDays: 20 }),
+    ).toBeNull();
   });
 });

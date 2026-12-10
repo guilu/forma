@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -24,7 +25,13 @@ import { Pagination } from './Pagination';
 import { ProductThumbnail } from './ProductThumbnail';
 import { StoreAislesManager } from './StoreAislesManager';
 import { StoreProductForm } from './StoreProductForm';
-import { SHOPPING_CATEGORY_LABELS, priceLabel, shoppingCategoryGlyph } from './storeDisplay';
+import {
+  SHOPPING_CATEGORY_LABELS,
+  formatLastSyncedTitle,
+  priceLabel,
+  shoppingCategoryGlyph,
+  syncLabel,
+} from './storeDisplay';
 import { useCatalogAdmin } from './useCatalogAdmin';
 import { useStores } from './useStores';
 import { useCategoryDisplays } from './useCategoryDisplays';
@@ -85,6 +92,24 @@ const columnsWith = (
     numeric: true,
     sortBy: (product) => product.priceEur,
   },
+  {
+    header: 'Sincronizado',
+    value: (product) =>
+      product.lastSyncedAt ? (
+        <time
+          dateTime={product.lastSyncedAt}
+          title={formatLastSyncedTitle(product.lastSyncedAt)}
+          className={styles.syncDate}
+        >
+          {syncLabel(product)}
+        </time>
+      ) : (
+        <span className={product.externalId ? styles.unsynced : undefined}>
+          {syncLabel(product)}
+        </span>
+      ),
+    sortBy: (product) => product.lastSyncedAt ?? '',
+  },
 ];
 
 const COMPACT_COLUMNS: CatalogColumn<StoreProduct>[] = [
@@ -93,6 +118,24 @@ const COMPACT_COLUMNS: CatalogColumn<StoreProduct>[] = [
     value: (product) => priceLabel(product.priceEur),
     numeric: true,
     sortBy: (product) => product.priceEur,
+  },
+  {
+    header: 'Sincronizado',
+    value: (product) =>
+      product.lastSyncedAt ? (
+        <time
+          dateTime={product.lastSyncedAt}
+          title={formatLastSyncedTitle(product.lastSyncedAt)}
+          className={styles.syncDate}
+        >
+          {syncLabel(product)}
+        </time>
+      ) : (
+        <span className={product.externalId ? styles.unsynced : undefined}>
+          {syncLabel(product)}
+        </span>
+      ),
+    sortBy: (product) => product.lastSyncedAt ?? '',
   },
 ];
 
@@ -113,6 +156,11 @@ const detailsWith = (
     glyph: '🍽️',
     label: 'Alimento',
     value: (product) => (product.foodId ? foodName(product.foodId) : 'Sin enlazar'),
+  },
+  {
+    glyph: '🔄',
+    label: 'Última sincronización',
+    value: (product) => syncLabel(product),
   },
 ];
 
@@ -153,6 +201,7 @@ const sortKeysWith = (
   Tienda: (product) => storeLabel(product.store),
   Categoría: (product) => SHOPPING_CATEGORY_LABELS[product.category],
   Precio: (product) => product.priceEur,
+  Sincronizado: (product) => product.lastSyncedAt ?? '',
 });
 
 export function StorePanel({ creating, onCreateClose }: StorePanelProps) {
@@ -347,8 +396,8 @@ export function StorePanel({ creating, onCreateClose }: StorePanelProps) {
             // The wide table had no way through to the shop: the link out lived
             // only in the phone layout's disclosure, and the name is the door
             // everybody reaches for anyway.
-            renderName={(product) =>
-              product.url ? (
+            renderName={(product) => {
+              const title = product.url ? (
                 <a
                   className={styles.nameLink}
                   href={product.url}
@@ -359,8 +408,18 @@ export function StorePanel({ creating, onCreateClose }: StorePanelProps) {
                 </a>
               ) : (
                 product.name
-              )
-            }
+              );
+              return product.available === false ? (
+                <span className={styles.nameWithStatus}>
+                  {title}
+                  <Badge tone="danger" className={styles.unavailableBadge}>
+                    No disponible
+                  </Badge>
+                </span>
+              ) : (
+                title
+              );
+            }}
             mediaOf={(product) => <ProductThumbnail url={product.imageUrl} />}
             extraActions={(product) =>
               // Only what a shop can be asked about: a hand-typed row has no

@@ -42,6 +42,7 @@ import {
   formatItemUseSlot,
   formatPantryDeduction,
   formatPlanCoverage,
+  formatPriceStaleness,
   formatWeekRange,
   groupUncoveredItems,
   totalServings,
@@ -612,7 +613,9 @@ function renderContent(
                   const uses = item.uses ?? [];
                   const hasUses = uses.length > 0;
                   const isUncalculated = item.quantityCalculated === false;
+                  const isUnavailable = item.productAvailable === false;
                   const pantryLabel = formatPantryDeduction(item.pantryDeductedGrams);
+                  const priceStalenessLabel = formatPriceStaleness(item);
                   const coverageSummary = hasUses ? formatPlanCoverage(item) : null;
                   const isExpanded = hasUses && expandedIds.has(item.id);
                   const usesPanelId = `shopping-item-uses-${item.id}`;
@@ -627,6 +630,11 @@ function renderContent(
                             >
                               {item.productName}
                             </span>
+                            {isUnavailable && (
+                              <Badge tone="danger" className={styles.unavailableBadge}>
+                                No disponible
+                              </Badge>
+                            )}
                             {pantryLabel && (
                               <Badge tone="accent" className={styles.pantryBadge}>
                                 {pantryLabel}
@@ -651,6 +659,16 @@ function renderContent(
                               ]
                                 .filter(Boolean)
                                 .join(' · ')}
+                            </span>
+                          )}
+                          {priceStalenessLabel && (
+                            <span className={styles.priceAge}>
+                              <Icon
+                                name="alertTriangle"
+                                size={13}
+                                className={styles.priceAgeIcon}
+                              />
+                              <span>{priceStalenessLabel}</span>
                             </span>
                           )}
                           {hasUses && coverageSummary && (

@@ -35,3 +35,47 @@ export const shoppingCategoryGlyph = (category: ShoppingCategory) => CATEGORY_GL
  */
 export const priceLabel = (priceEur?: number) =>
   priceEur === undefined || priceEur === null ? '—' : euro(priceEur);
+
+const lastSyncedFormatter = new Intl.DateTimeFormat('es-ES', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+const lastSyncedDetailFormatter = new Intl.DateTimeFormat('es-ES', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** Fecha legible de la última sincronización con la tienda (#318). */
+export function formatLastSyncedAt(iso?: string | null): string | null {
+  if (!iso) {
+    return null;
+  }
+  const parsed = new Date(iso);
+  return Number.isNaN(parsed.getTime()) ? iso : lastSyncedFormatter.format(parsed);
+}
+
+/** Fecha y hora completa para el tooltip de sincronización (#318). */
+export function formatLastSyncedTitle(iso?: string | null): string | undefined {
+  if (!iso) {
+    return undefined;
+  }
+  const parsed = new Date(iso);
+  return Number.isNaN(parsed.getTime()) ? undefined : lastSyncedDetailFormatter.format(parsed);
+}
+
+/** Etiqueta de última sincronización para tabla y vista móvil de Administrar → Tienda (#318). */
+export function syncLabel(product: {
+  readonly externalId?: string;
+  readonly lastSyncedAt?: string;
+}): string {
+  const formatted = formatLastSyncedAt(product.lastSyncedAt);
+  if (formatted) {
+    return formatted;
+  }
+  return product.externalId ? 'Sin sincronizar' : '—';
+}
