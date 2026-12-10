@@ -19,7 +19,7 @@ The bootstrap phase is over. Backend, frontend, database, Docker Compose environ
 |---|---|
 | Backend | `backend/` — Gradle, hexagonal packages under `dev.diegobarrioh.forma` |
 | Frontend | `frontend/` — Vite + React, CSS Modules |
-| Migrations | `backend/src/main/resources/db/migration/` — Flyway. The directory is the source of truth for the highest version; `V64` at the time of writing |
+| Migrations | `backend/src/main/resources/db/migration/` — Flyway. Check the directory for the highest version; do not assume a fixed number from docs |
 | Local environment | `compose.yaml` — Postgres + backend + frontend |
 | CI | `.github/workflows/ci.yml` |
 | Story specs | `specs/FOR-XXX/` |
@@ -48,17 +48,20 @@ Do not store technical configuration decisions in `.ai/`. The `.ai/` directory i
 Run the checks that match what you touched.
 
 CI runs four independent jobs (`.github/workflows/ci.yml`): **Backend build & test**, **Frontend build & test**,
-**Postgres migration verification** and **Nginx proxy headers**. The first two are the commands below. The last
-two have no local equivalent and both need Docker: one applies every migration to a real PostgreSQL 17 (H2's
-PostgreSQL mode is a compatibility layer, not Postgres — it silently accepts and rejects different things), the
-other runs the real `frontend/nginx.conf` behind a simulated outer proxy. A green local build does not mean
-those two will pass.
+**Postgres migration verification** and **Nginx proxy headers**. `./gradlew build` and the frontend commands below
+cover the first two. The other two need PostgreSQL 17 or Docker and are not part of `./gradlew build` or
+`npm test`: one runs `./gradlew postgresTest` to apply every Flyway migration against a real PostgreSQL 17 (H2's
+PostgreSQL mode is a compatibility layer, not Postgres — it silently accepts and rejects different things), and
+the other runs `frontend/nginx/test/forwarded-headers.test.sh` against the real `frontend/nginx.conf` in Docker.
+A green `./gradlew build` alone does not guarantee those two will pass.
 
 **Backend** (from `backend/`):
 
 ```bash
-./gradlew build      # compiles, runs tests, and runs spotlessCheck (format gate)
-./gradlew bootRun    # http://localhost:8080
+./gradlew build          # compiles, runs H2-backed tests (excludes `postgres` tag), and runs spotlessCheck
+./gradlew spotlessApply  # auto-fixes Java formatting (google-java-format)
+./gradlew postgresTest   # runs `postgres`-tagged migration tests against a real PostgreSQL 17 (needs Postgres)
+./gradlew bootRun        # http://localhost:8080
 ```
 
 **Frontend** (from `frontend/`):
@@ -72,11 +75,22 @@ npm run test:layout     # Playwright layout checks — needs test:layout:install
 npm run build           # tsc -b && vite build
 ```
 
-`npm run dev:fixtures` serves the API from `frontend/e2e/apiFixtures.ts` instead of proxying to a backend. If you add an endpoint the UI consumes, add its fixture too, or that screen renders an error state in every fixture-backed run.
+If the machine does not have a local JDK or Node/npm, run these commands in `eclipse-temurin:21-jdk` or `node:22`
+containers mounting the **entire worktree** (not just `backend/`, because tests such as `PlanImportTest` read
+`../docs/`) with `--user $(id -u):$(id -g)` so root-owned files are not left behind.
+
+`npm run dev:fixtures` serves the API from `frontend/e2e/apiFixtures.ts` instead of proxying to a backend. If you
+add an endpoint or add/change any API field the UI consumes, update `frontend/src/api/*.ts`,
+`frontend/e2e/apiFixtures.ts`, and its contract test (`frontend/src/test/apiFixtures.test.ts`), or fixture-backed
+runs and layout checks will render broken values or fail.
 
 **Documentation-only changes**: check links and referenced files, and confirm the docs match repository reality.
 
-A third check, **SonarCloud Code Analysis**, reports on pull requests. It comes from the SonarCloud GitHub app, not from a workflow in this repository, so there is no local command for it.
+Additionally, **SonarCloud Code Analysis** reports on pull requests. It comes from the SonarCloud GitHub app, not
+from a workflow in this repository, so there is no local command for it. Its quality gate fails when **duplicated
+lines in new code exceed 3 %**, which catches copy-pasted blocks in tests and fixtures
+(`frontend/e2e/apiFixtures.ts`) just like production code — generate repeated entries with small helpers instead
+of duplicating them.
 
 ## Required reading order
 
@@ -201,11 +215,21 @@ Every implementation should satisfy:
 - Creating speculative abstractions not needed by the current story.
 - Claiming a component exists without checking the repository.
 - Leaving a comment, message or placeholder that describes a limitation the code no longer has.
-- Editing a migration that has already been applied anywhere. Flyway validates checksums when the application
-  starts, before it runs anything new, so the app stops booting and no later migration can rescue it. Add a new
-  migration, or drop a development database (`docker compose down -v`).
+- Editing a migration that has already been pushed or applied anywhere. **Every push to a PR branch auto-deploys
+  against the real PostgreSQL database via webhook, running Flyway migrations automatically.** Check
+  `backend/src/main/resources/db/migration/` for the next free version and verify the migration before the first
+  push. If it needs a fix afterwards, add a new migration — editing an already applied file breaks Flyway's
+  checksum validation on startup so the app stops booting and no later migration can rescue it (only dropping a
+  local development database with `docker compose down -v` recovers locally).
+- Working directly in the main checkout used by the deployment webhook. Each deploy switches the checked-out ref
+  there; always work in an isolated git worktree.
 - A test that deletes whole tables. Every `@SpringBootTest` shares one in-memory database
   (`jdbc:h2:mem:forma`) for the whole JVM, so wiping a table silently breaks any test that reads
   migration-seeded data, and makes the suite depend on alphabetical order. `@DirtiesContext` does not help — a
-  fresh context reuses the same named database. Give the class its own with `@TestPropertySource`, as
-  `NutritionPlanServiceTest` does.
+  fresh context reuses the same named database. Either scope every `DELETE` (and count assertion) by `user_id`
+  (or owning key), or give the class its own database with `@TestPropertySource`, as `NutritionPlanServiceTest`
+  does.
+- Duplicating large data blocks in tests or fixtures (`frontend/e2e/apiFixtures.ts`). SonarCloud fails the PR when
+  duplicated lines in new code exceed 3 %; generate repeated entries with helpers instead of copy-pasting them.
+- Changing an API field consumed by the UI without updating `frontend/src/api/*.ts`, `frontend/e2e/apiFixtures.ts`,
+  and `frontend/src/test/apiFixtures.test.ts` together.
