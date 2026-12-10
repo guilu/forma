@@ -46,6 +46,10 @@ to override locally; `.env` is gitignored.
 | `GOOGLE_CLIENT_ID` | backend | (empty) | no | Google OAuth client id. Empty disables `oauth2Login()`; `/api/oauth2/authorization/google` redirects to `/login?error=google` instead of 404/500ing. |
 | `GOOGLE_CLIENT_SECRET` | backend | (empty) | **yes** | Google OAuth client secret. |
 | `FORMA_FRONTEND_URL` | backend | (empty) | no | Where the backend redirects the browser after a Google login (or a failed one, with `?error=google`). Empty resolves to a same-origin **relative** redirect (`/app`, `/login?error=google`), which is correct in every supported flow — prod and compose both proxy `/api/` to the backend behind one nginx origin, and Vite's dev server proxies it the same way for plain `npm run dev`. Only needs a value to exercise Google login against the backend directly, bypassing every proxy. |
+| `FORMA_STORE_PRICES_REFRESH_ENABLED` | backend | `true` | no | Enables the scheduled weekly store price refresh job (`StorePriceRefreshJob`). Disabled (`false`) in `application-test.yml`. |
+| `FORMA_STORE_PRICES_REFRESH_CRON` | backend | `0 15 4 * * SUN` | no | UTC cron expression for the store price refresh job (defaults to Sundays at 04:15 UTC). |
+| `FORMA_STORE_PRICES_REFRESH_DELAY_MS` | backend | `2000` | no | Pause in milliseconds between sequential store product refresh requests. |
+| `FORMA_STORE_PRICES_STALE_AFTER_DAYS` | backend | `7` | no | Full days after which a product price is flagged with its age in the Shopping screen. |
 
 ### Google OAuth client — authorized redirect URIs
 
