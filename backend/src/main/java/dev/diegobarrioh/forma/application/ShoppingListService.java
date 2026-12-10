@@ -17,6 +17,7 @@ import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingListUncoveredItem;
 import dev.diegobarrioh.forma.domain.ShoppingListUncoveredReason;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
+import dev.diegobarrioh.forma.domain.StorePriceFreshness;
 import dev.diegobarrioh.forma.domain.StoreProductSelector;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -26,6 +27,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -38,6 +40,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -90,6 +93,7 @@ public class ShoppingListService {
   private final Clock clock;
   private final FoodCatalogRepository foodCatalogRepository;
   private final PantryRepository pantryRepository;
+  private final int priceStaleAfterDays;
 
   public ShoppingListService(
       ShoppingListRepository listRepository,
@@ -177,7 +181,6 @@ public class ShoppingListService {
         null);
   }
 
-  @Autowired
   public ShoppingListService(
       ShoppingListRepository listRepository,
       ShoppingProductRepository productRepository,
@@ -189,6 +192,33 @@ public class ShoppingListService {
       Clock clock,
       FoodCatalogRepository foodCatalogRepository,
       PantryRepository pantryRepository) {
+    this(
+        listRepository,
+        productRepository,
+        budgetService,
+        currentUserProvider,
+        storeProductRepository,
+        plannedWeek,
+        foodLookup,
+        clock,
+        foodCatalogRepository,
+        pantryRepository,
+        StorePriceFreshness.DEFAULT_STALE_AFTER_DAYS);
+  }
+
+  @Autowired
+  public ShoppingListService(
+      ShoppingListRepository listRepository,
+      ShoppingProductRepository productRepository,
+      ShoppingBudgetService budgetService,
+      CurrentUserProvider currentUserProvider,
+      StoreProductRepository storeProductRepository,
+      PlannedWeekSource plannedWeek,
+      FoodLookup foodLookup,
+      Clock clock,
+      FoodCatalogRepository foodCatalogRepository,
+      PantryRepository pantryRepository,
+      @Value("${forma.store-prices.stale-after-days:7}") int priceStaleAfterDays) {
     this.listRepository = listRepository;
     this.productRepository = productRepository;
     this.budgetService = budgetService;
@@ -199,6 +229,7 @@ public class ShoppingListService {
     this.clock = clock;
     this.foodCatalogRepository = foodCatalogRepository;
     this.pantryRepository = pantryRepository;
+    this.priceStaleAfterDays = Math.max(0, priceStaleAfterDays);
   }
 
   /**
@@ -213,10 +244,14 @@ public class ShoppingListService {
     ActiveShoppingList active = current.get();
 
     Map<String, StoredShoppingProduct> productsById = productsById(userId);
-    Map<String, String> imageUrls = imageUrlsByProductOrFood();
+    Map<String, CatalogStoreProduct> storeProductsById = storeProductsById();
+    Map<String, String> imageUrls = imageUrlsByProductOrFood(storeProductsById.values());
+    Instant now = Instant.now(clock);
 
     var entries =
-        active.items().stream().map(stored -> toEntry(stored, productsById, imageUrls)).toList();
+        active.items().stream()
+            .map(stored -> toEntry(stored, productsById, storeProductsById, imageUrls, now))
+            .toList();
 
     Optional<PlannedWeekSource.PlanInfo> activePlan = plannedWeek.activePlanInfo(userId);
     String sourcePlanName = resolveSourcePlanName(userId, active, activePlan);
@@ -367,8 +402,8 @@ public class ShoppingListService {
     // Every chain at once, because there is nowhere yet to record which
     // supermarket a person shops at. When that preference exists this is the
     // line that reads it.
-    List<String> catalogIds =
-        storeProductRepository.findAll(null).stream().map(CatalogStoreProduct::id).toList();
+    Map<String, CatalogStoreProduct> catalogStoreProducts = storeProductsById();
+    List<String> catalogIds = List.copyOf(catalogStoreProducts.keySet());
     productRepository.addMissingCatalogReferences(userId, catalogIds);
 
     Instant generatedAt = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
@@ -405,6 +440,7 @@ public class ShoppingListService {
         usedPlan
             ? fromPlan.items()
             : productRepository.findAllByOwner(userId).stream()
+                .filter(product -> isAvailableProduct(product, catalogStoreProducts))
                 .map(
                     product ->
                         new ShoppingListItem(
@@ -878,12 +914,20 @@ public class ShoppingListService {
         .collect(Collectors.toMap(StoredShoppingProduct::id, stored -> stored));
   }
 
-  private Map<String, String> imageUrlsByProductOrFood() {
-    if (storeProductRepository == null) {
-      return Map.of();
+  private static boolean isAvailableProduct(
+      StoredShoppingProduct product, Map<String, CatalogStoreProduct> storeProductsById) {
+    String storeProductId = product.product().storeProductId();
+    if (storeProductId == null) {
+      return true;
     }
+    CatalogStoreProduct sp = storeProductsById.get(storeProductId);
+    return sp == null || sp.available();
+  }
+
+  private static Map<String, String> imageUrlsByProductOrFood(
+      Collection<CatalogStoreProduct> storeProducts) {
     Map<String, String> urls = new java.util.HashMap<>();
-    for (CatalogStoreProduct sp : storeProductRepository.findAll(null)) {
+    for (CatalogStoreProduct sp : storeProducts) {
       if (sp.imageUrl() == null || sp.imageUrl().isBlank()) {
         continue;
       }
@@ -898,9 +942,13 @@ public class ShoppingListService {
   private Entry toEntry(
       StoredShoppingListItem stored,
       Map<String, StoredShoppingProduct> productsById,
-      Map<String, String> imageUrls) {
+      Map<String, CatalogStoreProduct> storeProductsById,
+      Map<String, String> imageUrls,
+      Instant now) {
     String productId = stored.item().productId();
     StoredShoppingProduct product = productsById.get(productId);
+    CatalogStoreProduct storeProduct =
+        resolveStoreProduct(productId, productsById, storeProductsById);
     String productName =
         product != null
             ? product.product().name()
@@ -939,6 +987,20 @@ public class ShoppingListService {
         stored.item().foodId() != null
             ? stored.item().foodId()
             : (product == null ? null : product.product().linkedFoodItemId());
+    boolean hasPrice = unitPriceEur != null || estimatedCostEur != null;
+    boolean refreshableFromStore =
+        storeProduct != null
+            && storeProduct.externalId() != null
+            && !storeProduct.externalId().isBlank();
+    StorePriceFreshness freshness =
+        StorePriceFreshness.evaluate(
+            hasPrice,
+            storeProduct == null ? null : storeProduct.lastSyncedAt(),
+            product == null ? null : product.product().lastCheckedAt(),
+            refreshableFromStore,
+            now,
+            priceStaleAfterDays);
+    boolean productAvailable = storeProduct == null || storeProduct.available();
     return new Entry(
         stored.id(),
         productId,
@@ -959,6 +1021,10 @@ public class ShoppingListService {
         stored.item().quantityCalculated(),
         resolvedFoodId,
         stored.item().pantryDeductedGrams(),
-        stored.item().isCoveredByPantry());
+        stored.item().isCoveredByPantry(),
+        freshness.syncedAt(),
+        freshness.ageDays(),
+        freshness.stale(),
+        productAvailable);
   }
 }

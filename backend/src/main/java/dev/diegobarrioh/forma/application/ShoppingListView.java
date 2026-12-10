@@ -111,6 +111,14 @@ public record ShoppingListView(
    *     (issue #307); {@code 0} when nothing was deducted
    * @param coveredByPantry true when {@code quantity == 0} because the pantry covers the full
    *     weekly requirement (issue #307)
+   * @param priceSyncedAt when the item's price was last synced from the shop or checked manually
+   *     (issue #318); {@code null} when never synced/checked or when the item has no price
+   * @param priceAgeDays full days elapsed since {@code priceSyncedAt} (issue #318); {@code null}
+   *     when {@code priceSyncedAt} is null
+   * @param priceStale true when the item has a price that is older than the freshness threshold or
+   *     comes from a shop-linked product that has never been synced (issue #318)
+   * @param productAvailable false when the chosen catalog store product is marked unavailable in
+   *     the shop (issue #318); true otherwise
    */
   public record Entry(
       String id,
@@ -132,11 +140,63 @@ public record ShoppingListView(
       boolean quantityCalculated,
       String foodId,
       BigDecimal pantryDeductedGrams,
-      boolean coveredByPantry) {
+      boolean coveredByPantry,
+      Instant priceSyncedAt,
+      Integer priceAgeDays,
+      boolean priceStale,
+      boolean productAvailable) {
 
     public Entry {
       uses = uses == null ? List.of() : List.copyOf(uses);
       pantryDeductedGrams = pantryDeductedGrams == null ? BigDecimal.ZERO : pantryDeductedGrams;
+    }
+
+    public Entry(
+        String id,
+        String productId,
+        String productName,
+        ShoppingCategory category,
+        int quantity,
+        boolean catalogued,
+        BigDecimal estimatedCostEur,
+        boolean checked,
+        ShoppingUnit unit,
+        Integer servings,
+        String productUrl,
+        String packageSize,
+        BigDecimal unitPriceEur,
+        String imageUrl,
+        BigDecimal requiredGrams,
+        List<ShoppingListItemUse> uses,
+        boolean quantityCalculated,
+        String foodId,
+        BigDecimal pantryDeductedGrams,
+        boolean coveredByPantry) {
+      this(
+          id,
+          productId,
+          productName,
+          category,
+          quantity,
+          catalogued,
+          estimatedCostEur,
+          checked,
+          unit,
+          servings,
+          productUrl,
+          packageSize,
+          unitPriceEur,
+          imageUrl,
+          requiredGrams,
+          uses,
+          quantityCalculated,
+          foodId,
+          pantryDeductedGrams,
+          coveredByPantry,
+          null,
+          null,
+          false,
+          true);
     }
 
     public Entry(
