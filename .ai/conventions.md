@@ -4,11 +4,11 @@
 
 Use names from `docs/glossary.md`.
 
-## Jira
+## Work tracking and branches
 
-- Every story maps to a `FOR-XXX` Jira issue.
-- Story specs will live under `specs/FOR-XXX/`.
-- Branches should include the Jira key when implementing code.
+- Pull requests (and GitHub issues, when present) are the unit of work; Jira tracking (`FOR-XXX`) stopped after PR #170.
+- Do not scaffold `specs/FOR-XXX/` folders for new work unless explicitly requested; existing folders remain useful context.
+- Branches follow `<type>/<kebab-description>` with no Jira key (see `AGENTS.md`).
 
 ## Backend
 
@@ -33,4 +33,4 @@ Use names from `docs/glossary.md`.
 
 - Update ADRs for architecture changes.
 - Update glossary when introducing domain terms.
-- Update specs when implementation clarifies behavior.
+- Update existing specs when implementation clarifies behavior (do not create new `specs/FOR-XXX/` folders unless asked).
