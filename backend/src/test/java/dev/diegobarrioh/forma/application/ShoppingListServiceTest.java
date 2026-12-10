@@ -772,39 +772,12 @@ class ShoppingListServiceTest {
 
   private ShoppingListService serviceFollowing(
       List<ResolvedDay> planDays, List<CatalogStoreProduct> catalog) {
-    StoreProductRepository catalogRepo =
-        new StoreProductRepository() {
-          @Override
-          public List<CatalogStoreProduct> findAll(String store) {
-            return catalog;
-          }
-
-          @Override
-          public Optional<CatalogStoreProduct> findById(String id) {
-            return Optional.empty();
-          }
-
-          @Override
-          public void insert(CatalogStoreProduct product) {
-            throw new UnsupportedOperationException("not used by this test");
-          }
-
-          @Override
-          public void update(CatalogStoreProduct product) {
-            throw new UnsupportedOperationException("not used by this test");
-          }
-
-          @Override
-          public boolean delete(String id) {
-            throw new UnsupportedOperationException("not used by this test");
-          }
-        };
     return new ShoppingListService(
         lists,
         products,
         new ShoppingBudgetService(products, () -> USER_ID),
         () -> USER_ID,
-        catalogRepo,
+        catalogOf(catalog),
         planDays.isEmpty()
             ? NO_ACTIVE_PLAN
             : new FakePlannedWeekSource(
@@ -1071,6 +1044,209 @@ class ShoppingListServiceTest {
                 assertThat(item.estimatedCostEur()).isEqualByComparingTo("1.08");
               });
     }
+  }
+
+  /**
+   * Criterio #319: con dos productos calculables para el mismo alimento, se elige el que abarata lo
+   * que pide el plan, incluso si el otro tiene menor id o menor €/kg.
+   */
+  @Test
+  void choosesCheaperTotalPurchaseCostEvenWhenMoreExpensiveProductHasLowerId() {
+    CatalogStoreProduct bulk =
+        catalogProductFor(
+            "mercadona-a-bulk", "Almendra 1 kg", "almonds-walnuts", "1", "KG", "9.00");
+    CatalogStoreProduct small =
+        catalogProductFor(
+            "mercadona-z-small", "Almendra 200 g", "almonds-walnuts", "200", "G", "2.30");
+
+    assertPlanChoice(
+        List.of(dayEating("almonds-walnuts", 100)),
+        List.of(bulk, small),
+        "mercadona-z-small",
+        1,
+        "2.30");
+    assertPlanChoice(
+        List.of(dayEating("almonds-walnuts", 900)),
+        List.of(bulk, small),
+        "mercadona-a-bulk",
+        1,
+        "9.00");
+  }
+
+  /** Criterio #319: un producto sin precio pierde frente a uno con precio aunque tenga menor id. */
+  @Test
+  void prefersPricedCatalogProductOverUnpricedEvenWithHigherId() {
+    CatalogStoreProduct unpriced =
+        catalogProductFor("mercadona-a-unpriced", "Almendra", "almonds-walnuts", "200", "G", null);
+    CatalogStoreProduct priced =
+        catalogProductFor("mercadona-z-priced", "Almendra", "almonds-walnuts", "200", "G", "2.60");
+
+    assertPlanChoice(
+        List.of(dayEating("almonds-walnuts", 150)),
+        List.of(unpriced, priced),
+        "mercadona-z-priced",
+        1,
+        "2.60");
+  }
+
+  /**
+   * Criterio #319: con coste total y precio por kilo empatados, la elección sigue siendo estable
+   * entre regeneraciones independientemente del orden del catálogo.
+   */
+  @Test
+  void breaksCompleteTiesDeterministicallyByIdAcrossRegenerations() {
+    CatalogStoreProduct first =
+        catalogProductFor("mercadona-3819", "Plátano", "banana", "0.170", "KG", "0.39");
+    CatalogStoreProduct second =
+        catalogProductFor("mercadona-banana", "Plátano", "banana", "0.170", "KG", "0.39");
+    List<ResolvedDay> week = List.of(dayEating("banana", 360));
+
+    ShoppingListService svc = serviceFollowing(week, List.of(second, first));
+    ShoppingListView run1 = svc.regenerate();
+    ShoppingListView run2 = svc.regenerate();
+    ShoppingListView forward = serviceFollowing(week, List.of(first, second)).regenerate();
+
+    for (ShoppingListView view : List.of(run1, run2, forward)) {
+      assertThat(view.items())
+          .singleElement()
+          .satisfies(
+              item -> {
+                assertThat(item.productId()).isEqualTo("mercadona-3819");
+                assertThat(item.quantity()).isEqualTo(3);
+                assertThat(item.estimatedCostEur()).isEqualByComparingTo("1.17");
+              });
+    }
+  }
+
+  /**
+   * Los {@code shopping_products} del usuario con {@code store_product_id} siguen mandando: si el
+   * usuario sobrescribió el precio de uno de los candidatos, se elige con ese precio efectivo y se
+   * conserva el id de su producto.
+   */
+  @Test
+  void respectsUserOverriddenProductPriceWhenChoosingCheapestCandidate() {
+    CatalogStoreProduct cheaperInCatalog =
+        catalogProductFor("mercadona-a", "Almendra A", "almonds-walnuts", "200", "G", "2.30");
+    CatalogStoreProduct overriddenByUser =
+        catalogProductFor("mercadona-b", "Almendra B", "almonds-walnuts", "200", "G", "2.60");
+
+    ShoppingProductRepository userProducts =
+        ownerProductsOf(
+            List.of(
+                ownCatalogProduct("own-a", "mercadona-a", "almonds-walnuts", "2.30"),
+                ownCatalogProduct("own-b", "mercadona-b", "almonds-walnuts", "1.80")));
+
+    ShoppingListService svc =
+        new ShoppingListService(
+            new FakeListRepository(),
+            userProducts,
+            new ShoppingBudgetService(userProducts, () -> USER_ID),
+            () -> USER_ID,
+            catalogOf(List.of(cheaperInCatalog, overriddenByUser)),
+            new FakePlannedWeekSource(
+                new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan activo", GENERATED_AT),
+                List.of(dayEating("almonds-walnuts", 150))));
+
+    ShoppingListView view = svc.regenerate();
+
+    assertThat(view.items())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.productId()).isEqualTo("own-b");
+              assertThat(item.quantity()).isEqualTo(1);
+              assertThat(item.estimatedCostEur()).isEqualByComparingTo("1.80");
+            });
+  }
+
+  private void assertPlanChoice(
+      List<ResolvedDay> week,
+      List<CatalogStoreProduct> catalog,
+      String expectedProductId,
+      int expectedQuantity,
+      String expectedCostEur) {
+    for (List<CatalogStoreProduct> order : List.of(catalog, catalog.reversed())) {
+      ShoppingListView view = serviceFollowing(week, order).regenerate();
+      assertThat(view.items())
+          .singleElement()
+          .satisfies(
+              item -> {
+                assertThat(item.productId()).isEqualTo(expectedProductId);
+                assertThat(item.quantity()).isEqualTo(expectedQuantity);
+                assertThat(item.estimatedCostEur()).isEqualByComparingTo(expectedCostEur);
+              });
+    }
+  }
+
+  private static StoredShoppingProduct ownCatalogProduct(
+      String id, String storeProductId, String foodId, String price) {
+    return new StoredShoppingProduct(
+        id,
+        new ShoppingProduct(
+            "Producto " + id,
+            null,
+            "200 G",
+            new BigDecimal(price),
+            null,
+            foodId,
+            null,
+            null,
+            ShoppingCategory.GRASAS_Y_ACEITES,
+            storeProductId));
+  }
+
+  private static ShoppingProductRepository ownerProductsOf(List<StoredShoppingProduct> owned) {
+    return new ShoppingProductRepository() {
+      @Override
+      public List<StoredShoppingProduct> findAllByOwner(UUID userId) {
+        return owned;
+      }
+
+      @Override
+      public StoredShoppingProduct create(UUID userId, ShoppingProduct product) {
+        throw new UnsupportedOperationException();
+      }
+
+      @Override
+      public Optional<StoredShoppingProduct> update(
+          UUID userId, String id, ShoppingProduct product) {
+        throw new UnsupportedOperationException();
+      }
+
+      @Override
+      public int addMissingCatalogReferences(UUID userId, List<String> storeProductIds) {
+        return 0;
+      }
+    };
+  }
+
+  private static StoreProductRepository catalogOf(List<CatalogStoreProduct> catalog) {
+    return new StoreProductRepository() {
+      @Override
+      public List<CatalogStoreProduct> findAll(String store) {
+        return catalog;
+      }
+
+      @Override
+      public Optional<CatalogStoreProduct> findById(String id) {
+        return catalog.stream().filter(p -> p.id().equals(id)).findFirst();
+      }
+
+      @Override
+      public void insert(CatalogStoreProduct product) {
+        throw new UnsupportedOperationException("not used by this test");
+      }
+
+      @Override
+      public void update(CatalogStoreProduct product) {
+        throw new UnsupportedOperationException("not used by this test");
+      }
+
+      @Override
+      public boolean delete(String id) {
+        throw new UnsupportedOperationException("not used by this test");
+      }
+    };
   }
 
   @Test
