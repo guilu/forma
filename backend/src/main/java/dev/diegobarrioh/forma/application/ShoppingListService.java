@@ -1,10 +1,7 @@
 package dev.diegobarrioh.forma.application;
 
-import dev.diegobarrioh.forma.application.ShoppingListView.Entry;
-import dev.diegobarrioh.forma.domain.FoodItem;
 import dev.diegobarrioh.forma.domain.FoodLookup;
 import dev.diegobarrioh.forma.domain.PantryItem;
-import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingList;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
@@ -19,7 +16,6 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -83,6 +79,7 @@ public class ShoppingListService {
   private final PantryWeekCloser pantryWeekCloser;
   private final ShoppingListPlanBuilder planBuilder = new ShoppingListPlanBuilder();
   private final ShoppingListStalenessPolicy stalenessPolicy = new ShoppingListStalenessPolicy();
+  private final ShoppingListEntryMapper entryMapper = new ShoppingListEntryMapper();
   private final int priceStaleAfterDays;
 
   public ShoppingListService(
@@ -264,13 +261,11 @@ public class ShoppingListService {
 
     Map<String, StoredShoppingProduct> productsById = productsById(userId);
     Map<String, CatalogStoreProduct> storeProductsById = storeProductsById();
-    Map<String, String> imageUrls = imageUrlsByProductOrFood(storeProductsById.values());
     Instant now = Instant.now(clock);
 
     var entries =
-        active.items().stream()
-            .map(stored -> toEntry(stored, productsById, storeProductsById, imageUrls, now))
-            .toList();
+        entryMapper.toEntries(
+            active.items(), productsById, storeProductsById, foodLookup, now, priceStaleAfterDays);
 
     Optional<PlannedWeekSource.PlanInfo> activePlan = plannedWeek.activePlanInfo(userId);
     String sourcePlanName = resolveSourcePlanName(userId, active, activePlan);
@@ -578,109 +573,5 @@ public class ShoppingListService {
     }
     CatalogStoreProduct sp = storeProductsById.get(storeProductId);
     return sp == null || sp.available();
-  }
-
-  private static Map<String, String> imageUrlsByProductOrFood(
-      Collection<CatalogStoreProduct> storeProducts) {
-    Map<String, String> urls = new java.util.HashMap<>();
-    for (CatalogStoreProduct sp : storeProducts) {
-      if (sp.imageUrl() == null || sp.imageUrl().isBlank()) {
-        continue;
-      }
-      urls.put(sp.id(), sp.imageUrl());
-      if (sp.foodId() != null) {
-        urls.putIfAbsent("food:" + sp.foodId(), sp.imageUrl());
-      }
-    }
-    return urls;
-  }
-
-  private Entry toEntry(
-      StoredShoppingListItem stored,
-      Map<String, StoredShoppingProduct> productsById,
-      Map<String, CatalogStoreProduct> storeProductsById,
-      Map<String, String> imageUrls,
-      Instant now) {
-    String productId = stored.item().productId();
-    StoredShoppingProduct product = productsById.get(productId);
-    CatalogStoreProduct storeProduct =
-        PantryWeekCloser.resolveStoreProduct(productId, productsById, storeProductsById);
-    String productName =
-        product != null
-            ? product.product().name()
-            : foodLookup.findById(productId).map(FoodItem::name).orElse(productId);
-    ShoppingCategory category =
-        product == null ? ShoppingCategory.OTROS : product.product().category();
-    // Servings only surface for items whose product is genuinely linked to a nutrition food
-    // (FOR-108) — never fabricated for non-food/unresolved items.
-    boolean linkedToFood = product != null && product.product().linkedFoodItemId() != null;
-    Integer servings = linkedToFood ? stored.item().servings() : null;
-    // Link-out URL (FOR-109): resolved the same way as name/category — null when the product no
-    // longer resolves or genuinely has no stored URL, never a broken link.
-    String productUrl = product == null ? null : product.product().url();
-    // Line cost is derived LIVE from the product's current price (mirrors updateQuantity() and
-    // ShoppingBudgetCalculator, which already do this), so an edited product price is reflected
-    // immediately instead of showing a stale stored snapshot. Falls back to the stored snapshot
-    // when the product no longer resolves, same as name/category/url above (no crash, no
-    // fabricated cost).
-    BigDecimal estimatedCostEur =
-        product == null
-            ? stored.item().estimatedCostEur()
-            : product.product().estimatedPriceEur() == null
-                ? null
-                : product
-                    .product()
-                    .estimatedPriceEur()
-                    .multiply(BigDecimal.valueOf(stored.item().quantity()))
-                    .setScale(2, RoundingMode.HALF_UP);
-    String packageSize = product == null ? null : product.product().packageSize();
-    BigDecimal unitPriceEur = product == null ? null : product.product().estimatedPriceEur();
-    String imageUrl = imageUrls.get(productId);
-    if (imageUrl == null && product != null && product.product().linkedFoodItemId() != null) {
-      imageUrl = imageUrls.get("food:" + product.product().linkedFoodItemId());
-    }
-    String resolvedFoodId =
-        stored.item().foodId() != null
-            ? stored.item().foodId()
-            : (product == null ? null : product.product().linkedFoodItemId());
-    boolean hasPrice = unitPriceEur != null || estimatedCostEur != null;
-    boolean refreshableFromStore =
-        storeProduct != null
-            && storeProduct.externalId() != null
-            && !storeProduct.externalId().isBlank();
-    StorePriceFreshness freshness =
-        StorePriceFreshness.evaluate(
-            hasPrice,
-            storeProduct == null ? null : storeProduct.lastSyncedAt(),
-            product == null ? null : product.product().lastCheckedAt(),
-            refreshableFromStore,
-            now,
-            priceStaleAfterDays);
-    boolean productAvailable = storeProduct == null || storeProduct.available();
-    return new Entry(
-        stored.id(),
-        productId,
-        productName,
-        category,
-        stored.item().quantity(),
-        product != null,
-        estimatedCostEur,
-        stored.item().checked(),
-        stored.item().unit(),
-        servings,
-        productUrl,
-        packageSize,
-        unitPriceEur,
-        imageUrl,
-        stored.item().requiredGrams(),
-        stored.item().uses(),
-        stored.item().quantityCalculated(),
-        resolvedFoodId,
-        stored.item().pantryDeductedGrams(),
-        stored.item().isCoveredByPantry(),
-        freshness.syncedAt(),
-        freshness.ageDays(),
-        freshness.stale(),
-        productAvailable);
   }
 }
