@@ -267,15 +267,14 @@ class ShoppingListUncoveredIntegrationTest {
             userProfileService,
             clock);
     ShoppingListService serviceWithDeletedRecipe =
-        new ShoppingListService(
-            shoppingListRepository,
-            shoppingProductRepository,
-            shoppingBudgetService,
-            currentUserProvider,
-            storeProductRepository,
-            readerWithDeletedRecipe,
-            foodCatalogService::findById,
-            clock);
+        ShoppingListServiceTestBuilder.forUser(
+                shoppingListRepository, shoppingProductRepository, currentUserProvider)
+            .budgetService(shoppingBudgetService)
+            .storeProducts(storeProductRepository)
+            .plannedWeek(readerWithDeletedRecipe)
+            .foodLookup(foodCatalogService::findById)
+            .clock(clock)
+            .build();
 
     ShoppingListView view = serviceWithDeletedRecipe.regenerate();
 

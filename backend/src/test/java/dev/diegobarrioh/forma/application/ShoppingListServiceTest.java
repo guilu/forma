@@ -51,32 +51,8 @@ class ShoppingListServiceTest {
    * regenerate asks for every one of them, not how many there are.
    */
   private static final StoreProductRepository CATALOG =
-      new StoreProductRepository() {
-        @Override
-        public List<CatalogStoreProduct> findAll(String store) {
-          return List.of(catalogProduct("mercadona-oats"), catalogProduct("mercadona-rice"));
-        }
-
-        @Override
-        public Optional<CatalogStoreProduct> findById(String id) {
-          return Optional.empty();
-        }
-
-        @Override
-        public void insert(CatalogStoreProduct product) {
-          throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void update(CatalogStoreProduct product) {
-          throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public boolean delete(String id) {
-          throw new UnsupportedOperationException();
-        }
-      };
+      ShoppingListServiceTestBuilder.storeCatalogOf(
+          List.of(catalogProduct("mercadona-oats"), catalogProduct("mercadona-rice")));
 
   private static CatalogStoreProduct catalogProduct(String id) {
     return new CatalogStoreProduct(
@@ -102,14 +78,13 @@ class ShoppingListServiceTest {
 
   private final FakeProductRepository products = new FakeProductRepository();
   private final FakeListRepository lists = new FakeListRepository();
-  private final ShoppingListService service =
-      new ShoppingListService(
-          lists,
-          products,
-          new ShoppingBudgetService(products, () -> USER_ID),
-          () -> USER_ID,
-          CATALOG,
-          NO_ACTIVE_PLAN);
+  private final ShoppingListService service = serviceBuilder(lists, products).build();
+
+  private ShoppingListServiceTestBuilder serviceBuilder(
+      ShoppingListRepository listRepo, ShoppingProductRepository productRepo) {
+    return ShoppingListServiceTestBuilder.forUser(listRepo, productRepo, USER_ID)
+        .storeProducts(CATALOG);
+  }
 
   @Test
   void resolvesProductNamesAndComputesBudget() {
@@ -140,13 +115,7 @@ class ShoppingListServiceTest {
     FakeProductRepository linkedProducts = new FakeProductRepository("oats");
     FakeListRepository listsWithServings = new FakeListRepository(4);
     ShoppingListService serviceWithLinkedProduct =
-        new ShoppingListService(
-            listsWithServings,
-            linkedProducts,
-            new ShoppingBudgetService(linkedProducts, () -> USER_ID),
-            () -> USER_ID,
-            CATALOG,
-            NO_ACTIVE_PLAN);
+        serviceBuilder(listsWithServings, linkedProducts).build();
 
     ShoppingListView view = serviceWithLinkedProduct.currentView();
 
@@ -161,13 +130,7 @@ class ShoppingListServiceTest {
     // must not surface — never fabricate/leak servings for non-food items (spec edge case).
     FakeListRepository listsWithRawServings = new FakeListRepository(4);
     ShoppingListService serviceWithUnlinkedProduct =
-        new ShoppingListService(
-            listsWithRawServings,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            CATALOG,
-            NO_ACTIVE_PLAN);
+        serviceBuilder(listsWithRawServings, products).build();
 
     ShoppingListView view = serviceWithUnlinkedProduct.currentView();
 
@@ -179,34 +142,9 @@ class ShoppingListServiceTest {
   @Test
   void unresolvedProductIdFallsBackToIdAsNameAndOtrosCategory() {
     ShoppingListService serviceWithNoProducts =
-        new ShoppingListService(
-            lists,
-            new ShoppingProductRepository() {
-              @Override
-              public List<StoredShoppingProduct> findAllByOwner(UUID userId) {
-                return List.of();
-              }
-
-              @Override
-              public int addMissingCatalogReferences(UUID userId, List<String> storeProductIds) {
-                return 0;
-              }
-
-              @Override
-              public StoredShoppingProduct create(UUID userId, ShoppingProduct product) {
-                throw new UnsupportedOperationException();
-              }
-
-              @Override
-              public Optional<StoredShoppingProduct> update(
-                  UUID userId, String id, ShoppingProduct product) {
-                throw new UnsupportedOperationException();
-              }
-            },
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            CATALOG,
-            NO_ACTIVE_PLAN);
+        serviceBuilder(lists, ShoppingListServiceTestBuilder.ownerProductsOf(List.of()))
+            .budgetService(new ShoppingBudgetService(products, () -> USER_ID))
+            .build();
 
     ShoppingListView view = serviceWithNoProducts.currentView();
 
@@ -229,14 +167,7 @@ class ShoppingListServiceTest {
   @Test
   void productWithNoUrlSurfacesNullProductUrl() {
     FakeProductRepository productsWithoutUrl = new FakeProductRepository(null, false);
-    ShoppingListService serviceWithoutUrl =
-        new ShoppingListService(
-            lists,
-            productsWithoutUrl,
-            new ShoppingBudgetService(productsWithoutUrl, () -> USER_ID),
-            () -> USER_ID,
-            CATALOG,
-            NO_ACTIVE_PLAN);
+    ShoppingListService serviceWithoutUrl = serviceBuilder(lists, productsWithoutUrl).build();
 
     ShoppingListView view = serviceWithoutUrl.currentView();
 
@@ -252,14 +183,7 @@ class ShoppingListServiceTest {
     // what the budget total already derives (ShoppingBudgetCalculator) and what updateQuantity()
     // already recomputes. Regression test for the edit-price-stale-line bug.
     FakeListRepository listsWithStaleCost = new FakeListRepository(2, new BigDecimal("2.00"));
-    ShoppingListService serviceWithStaleCost =
-        new ShoppingListService(
-            listsWithStaleCost,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            CATALOG,
-            NO_ACTIVE_PLAN);
+    ShoppingListService serviceWithStaleCost = serviceBuilder(listsWithStaleCost, products).build();
 
     ShoppingListView view = serviceWithStaleCost.currentView();
 
@@ -274,13 +198,7 @@ class ShoppingListServiceTest {
     // price 1.95 = 5.85 must be the live-derived value.
     FakeListRepository listsWithQuantityThree = new FakeListRepository(3, new BigDecimal("100.00"));
     ShoppingListService serviceWithQuantityThree =
-        new ShoppingListService(
-            listsWithQuantityThree,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            CATALOG,
-            NO_ACTIVE_PLAN);
+        serviceBuilder(listsWithQuantityThree, products).build();
 
     ShoppingListView view = serviceWithQuantityThree.currentView();
 
@@ -336,36 +254,8 @@ class ShoppingListServiceTest {
   @Test
   void regenerateOnEmptyProductCatalogProducesValidEmptyList() {
     ShoppingProductRepository noProducts =
-        new ShoppingProductRepository() {
-          @Override
-          public List<StoredShoppingProduct> findAllByOwner(UUID userId) {
-            return List.of();
-          }
-
-          @Override
-          public int addMissingCatalogReferences(UUID userId, List<String> storeProductIds) {
-            return 0;
-          }
-
-          @Override
-          public StoredShoppingProduct create(UUID userId, ShoppingProduct product) {
-            throw new UnsupportedOperationException();
-          }
-
-          @Override
-          public Optional<StoredShoppingProduct> update(
-              UUID userId, String id, ShoppingProduct product) {
-            throw new UnsupportedOperationException();
-          }
-        };
-    ShoppingListService serviceWithNoProducts =
-        new ShoppingListService(
-            lists,
-            noProducts,
-            new ShoppingBudgetService(noProducts, () -> USER_ID),
-            () -> USER_ID,
-            CATALOG,
-            NO_ACTIVE_PLAN);
+        ShoppingListServiceTestBuilder.ownerProductsOf(List.of());
+    ShoppingListService serviceWithNoProducts = serviceBuilder(lists, noProducts).build();
 
     ShoppingListView view = serviceWithNoProducts.regenerate();
 
@@ -377,13 +267,7 @@ class ShoppingListServiceTest {
     FakeListRepository listsWithNoActive = new FakeListRepository();
     listsWithNoActive.hasActiveList = false;
     ShoppingListService serviceWithNoActiveList =
-        new ShoppingListService(
-            listsWithNoActive,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            CATALOG,
-            NO_ACTIVE_PLAN);
+        serviceBuilder(listsWithNoActive, products).build();
 
     assertThat(serviceWithNoActiveList.regenerate().items()).isNotEmpty();
   }
@@ -397,13 +281,7 @@ class ShoppingListServiceTest {
     FakeListRepository listsWithNoActive = new FakeListRepository();
     listsWithNoActive.hasActiveList = false;
     ShoppingListService serviceWithNoActiveList =
-        new ShoppingListService(
-            listsWithNoActive,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            CATALOG,
-            NO_ACTIVE_PLAN);
+        serviceBuilder(listsWithNoActive, products).build();
 
     ShoppingListView view = serviceWithNoActiveList.currentView();
 
@@ -440,13 +318,7 @@ class ShoppingListServiceTest {
     FakeListRepository listsWithOrphanItem = new FakeListRepository();
     listsWithOrphanItem.orphanProductId = true;
     ShoppingListService serviceWithOrphanItem =
-        new ShoppingListService(
-            listsWithOrphanItem,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            CATALOG,
-            NO_ACTIVE_PLAN);
+        serviceBuilder(listsWithOrphanItem, products).build();
 
     assertThatThrownBy(() -> serviceWithOrphanItem.updateQuantity("i1", 3))
         .isInstanceOf(NotFoundException.class);
@@ -675,34 +547,6 @@ class ShoppingListServiceTest {
     }
   }
 
-  private record SingleProductCatalog(CatalogStoreProduct product)
-      implements StoreProductRepository {
-    @Override
-    public List<CatalogStoreProduct> findAll(String store) {
-      return List.of(product);
-    }
-
-    @Override
-    public Optional<CatalogStoreProduct> findById(String id) {
-      return product.id().equals(id) ? Optional.of(product) : Optional.empty();
-    }
-
-    @Override
-    public void insert(CatalogStoreProduct ignored) {
-      throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public void update(CatalogStoreProduct ignored) {
-      throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public boolean delete(String id) {
-      throw new UnsupportedOperationException();
-    }
-  }
-
   /** Un producto del catálogo que cubre un alimento, con nombre y envase configurables. */
   private static CatalogStoreProduct catalogProductFor(
       String id,
@@ -772,16 +616,15 @@ class ShoppingListServiceTest {
 
   private ShoppingListService serviceFollowing(
       List<ResolvedDay> planDays, List<CatalogStoreProduct> catalog) {
-    return new ShoppingListService(
-        lists,
-        products,
-        new ShoppingBudgetService(products, () -> USER_ID),
-        () -> USER_ID,
-        catalogOf(catalog),
-        planDays.isEmpty()
-            ? NO_ACTIVE_PLAN
-            : new FakePlannedWeekSource(
-                new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan activo", GENERATED_AT), planDays));
+    return serviceBuilder(lists, products)
+        .storeProducts(catalog)
+        .plannedWeek(
+            planDays.isEmpty()
+                ? NO_ACTIVE_PLAN
+                : new FakePlannedWeekSource(
+                    new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan activo", GENERATED_AT),
+                    planDays))
+        .build();
   }
 
   /**
@@ -838,15 +681,13 @@ class ShoppingListServiceTest {
     FakeProductRepository unpricedProducts =
         new FakeProductRepository("oats", true, null, "mercadona-oats");
     ShoppingListService service =
-        new ShoppingListService(
-            lists,
-            unpricedProducts,
-            new ShoppingBudgetService(unpricedProducts, () -> USER_ID),
-            () -> USER_ID,
-            new SingleProductCatalog(catalogProductFor("mercadona-oats", "oats", "500", "G", null)),
-            new FakePlannedWeekSource(
-                new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan activo", GENERATED_AT),
-                List.of(dayEating("oats", 400))));
+        serviceBuilder(lists, unpricedProducts)
+            .storeProducts(List.of(catalogProductFor("mercadona-oats", "oats", "500", "G", null)))
+            .plannedWeek(
+                new FakePlannedWeekSource(
+                    new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan activo", GENERATED_AT),
+                    List.of(dayEating("oats", 400))))
+            .build();
 
     ShoppingListView view = service.regenerate();
 
@@ -921,22 +762,21 @@ class ShoppingListServiceTest {
   @Test
   void resolvesUncataloguedFoodNameFromFoodCatalog() {
     ShoppingListService service =
-        new ShoppingListService(
-            lists,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            new SingleProductCatalog(
-                catalogProductFor("mercadona-oats", "oats", "0.8", "KG", "1.30")),
-            new FakePlannedWeekSource(
-                new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan activo", GENERATED_AT),
-                List.of(dayEating("lentils", 200))),
-            foodId ->
-                "lentils".equals(foodId)
-                    ? Optional.of(
-                        new dev.diegobarrioh.forma.domain.FoodItem(
-                            "lentils", "Lentejas", 350, 24.0, 60.0, 1.5, 100))
-                    : Optional.empty());
+        serviceBuilder(lists, products)
+            .storeProducts(
+                List.of(catalogProductFor("mercadona-oats", "oats", "0.8", "KG", "1.30")))
+            .plannedWeek(
+                new FakePlannedWeekSource(
+                    new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan activo", GENERATED_AT),
+                    List.of(dayEating("lentils", 200))))
+            .foodLookup(
+                foodId ->
+                    "lentils".equals(foodId)
+                        ? Optional.of(
+                            new dev.diegobarrioh.forma.domain.FoodItem(
+                                "lentils", "Lentejas", 350, 24.0, 60.0, 1.5, 100))
+                        : Optional.empty())
+            .build();
 
     ShoppingListView view = service.regenerate();
 
@@ -1137,15 +977,13 @@ class ShoppingListServiceTest {
                 ownCatalogProduct("own-b", "mercadona-b", "almonds-walnuts", "1.80")));
 
     ShoppingListService svc =
-        new ShoppingListService(
-            new FakeListRepository(),
-            userProducts,
-            new ShoppingBudgetService(userProducts, () -> USER_ID),
-            () -> USER_ID,
-            catalogOf(List.of(cheaperInCatalog, overriddenByUser)),
-            new FakePlannedWeekSource(
-                new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan activo", GENERATED_AT),
-                List.of(dayEating("almonds-walnuts", 150))));
+        serviceBuilder(new FakeListRepository(), userProducts)
+            .storeProducts(List.of(cheaperInCatalog, overriddenByUser))
+            .plannedWeek(
+                new FakePlannedWeekSource(
+                    new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan activo", GENERATED_AT),
+                    List.of(dayEating("almonds-walnuts", 150))))
+            .build();
 
     ShoppingListView view = svc.regenerate();
 
@@ -1196,57 +1034,15 @@ class ShoppingListServiceTest {
   }
 
   private static ShoppingProductRepository ownerProductsOf(List<StoredShoppingProduct> owned) {
-    return new ShoppingProductRepository() {
-      @Override
-      public List<StoredShoppingProduct> findAllByOwner(UUID userId) {
-        return owned;
-      }
-
-      @Override
-      public StoredShoppingProduct create(UUID userId, ShoppingProduct product) {
-        throw new UnsupportedOperationException();
-      }
-
-      @Override
-      public Optional<StoredShoppingProduct> update(
-          UUID userId, String id, ShoppingProduct product) {
-        throw new UnsupportedOperationException();
-      }
-
-      @Override
-      public int addMissingCatalogReferences(UUID userId, List<String> storeProductIds) {
-        return 0;
-      }
-    };
+    return ShoppingListServiceTestBuilder.ownerProductsOf(owned);
   }
 
-  private static StoreProductRepository catalogOf(List<CatalogStoreProduct> catalog) {
-    return new StoreProductRepository() {
-      @Override
-      public List<CatalogStoreProduct> findAll(String store) {
-        return catalog;
-      }
-
-      @Override
-      public Optional<CatalogStoreProduct> findById(String id) {
-        return catalog.stream().filter(p -> p.id().equals(id)).findFirst();
-      }
-
-      @Override
-      public void insert(CatalogStoreProduct product) {
-        throw new UnsupportedOperationException("not used by this test");
-      }
-
-      @Override
-      public void update(CatalogStoreProduct product) {
-        throw new UnsupportedOperationException("not used by this test");
-      }
-
-      @Override
-      public boolean delete(String id) {
-        throw new UnsupportedOperationException("not used by this test");
-      }
-    };
+  private ShoppingListService oatsServiceWithClock(PlannedWeekSource planSource, Clock clock) {
+    return serviceBuilder(lists, products)
+        .storeProducts(List.of(catalogProductFor("mercadona-oats", "oats", "500", "G", "1.55")))
+        .plannedWeek(planSource)
+        .clock(clock)
+        .build();
   }
 
   @Test
@@ -1257,17 +1053,7 @@ class ShoppingListServiceTest {
             new PlannedWeekSource.PlanInfo(
                 PLAN_A_ID, "Recomposición 12 semanas", Instant.parse("2026-12-07T09:00:00Z")),
             List.of(dayEating("oats", 400)));
-    ShoppingListService svc =
-        new ShoppingListService(
-            lists,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            new SingleProductCatalog(
-                catalogProductFor("mercadona-oats", "oats", "500", "G", "1.55")),
-            planSource,
-            foodId -> Optional.empty(),
-            clock);
+    ShoppingListService svc = oatsServiceWithClock(planSource, clock);
 
     ShoppingListView view = svc.regenerate();
 
@@ -1285,17 +1071,7 @@ class ShoppingListServiceTest {
             new PlannedWeekSource.PlanInfo(
                 PLAN_A_ID, "Recomposición 12 semanas", Instant.parse("2026-12-07T09:00:00Z")),
             List.of(dayEating("oats", 400)));
-    ShoppingListService svc =
-        new ShoppingListService(
-            lists,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            new SingleProductCatalog(
-                catalogProductFor("mercadona-oats", "oats", "500", "G", "1.55")),
-            planSource,
-            foodId -> Optional.empty(),
-            clock);
+    ShoppingListService svc = oatsServiceWithClock(planSource, clock);
 
     svc.regenerate();
     assertThat(svc.currentView().stale()).isFalse();
@@ -1326,17 +1102,7 @@ class ShoppingListServiceTest {
             new PlannedWeekSource.PlanInfo(
                 PLAN_A_ID, "Recomposición 12 semanas", Instant.parse("2026-12-07T09:00:00Z")),
             List.of(dayEating("oats", 400)));
-    ShoppingListService svc =
-        new ShoppingListService(
-            lists,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            new SingleProductCatalog(
-                catalogProductFor("mercadona-oats", "oats", "500", "G", "1.55")),
-            planSource,
-            foodId -> Optional.empty(),
-            clock);
+    ShoppingListService svc = oatsServiceWithClock(planSource, clock);
 
     svc.regenerate();
 
@@ -1361,17 +1127,7 @@ class ShoppingListServiceTest {
             new PlannedWeekSource.PlanInfo(
                 PLAN_A_ID, "Plan otoño", Instant.parse("2026-12-07T09:00:00Z")),
             List.of(dayEating("oats", 400)));
-    ShoppingListService svc =
-        new ShoppingListService(
-            lists,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            new SingleProductCatalog(
-                catalogProductFor("mercadona-oats", "oats", "500", "G", "1.55")),
-            planSource,
-            foodId -> Optional.empty(),
-            clock);
+    ShoppingListService svc = oatsServiceWithClock(planSource, clock);
 
     svc.regenerate();
 
@@ -1403,15 +1159,7 @@ class ShoppingListServiceTest {
                 PLAN_A_ID, "Plan de julio", Instant.parse("2026-07-01T09:00:00Z")),
             List.of());
     ShoppingListService svc =
-        new ShoppingListService(
-            lists,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            CATALOG,
-            planOutOfRange,
-            foodId -> Optional.empty(),
-            clock);
+        serviceBuilder(lists, products).plannedWeek(planOutOfRange).clock(clock).build();
 
     ShoppingListView view = svc.regenerate();
 
@@ -1428,15 +1176,7 @@ class ShoppingListServiceTest {
     MutableClock clock = new MutableClock(Instant.parse("2026-12-08T10:00:00Z"), ZoneOffset.UTC);
     FakePlannedWeekSource planSource = new FakePlannedWeekSource(null, List.of());
     ShoppingListService svc =
-        new ShoppingListService(
-            lists,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            CATALOG,
-            planSource,
-            foodId -> Optional.empty(),
-            clock);
+        serviceBuilder(lists, products).plannedWeek(planSource).clock(clock).build();
 
     ShoppingListView initial = svc.regenerate();
     assertThat(initial.source()).isEqualTo(ShoppingListSource.CATALOG);
@@ -1459,14 +1199,7 @@ class ShoppingListServiceTest {
             new PlannedWeekSource.PlanInfo(
                 PLAN_A_ID, "Plan activo", Instant.parse("2026-12-08T10:05:00Z")),
             List.of(dayEating("oats", 400)));
-    ShoppingListService svc =
-        new ShoppingListService(
-            noList,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            CATALOG,
-            planSource);
+    ShoppingListService svc = serviceBuilder(noList, products).plannedWeek(planSource).build();
 
     ShoppingListView view = svc.currentView();
 
@@ -1509,16 +1242,11 @@ class ShoppingListServiceTest {
     FakeListRepository noListYet = new FakeListRepository();
     noListYet.hasActiveList = false;
     ShoppingListService svc =
-        new ShoppingListService(
-            noListYet,
-            products,
-            new ShoppingBudgetService(products, () -> USER_ID),
-            () -> USER_ID,
-            new SingleProductCatalog(
-                catalogProductFor("mercadona-oats", "oats", "500", "G", "1.55")),
-            capturingSource,
-            foodId -> Optional.empty(),
-            madridMondayEarlyMorning);
+        serviceBuilder(noListYet, products)
+            .storeProducts(List.of(catalogProductFor("mercadona-oats", "oats", "500", "G", "1.55")))
+            .plannedWeek(capturingSource)
+            .clock(madridMondayEarlyMorning)
+            .build();
 
     // La semana vacía también cae en el lunes 7 de Madrid, no en el 30 de noviembre de UTC.
     assertThat(svc.currentView().weekStartDate()).isEqualTo(LocalDate.of(2026, 12, 7));
@@ -1755,29 +1483,25 @@ class ShoppingListServiceTest {
 
     // Baseline plan with ONLY the 200 g of oats and zero uncovered entries.
     ShoppingListService baselineSvc =
-        new ShoppingListService(
-            new FakeListRepository(),
-            oatsProducts,
-            new ShoppingBudgetService(oatsProducts, () -> USER_ID),
-            () -> USER_ID,
-            new SingleProductCatalog(oatsProduct),
-            new FakePlannedWeekSource(
-                new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan base", GENERATED_AT),
-                List.of(dayEating("oats", 200))));
+        serviceBuilder(new FakeListRepository(), oatsProducts)
+            .storeProducts(List.of(oatsProduct))
+            .plannedWeek(
+                new FakePlannedWeekSource(
+                    new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan base", GENERATED_AT),
+                    List.of(dayEating("oats", 200))))
+            .build();
     ShoppingListView baseline = baselineSvc.regenerate();
 
     // Plan with the same 200 g of oats PLUS instructions-only, instructions-with-items, and
     // unresolved recipe/food lines (passed out of day order to verify Monday..Sunday sorting).
     ShoppingListService withUncoveredSvc =
-        new ShoppingListService(
-            new FakeListRepository(),
-            oatsProducts,
-            new ShoppingBudgetService(oatsProducts, () -> USER_ID),
-            () -> USER_ID,
-            new SingleProductCatalog(oatsProduct),
-            new FakePlannedWeekSource(
-                new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan con huecos", GENERATED_AT),
-                List.of(sunday, monday)));
+        serviceBuilder(new FakeListRepository(), oatsProducts)
+            .storeProducts(List.of(oatsProduct))
+            .plannedWeek(
+                new FakePlannedWeekSource(
+                    new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan con huecos", GENERATED_AT),
+                    List.of(sunday, monday)))
+            .build();
     ShoppingListView withUncovered = withUncoveredSvc.regenerate();
 
     assertThat(withUncovered.items()).hasSize(1);
@@ -1857,80 +1581,25 @@ class ShoppingListServiceTest {
     CatalogStoreProduct unitWithoutWeight =
         catalogProductFor("mercadona-kiwis", "Kiwis", "kiwi", "6", "UD", "2.50");
 
-    StoreProductRepository catalog =
-        new StoreProductRepository() {
-          @Override
-          public List<CatalogStoreProduct> findAll(String store) {
-            return List.of(eggs, batata, mysteryFruit, unitWithoutWeight);
-          }
-
-          @Override
-          public Optional<CatalogStoreProduct> findById(String id) {
-            return Optional.empty();
-          }
-
-          @Override
-          public void insert(CatalogStoreProduct product) {
-            throw new UnsupportedOperationException();
-          }
-
-          @Override
-          public void update(CatalogStoreProduct product) {
-            throw new UnsupportedOperationException();
-          }
-
-          @Override
-          public boolean delete(String id) {
-            throw new UnsupportedOperationException();
-          }
-        };
-
-    FoodCatalogRepository foodCatalog =
-        new FoodCatalogRepository() {
-          private final List<CatalogFood> all =
-              List.of(
-                  new CatalogFood(
-                      "eggs",
-                      "Huevos",
-                      new BigDecimal("120.0"),
-                      143,
-                      new BigDecimal("13.0"),
-                      new BigDecimal("1.0"),
-                      new BigDecimal("10.0"),
-                      null,
-                      null,
-                      null,
-                      null,
-                      "PROTEINA",
-                      null,
-                      null,
-                      new BigDecimal("60.0")));
-
-          @Override
-          public List<CatalogFood> findAll() {
-            return all;
-          }
-
-          @Override
-          public Optional<CatalogFood> findById(String id) {
-            return all.stream().filter(food -> food.id().equals(id)).findFirst();
-          }
-
-          @Override
-          public void insert(CatalogFood food) {
-            throw new UnsupportedOperationException();
-          }
-
-          @Override
-          public void update(CatalogFood food) {
-            throw new UnsupportedOperationException();
-          }
-
-          @Override
-          public boolean delete(String id) {
-            throw new UnsupportedOperationException();
-          }
-        };
+    List<CatalogStoreProduct> catalog = List.of(eggs, batata, mysteryFruit, unitWithoutWeight);
+    List<CatalogFood> foodCatalog =
+        List.of(
+            new CatalogFood(
+                "eggs",
+                "Huevos",
+                new BigDecimal("120.0"),
+                143,
+                new BigDecimal("13.0"),
+                new BigDecimal("1.0"),
+                new BigDecimal("10.0"),
+                null,
+                null,
+                null,
+                null,
+                "PROTEINA",
+                null,
+                null,
+                new BigDecimal("60.0")));
 
     // 14 servings of 120 g eggs (1680 g) + 500 g batata + 300 g mystery + 300 g kiwi
     List<ResolvedDay> days = new ArrayList<>();
@@ -1970,41 +1639,14 @@ class ShoppingListServiceTest {
         new FakePlannedWeekSource(
             new PlannedWeekSource.PlanInfo(PLAN_A_ID, "Plan #306", GENERATED_AT), days);
     FakeListRepository freshLists = new FakeListRepository();
-    ShoppingProductRepository emptyProducts =
-        new ShoppingProductRepository() {
-          @Override
-          public List<StoredShoppingProduct> findAllByOwner(UUID userId) {
-            return List.of();
-          }
-
-          @Override
-          public StoredShoppingProduct create(UUID userId, ShoppingProduct product) {
-            throw new UnsupportedOperationException();
-          }
-
-          @Override
-          public Optional<StoredShoppingProduct> update(
-              UUID userId, String id, ShoppingProduct product) {
-            throw new UnsupportedOperationException();
-          }
-
-          @Override
-          public int addMissingCatalogReferences(UUID userId, List<String> storeProductIds) {
-            return 0;
-          }
-        };
-
+    ShoppingProductRepository emptyProducts = ownerProductsOf(List.of());
     ShoppingListService svc =
-        new ShoppingListService(
-            freshLists,
-            emptyProducts,
-            new ShoppingBudgetService(emptyProducts, () -> USER_ID),
-            () -> USER_ID,
-            catalog,
-            planSource,
-            id -> Optional.empty(),
-            Clock.fixed(GENERATED_AT, ZoneOffset.UTC),
-            foodCatalog);
+        serviceBuilder(freshLists, emptyProducts)
+            .storeProducts(catalog)
+            .plannedWeek(planSource)
+            .clock(Clock.fixed(GENERATED_AT, ZoneOffset.UTC))
+            .foodCatalog(foodCatalog)
+            .build();
 
     ShoppingListView view = svc.regenerate();
 

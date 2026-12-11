@@ -1,0 +1,81 @@
+===WEEK1===
+HEADER|2026-07-06|PLAN|bbbbbbbb-0000-4000-8000-000000000001|Dieta semanal — recomposición|false|110.63|479.03|51.69|1
+ITEM|almonds-walnuts|Cocktail frutos secos natural Hacendado|GRASAS_Y_ACEITES|qty=1|UD|serv=3|cat=true|unitEur=2.60|costEur=2.60|chk=false|reqG=75.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[TUE:MID_MORNING:Media mañana:-=25.0,THU:SNACK:Merienda:-=25.0,SUN:MID_MORNING:Media mañana:-=25.0]
+ITEM|banana|Plátano de Canarias IGP|FRUTAS_Y_VERDURAS|qty=3|UD|serv=3|cat=true|unitEur=0.39|costEur=1.17|chk=false|reqG=360.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:BREAKFAST:Desayuno:-=120.0,THU:BREAKFAST:Desayuno:-=120.0,SAT:BREAKFAST:Desayuno:-=120.0]
+ITEM|berries|Mix frutos rojos Hacendado ultracongeladas|FRUTAS_Y_VERDURAS|qty=1|UD|serv=1|cat=true|unitEur=1.90|costEur=1.90|chk=false|reqG=100.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[WED:BREAKFAST:Desayuno:-=100.0]
+ITEM|chicken|Pechugas enteras de pollo|PROTEINAS|qty=2|UD|serv=3|cat=true|unitEur=3.33|costEur=6.66|chk=false|reqG=600.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:LUNCH:Comida:-=200.0,WED:LUNCH:Comida:-=200.0,FRI:LUNCH:Comida:-=200.0]
+ITEM|egg-whites|Claras de huevo líquidas pasteurizadas|LACTEOS_Y_HUEVOS|qty=1|UD|serv=3|cat=true|unitEur=2.85|costEur=2.85|chk=false|reqG=450.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[TUE:BREAKFAST:Desayuno:-=150.0,WED:DINNER:Cena:-=150.0,SUN:BREAKFAST:Desayuno:-=150.0]
+ITEM|eggs|Huevos grandes L|LACTEOS_Y_HUEVOS|qty=1|UD|serv=4|cat=true|unitEur=3.05|costEur=3.05|chk=false|reqG=480.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[TUE:BREAKFAST:Desayuno:-=120.0,WED:DINNER:Cena:-=120.0,FRI:BREAKFAST:Desayuno:-=120.0,SUN:BREAKFAST:Desayuno:-=120.0]
+ITEM|fish|Merluza a rodajas|PROTEINAS|qty=1|UD|serv=3|cat=true|unitEur=12.88|costEur=12.88|chk=false|reqG=600.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:DINNER:Cena:-=200.0,THU:DINNER:Cena:-=200.0,SAT:DINNER:Cena:-=200.0]
+ITEM|fresh-cheese|Queso fresco batido desnatado 0% MG Hacendado|LACTEOS_Y_HUEVOS|qty=2|UD|serv=4|cat=true|unitEur=1.10|costEur=2.20|chk=false|reqG=1000.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:MID_MORNING:Media mañana:-=250.0,WED:SNACK:Merienda:-=250.0,FRI:MID_MORNING:Media mañana:-=250.0,SAT:SNACK:Merienda:-=250.0]
+ITEM|oats|Copos de avena Brüggen|CEREALES_Y_LEGUMBRES|qty=1|UD|serv=4|cat=true|unitEur=1.30|costEur=1.30|chk=false|reqG=240.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:BREAKFAST:Desayuno:-=60.0,WED:BREAKFAST:Desayuno:-=60.0,THU:BREAKFAST:Desayuno:-=60.0,SAT:BREAKFAST:Desayuno:-=60.0]
+ITEM|olive-oil|Aceite de oliva virgen extra Hacendado|GRASAS_Y_ACEITES|qty=1|UD|serv=1|cat=true|unitEur=4.80|costEur=4.80|chk=false|reqG=10.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:LUNCH:Comida:-=10.0]
+ITEM|potato|Patatas|CEREALES_Y_LEGUMBRES|qty=1|UD|serv=4|cat=true|unitEur=4.75|costEur=4.75|chk=false|reqG=1200.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:DINNER:Cena:-=300.0,TUE:DINNER:Cena:-=300.0,THU:DINNER:Cena:-=300.0,SAT:DINNER:Cena:-=300.0]
+ITEM|rice|Arroz redondo Hacendado|CEREALES_Y_LEGUMBRES|qty=1|UD|serv=3|cat=true|unitEur=1.20|costEur=1.20|chk=false|reqG=240.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:LUNCH:Comida:-=80.0,THU:LUNCH:Comida:-=80.0,SAT:LUNCH:Comida:-=80.0]
+ITEM|salad|Ensalada mezcla 4 estaciones lavada|FRUTAS_Y_VERDURAS|qty=4|UD|serv=6|cat=true|unitEur=0.85|costEur=3.40|chk=false|reqG=900.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:DINNER:Cena:-=150.0,TUE:DINNER:Cena:-=150.0,WED:DINNER:Cena:-=150.0,THU:LUNCH:Comida:-=150.0,FRI:DINNER:Cena:-=150.0,SAT:DINNER:Cena:-=150.0]
+ITEM|salmon|Filete de salmón|PROTEINAS|qty=2|UD|serv=2|cat=true|unitEur=8.05|costEur=16.10|chk=false|reqG=360.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[TUE:DINNER:Cena:-=180.0,FRI:DINNER:Cena:-=180.0]
+ITEM|skim-milk|Leche desnatada Hacendado|LACTEOS_Y_HUEVOS|qty=1|UD|serv=2|cat=true|unitEur=0.82|costEur=0.82|chk=false|reqG=500.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[TUE:SNACK:Merienda:-=250.0,FRI:SNACK:Merienda:-=250.0]
+ITEM|sweet-potato|Boniato|CEREALES_Y_LEGUMBRES|qty=1|UD|serv=2|cat=true|unitEur=2.35|costEur=2.35|chk=false|reqG=500.0|dedG=0.0|cov=false|calc=false|avail=true|uses=[TUE:LUNCH:Comida:-=250.0,FRI:LUNCH:Comida:-=250.0]
+ITEM|tuna|Atún claro al natural Hacendado|PROTEINAS|qty=1|UD|serv=2|cat=true|unitEur=4.20|costEur=4.20|chk=false|reqG=240.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[WED:MID_MORNING:Media mañana:-=120.0,THU:LUNCH:Comida:-=120.0]
+ITEM|turkey|Pechuga 92% pavo Hacendado lonchas|PROTEINAS|qty=2|UD|serv=2|cat=true|unitEur=2.85|costEur=5.70|chk=false|reqG=400.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[TUE:LUNCH:Comida:-=200.0,SAT:LUNCH:Comida:-=200.0]
+ITEM|vegetables|Menestra de verduras Hacendado ultracongelada|FRUTAS_Y_VERDURAS|qty=3|UD|serv=7|cat=true|unitEur=1.75|costEur=5.25|chk=false|reqG=2100.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:LUNCH:Comida:-=300.0,TUE:LUNCH:Comida:-=300.0,WED:LUNCH:Comida:-=300.0,THU:DINNER:Cena:-=300.0,FRI:LUNCH:Comida:-=300.0,SAT:LUNCH:Comida:-=300.0,SUN:DINNER:Cena:-=300.0]
+ITEM|whey-protein|Whey proteína|OTROS|qty=1|UD|serv=6|cat=true|unitEur=22.00|costEur=22.00|chk=false|reqG=180.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:BREAKFAST:Desayuno:-=30.0,TUE:SNACK:Merienda:-=30.0,THU:BREAKFAST:Desayuno:-=30.0,FRI:SNACK:Merienda:-=30.0,SAT:BREAKFAST:Desayuno:-=30.0,SUN:SNACK:Merienda:-=30.0]
+ITEM|whole-wheat-bread|Pan integral trigo 100%|CEREALES_Y_LEGUMBRES|qty=1|UD|serv=4|cat=true|unitEur=1.50|costEur=1.50|chk=false|reqG=320.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[TUE:BREAKFAST:Desayuno:-=80.0,WED:MID_MORNING:Media mañana:-=80.0,FRI:BREAKFAST:Desayuno:-=80.0,SUN:BREAKFAST:Desayuno:-=80.0]
+ITEM|whole-wheat-pasta|Spaghetti integral Hacendado|CEREALES_Y_LEGUMBRES|qty=1|UD|serv=1|cat=true|unitEur=1.15|costEur=1.15|chk=false|reqG=80.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[WED:LUNCH:Comida:-=80.0]
+ITEM|yogurt|Postre lácteo natural +Proteínas Hacendado 0% MG 10 g proteínas|LACTEOS_Y_HUEVOS|qty=2|UD|serv=4|cat=true|unitEur=1.40|costEur=2.80|chk=false|reqG=800.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:SNACK:Merienda:-=200.0,WED:BREAKFAST:Desayuno:-=200.0,THU:MID_MORNING:Media mañana:-=200.0,SAT:MID_MORNING:Media mañana:-=200.0]
+UNCOVERED|MONDAY|SNACK|Merienda|INSTRUCTIONS_WITH_ITEMS|Con una pieza de fruta. El Excel no dice cuál.
+UNCOVERED|TUESDAY|MID_MORNING|Media mañana|INSTRUCTIONS_WITH_ITEMS|Con una pieza de fruta. El Excel no dice cuál.
+UNCOVERED|WEDNESDAY|SNACK|Merienda|INSTRUCTIONS_WITH_ITEMS|Con una pieza de fruta. El Excel no dice cuál.
+UNCOVERED|THURSDAY|SNACK|Merienda|INSTRUCTIONS_WITH_ITEMS|Con una pieza de fruta. El Excel no dice cuál.
+UNCOVERED|FRIDAY|BREAKFAST|Desayuno|INSTRUCTIONS_WITH_ITEMS|Con una pieza de fruta. El Excel no dice cuál.
+UNCOVERED|SATURDAY|SNACK|Merienda|INSTRUCTIONS_WITH_ITEMS|Con una pieza de fruta. El Excel no dice cuál.
+UNCOVERED|SUNDAY|MID_MORNING|Media mañana|INSTRUCTIONS_WITH_ITEMS|Con una pieza de fruta. El Excel no dice cuál.
+UNCOVERED|SUNDAY|LUNCH|Comida|INSTRUCTIONS_ONLY|Comida libre controlada: una proteína, un carbohidrato y una verdura.
+UNCOVERED|SUNDAY|DINNER|Cena|INSTRUCTIONS_WITH_ITEMS|Pescado o huevos, a elegir. El Excel ofrece las dos y no elige.
+===WEEK2===
+HEADER|2026-07-13|PLAN|bbbbbbbb-0000-4000-8000-000000000001|Dieta semanal — recomposición|false|65.91|285.39|51.69|1
+ITEM|almonds-walnuts|Cocktail frutos secos natural Hacendado|GRASAS_Y_ACEITES|qty=0|UD|serv=3|cat=true|unitEur=2.60|costEur=0.00|chk=false|reqG=75.0|dedG=75.0|cov=true|calc=true|avail=true|uses=[TUE:MID_MORNING:Media mañana:-=25.0,THU:SNACK:Merienda:-=25.0,SUN:MID_MORNING:Media mañana:-=25.0]
+ITEM|banana|Plátano de Canarias IGP|FRUTAS_Y_VERDURAS|qty=3|UD|serv=3|cat=true|unitEur=0.39|costEur=1.17|chk=false|reqG=360.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:BREAKFAST:Desayuno:-=120.0,THU:BREAKFAST:Desayuno:-=120.0,SAT:BREAKFAST:Desayuno:-=120.0]
+ITEM|berries|Mix frutos rojos Hacendado ultracongeladas|FRUTAS_Y_VERDURAS|qty=0|UD|serv=1|cat=true|unitEur=1.90|costEur=0.00|chk=false|reqG=100.0|dedG=100.0|cov=true|calc=true|avail=true|uses=[WED:BREAKFAST:Desayuno:-=100.0]
+ITEM|chicken|Pechugas enteras de pollo|PROTEINAS|qty=2|UD|serv=3|cat=true|unitEur=3.33|costEur=6.66|chk=false|reqG=600.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:LUNCH:Comida:-=200.0,WED:LUNCH:Comida:-=200.0,FRI:LUNCH:Comida:-=200.0]
+ITEM|egg-whites|Claras de huevo líquidas pasteurizadas|LACTEOS_Y_HUEVOS|qty=1|UD|serv=3|cat=true|unitEur=2.85|costEur=2.85|chk=false|reqG=450.0|dedG=300.0|cov=false|calc=true|avail=true|uses=[TUE:BREAKFAST:Desayuno:-=150.0,WED:DINNER:Cena:-=150.0,SUN:BREAKFAST:Desayuno:-=150.0]
+ITEM|eggs|Huevos grandes L|LACTEOS_Y_HUEVOS|qty=1|UD|serv=4|cat=true|unitEur=3.05|costEur=3.05|chk=false|reqG=480.0|dedG=240.0|cov=false|calc=true|avail=true|uses=[TUE:BREAKFAST:Desayuno:-=120.0,WED:DINNER:Cena:-=120.0,FRI:BREAKFAST:Desayuno:-=120.0,SUN:BREAKFAST:Desayuno:-=120.0]
+ITEM|fish|Merluza a rodajas|PROTEINAS|qty=1|UD|serv=3|cat=true|unitEur=12.88|costEur=12.88|chk=false|reqG=600.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:DINNER:Cena:-=200.0,THU:DINNER:Cena:-=200.0,SAT:DINNER:Cena:-=200.0]
+ITEM|fresh-cheese|Queso fresco batido desnatado 0% MG Hacendado|LACTEOS_Y_HUEVOS|qty=2|UD|serv=4|cat=true|unitEur=1.10|costEur=2.20|chk=false|reqG=1000.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:MID_MORNING:Media mañana:-=250.0,WED:SNACK:Merienda:-=250.0,FRI:MID_MORNING:Media mañana:-=250.0,SAT:SNACK:Merienda:-=250.0]
+ITEM|oats|Copos de avena Brüggen|CEREALES_Y_LEGUMBRES|qty=0|UD|serv=4|cat=true|unitEur=1.30|costEur=0.00|chk=false|reqG=240.0|dedG=240.0|cov=true|calc=true|avail=true|uses=[MON:BREAKFAST:Desayuno:-=60.0,WED:BREAKFAST:Desayuno:-=60.0,THU:BREAKFAST:Desayuno:-=60.0,SAT:BREAKFAST:Desayuno:-=60.0]
+ITEM|olive-oil|Aceite de oliva virgen extra Hacendado|GRASAS_Y_ACEITES|qty=0|UD|serv=1|cat=true|unitEur=4.80|costEur=0.00|chk=false|reqG=10.0|dedG=10.0|cov=true|calc=true|avail=true|uses=[MON:LUNCH:Comida:-=10.0]
+ITEM|potato|Patatas|CEREALES_Y_LEGUMBRES|qty=0|UD|serv=4|cat=true|unitEur=4.75|costEur=0.00|chk=false|reqG=1200.0|dedG=1200.0|cov=true|calc=true|avail=true|uses=[MON:DINNER:Cena:-=300.0,TUE:DINNER:Cena:-=300.0,THU:DINNER:Cena:-=300.0,SAT:DINNER:Cena:-=300.0]
+ITEM|rice|Arroz redondo Hacendado|CEREALES_Y_LEGUMBRES|qty=0|UD|serv=3|cat=true|unitEur=1.20|costEur=0.00|chk=false|reqG=240.0|dedG=240.0|cov=true|calc=true|avail=true|uses=[MON:LUNCH:Comida:-=80.0,THU:LUNCH:Comida:-=80.0,SAT:LUNCH:Comida:-=80.0]
+ITEM|salad|Ensalada mezcla 4 estaciones lavada|FRUTAS_Y_VERDURAS|qty=4|UD|serv=6|cat=true|unitEur=0.85|costEur=3.40|chk=false|reqG=900.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:DINNER:Cena:-=150.0,TUE:DINNER:Cena:-=150.0,WED:DINNER:Cena:-=150.0,THU:LUNCH:Comida:-=150.0,FRI:DINNER:Cena:-=150.0,SAT:DINNER:Cena:-=150.0]
+ITEM|salmon|Filete de salmón|PROTEINAS|qty=2|UD|serv=2|cat=true|unitEur=8.05|costEur=16.10|chk=false|reqG=360.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[TUE:DINNER:Cena:-=180.0,FRI:DINNER:Cena:-=180.0]
+ITEM|skim-milk|Leche desnatada Hacendado|LACTEOS_Y_HUEVOS|qty=0|UD|serv=2|cat=true|unitEur=0.82|costEur=0.00|chk=false|reqG=500.0|dedG=500.0|cov=true|calc=true|avail=true|uses=[TUE:SNACK:Merienda:-=250.0,FRI:SNACK:Merienda:-=250.0]
+ITEM|sweet-potato|Boniato|CEREALES_Y_LEGUMBRES|qty=1|UD|serv=2|cat=true|unitEur=2.35|costEur=2.35|chk=false|reqG=500.0|dedG=0.0|cov=false|calc=false|avail=true|uses=[TUE:LUNCH:Comida:-=250.0,FRI:LUNCH:Comida:-=250.0]
+ITEM|tuna|Atún claro al natural Hacendado|PROTEINAS|qty=0|UD|serv=2|cat=true|unitEur=4.20|costEur=0.00|chk=false|reqG=240.0|dedG=240.0|cov=true|calc=true|avail=true|uses=[WED:MID_MORNING:Media mañana:-=120.0,THU:LUNCH:Comida:-=120.0]
+ITEM|turkey|Pechuga 92% pavo Hacendado lonchas|PROTEINAS|qty=2|UD|serv=2|cat=true|unitEur=2.85|costEur=5.70|chk=false|reqG=400.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[TUE:LUNCH:Comida:-=200.0,SAT:LUNCH:Comida:-=200.0]
+ITEM|vegetables|Menestra de verduras Hacendado ultracongelada|FRUTAS_Y_VERDURAS|qty=3|UD|serv=7|cat=true|unitEur=1.75|costEur=5.25|chk=false|reqG=2100.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[MON:LUNCH:Comida:-=300.0,TUE:LUNCH:Comida:-=300.0,WED:LUNCH:Comida:-=300.0,THU:DINNER:Cena:-=300.0,FRI:LUNCH:Comida:-=300.0,SAT:LUNCH:Comida:-=300.0,SUN:DINNER:Cena:-=300.0]
+ITEM|whey-protein|Whey proteína|OTROS|qty=0|UD|serv=6|cat=true|unitEur=22.00|costEur=0.00|chk=false|reqG=180.0|dedG=180.0|cov=true|calc=true|avail=true|uses=[MON:BREAKFAST:Desayuno:-=30.0,TUE:SNACK:Merienda:-=30.0,THU:BREAKFAST:Desayuno:-=30.0,FRI:SNACK:Merienda:-=30.0,SAT:BREAKFAST:Desayuno:-=30.0,SUN:SNACK:Merienda:-=30.0]
+ITEM|whole-wheat-bread|Pan integral trigo 100%|CEREALES_Y_LEGUMBRES|qty=1|UD|serv=4|cat=true|unitEur=1.50|costEur=1.50|chk=false|reqG=320.0|dedG=0.0|cov=false|calc=true|avail=true|uses=[TUE:BREAKFAST:Desayuno:-=80.0,WED:MID_MORNING:Media mañana:-=80.0,FRI:BREAKFAST:Desayuno:-=80.0,SUN:BREAKFAST:Desayuno:-=80.0]
+ITEM|whole-wheat-pasta|Spaghetti integral Hacendado|CEREALES_Y_LEGUMBRES|qty=0|UD|serv=1|cat=true|unitEur=1.15|costEur=0.00|chk=false|reqG=80.0|dedG=80.0|cov=true|calc=true|avail=true|uses=[WED:LUNCH:Comida:-=80.0]
+ITEM|yogurt|Postre lácteo natural +Proteínas Hacendado 0% MG 10 g proteínas|LACTEOS_Y_HUEVOS|qty=2|UD|serv=4|cat=true|unitEur=1.40|costEur=2.80|chk=false|reqG=800.0|dedG=200.0|cov=false|calc=true|avail=true|uses=[MON:SNACK:Merienda:-=200.0,WED:BREAKFAST:Desayuno:-=200.0,THU:MID_MORNING:Media mañana:-=200.0,SAT:MID_MORNING:Media mañana:-=200.0]
+UNCOVERED|MONDAY|SNACK|Merienda|INSTRUCTIONS_WITH_ITEMS|Con una pieza de fruta. El Excel no dice cuál.
+UNCOVERED|TUESDAY|MID_MORNING|Media mañana|INSTRUCTIONS_WITH_ITEMS|Con una pieza de fruta. El Excel no dice cuál.
+UNCOVERED|WEDNESDAY|SNACK|Merienda|INSTRUCTIONS_WITH_ITEMS|Con una pieza de fruta. El Excel no dice cuál.
+UNCOVERED|THURSDAY|SNACK|Merienda|INSTRUCTIONS_WITH_ITEMS|Con una pieza de fruta. El Excel no dice cuál.
+UNCOVERED|FRIDAY|BREAKFAST|Desayuno|INSTRUCTIONS_WITH_ITEMS|Con una pieza de fruta. El Excel no dice cuál.
+UNCOVERED|SATURDAY|SNACK|Merienda|INSTRUCTIONS_WITH_ITEMS|Con una pieza de fruta. El Excel no dice cuál.
+UNCOVERED|SUNDAY|MID_MORNING|Media mañana|INSTRUCTIONS_WITH_ITEMS|Con una pieza de fruta. El Excel no dice cuál.
+UNCOVERED|SUNDAY|LUNCH|Comida|INSTRUCTIONS_ONLY|Comida libre controlada: una proteína, un carbohidrato y una verdura.
+UNCOVERED|SUNDAY|DINNER|Cena|INSTRUCTIONS_WITH_ITEMS|Pescado o huevos, a elegir. El Excel ofrece las dos y no elige.
+PANTRY|almonds-walnuts|125.0|2026-07-06|null|AUTO
+PANTRY|berries|200.0|2026-07-06|null|AUTO
+PANTRY|egg-whites|550.0|2026-07-06|2026-07-16|AUTO
+PANTRY|eggs|240.0|2026-07-06|2026-07-27|AUTO
+PANTRY|oats|560.0|2026-07-06|null|AUTO
+PANTRY|olive-oil|990.0|2026-07-06|null|AUTO
+PANTRY|potato|3800.0|2026-07-06|2026-07-27|AUTO
+PANTRY|rice|760.0|2026-07-06|null|AUTO
+PANTRY|skim-milk|500.0|2026-07-06|2026-07-20|AUTO
+PANTRY|tuna|240.0|2026-07-06|null|AUTO
+PANTRY|whey-protein|820.0|2026-07-06|null|AUTO
+PANTRY|whole-wheat-pasta|420.0|2026-07-06|null|AUTO
+PANTRY|yogurt|200.0|2026-07-06|2026-07-20|AUTO
