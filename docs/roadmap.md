@@ -2,7 +2,7 @@
 
 This file is a **record of what has been built**, not a plan of what is coming. When it disagrees with the repository, the repository is right — see `AGENTS.md`.
 
-Last reviewed against the repository: 2026-08-21, at `main` = PR #240.
+Last reviewed against the repository: 2026-12-10, at `main` = PR #317.
 
 ## How work is tracked
 
@@ -36,25 +36,29 @@ Two corrections to what the plan said:
 
 ## After Sprint 7
 
-The product kept going for three months past the last sprint in the plan. These are the areas that grew, with the PR ranges to read if you need the reasoning.
+The product kept going well past the last sprint in the plan. These are the areas that grew, with the PR ranges to read if you need the reasoning.
 
-**Admin and the real catalog** (#183–#199, #206–#215) — the largest body of work here, and none of it was in the plan. An admin role; a global food catalog read from the database instead of compiled into Java; a store product catalog with barcodes, sizes and availability; Mercadona import, including its published aisles; food groups, tags, servings and equivalences as data; recipes.
+**Admin and the real catalog** (#183–#199, #206–#215, #317) — the largest body of work here, and none of it was in the plan. An admin role; a global food catalog read from the database instead of compiled into Java; a store product catalog with barcodes, sizes and availability; Mercadona import, including its published aisles; food groups, tags, servings and equivalences as data; recipes; and mobile layout fixes for catalog detail actions (#317).
 
-**Nutrition, made real** (#192–#221, #226, #229) — meal logging, a plan-following model, a JSON plan format an LLM can write, the real diet imported from a spreadsheet, and a run of fixes replacing invented numbers with endpoints that already existed.
+**Nutrition, made real** (#192–#221, #226, #229, #289, #299–#301) — meal logging, a plan-following model, a JSON plan format an LLM can write, the real diet imported from a spreadsheet, and a run of fixes replacing invented numbers with endpoints that already existed. Later expanded with «Hoy» showing what is eaten and how much (#289), generating/auditing/reviewing week-by-week and activating AI plans from the account (#299), an editable meal diary by date (#300, `V68`), full weekly view, multi-week plan editor with macros/recipes/daily scaling, and seeded recipes, equivalences and preparation (`V70`, #301).
 
-**Public funnel and plan activation** (#223–#225, #228) — a four-step plan generator on the landing page, an activation modal with empty states that lead somewhere, and a shopping list generated from the active week.
+**Shopping and pantry (Compra)** (#301, #308, #310–#315) — weekly shopping list generated from the active plan, recipes and real store packages with live budget refresh and item removal (#301, `V69`); deterministic product selection preferring convertible packages and week-start updates on regeneration (#308, `V71`); persisted list origin and stale-list warning when the plan or week changes (#310, `V72`); per-item plan usage breakdown showing which days and meals each item covers (#312, `V73`); warning listing plan meals not covered by the list (#313, `V74`); per-unit food weights, Mercadona package parsing, unit-based package counts and warning for items without calculated quantity (#314, `V75`); pantry tracking (`despensa`), food shelf life, weekly rollover deducting leftovers from the previous week, and dual budget (plan cost vs. store spend) (#315, `V76`). Shared-H2 test isolation cleanup landed in #311.
 
-**Training** (#232–#239) — muscle silhouettes lit from the worked-muscle map, the week as the page with no scroll, and the session detail redesigned into two columns with the real exercise breakdown.
+**Public funnel, auth, onboarding and AI plan requests** (#223–#225, #228, #242–#248, #269, #271–#274, #277, #279–#282, #284–#285, #297–#298) — a four-step plan generator on the landing page, an activation modal with empty states that lead somewhere, and a shopping list generated from the active week. Later rebuilt the landing page around the muscle map and stopped promising unbuilt wearable integrations (#242–#243), added lead capture with privacy notice and live calorie target (#244, #247–#248, #298), Google login (#269, `docs/adr/ADR-014-google-login.md`), first-time onboarding wizard (#271), plan-request lifecycle, tolerance auditor and AI plan-agent port/adapter (#273–#274, #277, #279–#282, #284–#285, `docs/adr/ADR-015-plan-request-and-ai-generation.md`, `docs/adr/ADR-016-funnel-to-activated-plan.md`), and explicit-consent GA4 analytics (#297).
 
-**Design system and app-wide UI** (#171–#182, #231, #238) — Playwright layout checks, on-demand route loading, routes renamed to English, unified buttons/icon buttons/chips, and errors moved into the same notification lane as successes.
+**Training** (#232–#239, #296) — muscle silhouettes lit from the worked-muscle map, the week as the page with no scroll, two-column session detail with the real exercise breakdown, real week progression, cycle reset, persisted set logging (`V67`), and progress ring counting completed sets (#296).
+
+**Design system, dashboard and app-wide UI** (#171–#182, #231, #238, #256–#267) — Playwright layout checks, on-demand route loading, routes renamed to English, unified buttons/icon buttons/chips, errors moved into the same notification lane as successes, rounded controls (#256), four concentric macro rings (#257), per-metric chart colors and date navigator (#259–#266), and a preproduction commit banner (#267).
 
 **Accounts** (#222) — seeded data moved onto the real account.
+
+**Platform and CI** (#275, #286–#288) — real PostgreSQL 17 migration verification job in CI (`./gradlew postgresTest`, #275), domain move to `backendtothefuture.com` (#286), `dev:fixtures` contract test (`frontend/src/test/apiFixtures.test.ts`, #287), and README refresh (#288).
 
 One retreat worth knowing about: **goals** were withdrawn from the frontend in #181 and the **backend was kept**. `frontend/src/components/statusLabels.ts` still carries `goalStatus` tones. If you bring goals back, the API is there.
 
 ## Not built
 
-- Strava / Garmin import. Note that `LandingPage.tsx:185` already promises wearable integration to visitors — marketing ahead of product.
+- Strava / Garmin import (the landing page stopped promising unbuilt wearable integrations in #242).
 - Home Assistant sleep/environment data.
 - Public demo mode with synthetic data. `npm run dev:fixtures` is the nearest thing and is development-only.
 - Blog series for Backend to the Future.
