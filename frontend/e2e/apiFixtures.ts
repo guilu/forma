@@ -38,6 +38,109 @@ const priceMeta = (ageDays: number | null, stale: boolean, available = true) => 
   productAvailable: available,
 });
 
+const STORES = [
+  { id: 'MERCADONA', name: 'Mercadona', sortOrder: 1, enabled: true },
+  { id: 'OTRAS', name: 'Otras', sortOrder: 99, enabled: true },
+];
+
+const catalogStoreProduct = (
+  id: string,
+  store: string,
+  name: string,
+  category: string,
+  priceEur: number,
+  packageSize: string,
+  extra: Record<string, unknown> = {},
+) => ({
+  id,
+  store,
+  name,
+  foodId: null,
+  packageSize,
+  priceEur,
+  url: null,
+  category,
+  notes: null,
+  externalId: null,
+  imageUrl: null,
+  storeCategoryId: null,
+  ean: null,
+  packageAmount: null,
+  packageUnit: null,
+  available: true,
+  lastSyncedAt: null,
+  brand: null,
+  ...extra,
+});
+
+const STORE_PRODUCTS = [
+  catalogStoreProduct(
+    'mercadona-fresh-cheese',
+    'MERCADONA',
+    'Queso fresco batido desnatado 0% MG Hacendado',
+    'LACTEOS_Y_HUEVOS',
+    1.1,
+    'Tarrina 500 g',
+    {
+      foodId: 'fresh-cheese',
+      externalId: '51071',
+      url: 'https://tienda.mercadona.es/product/51071',
+      imageUrl: 'https://prod-mercadona.imgix.net/images/fresh-cheese.jpg',
+      lastSyncedAt: daysAgo(2),
+    },
+  ),
+  catalogStoreProduct(
+    'mercadona-4740',
+    'MERCADONA',
+    'Aceite de oliva virgen extra Hacendado',
+    'GRASAS_Y_ACEITES',
+    4.8,
+    'Botella 1 L',
+    {
+      foodId: 'olive-oil',
+      externalId: '4740',
+      url: 'https://tienda.mercadona.es/product/4740',
+      imageUrl: 'https://prod-mercadona.imgix.net/images/olive-oil.jpg',
+    },
+  ),
+  catalogStoreProduct(
+    'mercadona-vegetables',
+    'MERCADONA',
+    'Menestra de verduras Hacendado ultracongelada',
+    'FRUTAS_Y_VERDURAS',
+    1.75,
+    'Paquete 1 kg',
+    {
+      foodId: 'vegetables',
+      externalId: '52534',
+      url: 'https://tienda.mercadona.es/product/52534',
+      imageUrl: 'https://prod-mercadona.imgix.net/images/vegetables.jpg',
+      available: false,
+      lastSyncedAt: daysAgo(1),
+    },
+  ),
+  catalogStoreProduct(
+    'mercadona-whey-protein',
+    'OTRAS',
+    'Whey proteína',
+    'PROTEINAS',
+    22.0,
+    '1 kg',
+    { foodId: 'whey-protein' },
+  ),
+];
+
+const STORE_REFRESH_IDLE = {
+  status: 'IDLE',
+  candidates: 0,
+  processed: 0,
+  refreshed: 0,
+  unavailable: 0,
+  failed: 0,
+  startedAt: null,
+  finishedAt: null,
+};
+
 const MEASUREMENTS = [
   { measuredAt: daysAgo(1), weightKg: 74.0, bodyFatPercentage: 15.0, bmi: 22.5 },
   { measuredAt: daysAgo(2), weightKg: 73.8, bodyFatPercentage: 15.1, bmi: 22.4 },
@@ -669,6 +772,8 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
     },
   ],
   ['/api/v1/training/week', TRAINING_WEEK],
+  ['/api/v1/stores', STORES],
+  ['/api/v1/store-products', STORE_PRODUCTS],
   ['/api/v1/shopping/pantry', PANTRY_ITEMS],
   [
     '/api/v1/shopping/list',
@@ -1420,6 +1525,25 @@ export function fixtureFor(pathname: string, method = 'GET'): FixtureResponse {
   if (pathname === '/api/v1/profile/objectives' && method === 'PATCH') {
     const profileMatch = FIXTURES.find(([fixturePath]) => fixturePath === '/api/v1/profile');
     return { status: 200, body: profileMatch ? profileMatch[1] : {} };
+  }
+
+  if (pathname === '/api/v1/store-products/refresh') {
+    if (method === 'POST') {
+      return {
+        status: 202,
+        body: {
+          status: 'COMPLETED',
+          candidates: 3,
+          processed: 3,
+          refreshed: 2,
+          unavailable: 1,
+          failed: 0,
+          startedAt: daysAgo(0),
+          finishedAt: daysAgo(0),
+        },
+      };
+    }
+    return { status: 200, body: STORE_REFRESH_IDLE };
   }
 
   if (

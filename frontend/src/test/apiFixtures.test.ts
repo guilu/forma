@@ -266,6 +266,70 @@ const ROUTES: readonly Route[] = [
       }
     },
   },
+  {
+    path: '/api/v1/stores',
+    assert(body) {
+      expect(Array.isArray(body), 'listStores() expects an array').toBe(true);
+      const stores = body as unknown[];
+      expect(stores.length, 'stores fixture must not be empty').toBeGreaterThan(0);
+      for (const store of stores) {
+        expect(isRecord(store), 'each store must be an object').toBe(true);
+        expectFields(
+          store as Record<string, unknown>,
+          ['id', 'name', 'sortOrder', 'enabled'],
+          'Store',
+        );
+      }
+    },
+  },
+  {
+    path: '/api/v1/store-products',
+    assert(body) {
+      expect(Array.isArray(body), 'listStoreProducts() expects an array').toBe(true);
+      const products = body as unknown[];
+      expect(products.length, 'store products fixture must not be empty').toBeGreaterThan(0);
+      let synced = 0;
+      let unsynced = 0;
+      let manual = 0;
+      for (const product of products) {
+        expect(isRecord(product), 'each store product must be an object').toBe(true);
+        const record = product as Record<string, unknown>;
+        expectFields(
+          record,
+          ['id', 'store', 'name', 'category', 'externalId', 'available', 'lastSyncedAt'],
+          'StoreProduct',
+        );
+        if (record.lastSyncedAt !== null) synced += 1;
+        else if (record.externalId !== null) unsynced += 1;
+        else manual += 1;
+      }
+      expect(synced, 'store products fixture should include a synced row').toBeGreaterThan(0);
+      expect(unsynced, 'store products fixture should include an unsynced row').toBeGreaterThan(0);
+      expect(manual, 'store products fixture should include a manual row (#330)').toBeGreaterThan(
+        0,
+      );
+    },
+  },
+  {
+    path: '/api/v1/store-products/refresh',
+    assert(body) {
+      expect(isRecord(body), 'refresh status must be an object').toBe(true);
+      expectFields(
+        body as Record<string, unknown>,
+        [
+          'status',
+          'candidates',
+          'processed',
+          'refreshed',
+          'unavailable',
+          'failed',
+          'startedAt',
+          'finishedAt',
+        ],
+        'StorePriceRefreshStatus',
+      );
+    },
+  },
 ];
 
 describe('e2e/apiFixtures.ts contract', () => {
