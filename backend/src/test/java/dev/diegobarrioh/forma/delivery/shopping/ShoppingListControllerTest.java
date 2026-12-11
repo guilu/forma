@@ -52,6 +52,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class ShoppingListControllerTest {
 
   private static final Instant GENERATED_AT = Instant.parse("2026-07-06T08:00:00Z");
+  private static final Instant PRICE_SYNCED_AT = Instant.parse("2026-06-24T04:15:00Z");
   private static final UUID PLAN_ID = UUID.fromString("00000000-0000-4000-8000-0000000000a1");
 
   @Autowired private MockMvc mockMvc;
@@ -94,6 +95,10 @@ class ShoppingListControllerTest {
                 true,
                 "oats",
                 new BigDecimal("200.0"),
+                false,
+                PRICE_SYNCED_AT,
+                12,
+                true,
                 false)),
         new ShoppingBudget(
             new BigDecimal("24.60"),
@@ -142,6 +147,10 @@ class ShoppingListControllerTest {
         .andExpect(jsonPath("$.items[0].foodId").value("oats"))
         .andExpect(jsonPath("$.items[0].pantryDeductedGrams").value(200.0))
         .andExpect(jsonPath("$.items[0].coveredByPantry").value(false))
+        .andExpect(jsonPath("$.items[0].priceSyncedAt").value(PRICE_SYNCED_AT.toString()))
+        .andExpect(jsonPath("$.items[0].priceAgeDays").value(12))
+        .andExpect(jsonPath("$.items[0].priceStale").value(true))
+        .andExpect(jsonPath("$.items[0].productAvailable").value(false))
         .andExpect(jsonPath("$.items[0].uses[0].dayOfWeek").value("MONDAY"))
         .andExpect(jsonPath("$.items[0].uses[0].mealType").value("BREAKFAST"))
         .andExpect(jsonPath("$.items[0].uses[0].mealName").value("Desayuno"))

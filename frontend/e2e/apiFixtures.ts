@@ -31,6 +31,13 @@ const daysAgo = (days: number): string => {
   return date.toISOString();
 };
 
+const priceMeta = (ageDays: number | null, stale: boolean, available = true) => ({
+  priceSyncedAt: ageDays === null ? null : daysAgo(ageDays),
+  priceAgeDays: ageDays,
+  priceStale: stale,
+  productAvailable: available,
+});
+
 const MEASUREMENTS = [
   { measuredAt: daysAgo(1), weightKg: 74.0, bodyFatPercentage: 15.0, bmi: 22.5 },
   { measuredAt: daysAgo(2), weightKg: 73.8, bodyFatPercentage: 15.1, bmi: 22.4 },
@@ -691,6 +698,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           foodId: 'tuna',
           pantryDeductedGrams: 0,
           coveredByPantry: false,
+          ...priceMeta(2, false),
           uses: [
             {
               dayOfWeek: 'TUESDAY',
@@ -725,6 +733,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           foodId: 'almonds-walnuts',
           pantryDeductedGrams: 0,
           coveredByPantry: false,
+          ...priceMeta(12, true),
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -773,6 +782,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           foodId: 'egg-whites',
           pantryDeductedGrams: 0,
           coveredByPantry: false,
+          ...priceMeta(2, false),
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -814,6 +824,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           foodId: 'salad',
           pantryDeductedGrams: 0,
           coveredByPantry: false,
+          ...priceMeta(2, false),
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -855,6 +866,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           foodId: 'oats',
           pantryDeductedGrams: 600,
           coveredByPantry: false,
+          ...priceMeta(2, false),
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -896,6 +908,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           foodId: 'salmon',
           pantryDeductedGrams: 0,
           coveredByPantry: false,
+          ...priceMeta(14, true, false),
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -937,6 +950,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           foodId: 'eggs',
           pantryDeductedGrams: 0,
           coveredByPantry: false,
+          ...priceMeta(2, false),
           uses: [
             {
               dayOfWeek: 'MONDAY',
@@ -978,6 +992,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           foodId: 'sweet-potato',
           pantryDeductedGrams: 0,
           coveredByPantry: false,
+          ...priceMeta(null, false),
           uses: [
             {
               dayOfWeek: 'TUESDAY',
@@ -1012,6 +1027,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           foodId: 'whey-protein',
           pantryDeductedGrams: 190,
           coveredByPantry: true,
+          ...priceMeta(null, false),
           uses: [
             {
               dayOfWeek: 'MONDAY',

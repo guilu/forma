@@ -1601,3 +1601,67 @@ describe('ShoppingPage pantry, covered items and dual budget (#307)', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 });
+
+describe('ShoppingPage price staleness and unavailable products (#318)', () => {
+  it('shows price age when stale, hides it when fresh, and flags unavailable products', async () => {
+    getListMock.mockResolvedValue({
+      ...list,
+      items: [
+        {
+          ...list.items[0],
+          id: 'i-fresh',
+          productName: 'Atún claro al natural',
+          estimatedCostEur: 1.35,
+          priceSyncedAt: '2026-12-08T04:15:00Z',
+          priceAgeDays: 2,
+          priceStale: false,
+          productAvailable: true,
+        },
+        {
+          ...list.items[1],
+          id: 'i-stale',
+          productName: 'Almendra natural Hacendado',
+          estimatedCostEur: 2.65,
+          priceSyncedAt: '2026-11-28T04:15:00Z',
+          priceAgeDays: 12,
+          priceStale: true,
+          productAvailable: true,
+        },
+        {
+          ...list.items[2],
+          id: 'i-unavailable',
+          productName: 'Salmón fresco',
+          estimatedCostEur: 9.98,
+          priceSyncedAt: null,
+          priceAgeDays: null,
+          priceStale: true,
+          productAvailable: false,
+        },
+      ],
+    });
+
+    const { container } = renderPage();
+
+    const freshRow = (
+      await screen.findByRole('checkbox', { name: /Atún claro al natural/ })
+    ).closest('li') as HTMLElement;
+    expect(
+      within(freshRow).queryByText(/Precio de hace|Precio sin sincronizar/),
+    ).not.toBeInTheDocument();
+    expect(within(freshRow).queryByText('No disponible')).not.toBeInTheDocument();
+
+    const staleRow = screen
+      .getByRole('checkbox', { name: /Almendra natural Hacendado/ })
+      .closest('li') as HTMLElement;
+    expect(within(staleRow).getByText('Precio de hace 12 días')).toBeInTheDocument();
+    expect(within(staleRow).queryByText('No disponible')).not.toBeInTheDocument();
+
+    const unavailableRow = screen
+      .getByRole('checkbox', { name: /Salmón fresco/ })
+      .closest('li') as HTMLElement;
+    expect(within(unavailableRow).getByText('No disponible')).toBeInTheDocument();
+    expect(within(unavailableRow).getByText('Precio sin sincronizar')).toBeInTheDocument();
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});

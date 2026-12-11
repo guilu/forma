@@ -355,14 +355,33 @@ class MercadonaCatalogAdapterTest {
     assertThatThrownBy(adapter::categories).isInstanceOf(StoreCatalogUnavailableException.class);
   }
 
+  /**
+   * A 404/410 for a single product means the shop no longer lists it, whereas a network or 5xx
+   * error means the shop could not be reached and must propagate so callers never mark healthy
+   * products unavailable during an outage (issue #318).
+   */
+  @Test
+  void findByExternalIdReturnsEmptyOnNotFoundAndPropagatesTransportFailure() {
+    transport.serveNotFound("https://tienda.mercadona.es/api/products/999/");
+
+    assertThat(adapter.findByExternalId("999")).isEmpty();
+    assertThatThrownBy(() -> adapter.findByExternalId("500"))
+        .isInstanceOf(StoreCatalogUnavailableException.class);
+  }
+
   private static final class RecordingTransport implements MercadonaHttpTransport {
     private final Map<String, String> bodies = new LinkedHashMap<>();
+    private final List<String> notFoundUrls = new ArrayList<>();
     private final List<String> calls = new ArrayList<>();
 
     void serve(String... urlThenBody) {
       for (int i = 0; i < urlThenBody.length; i += 2) {
         bodies.put(urlThenBody[i], urlThenBody[i + 1]);
       }
+    }
+
+    void serveNotFound(String url) {
+      notFoundUrls.add(url);
     }
 
     int callCount() {
@@ -372,6 +391,9 @@ class MercadonaCatalogAdapterTest {
     @Override
     public String get(String url) {
       calls.add(url);
+      if (notFoundUrls.contains(url)) {
+        throw new MercadonaProductNotFoundException("Mercadona respondió con HTTP 404");
+      }
       String body = bodies.get(url);
       if (body == null) {
         throw new StoreCatalogUnavailableException("Sin respuesta para " + url);

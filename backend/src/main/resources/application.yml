@@ -110,6 +110,16 @@ forma:
   # variable been forgotten — see docs/adr/ADR-014-google-login.md).
   frontend-url: ${FORMA_FRONTEND_URL:}
 
+  # Automatic weekly refresh of store catalog prices (issue #318). Conservative defaults for a
+  # personal server: Sundays at 04:15 UTC, one product at a time with a 2 s pause between calls.
+  # Prices older than stale-after-days are flagged in the Shopping view.
+  store-prices:
+    stale-after-days: ${FORMA_STORE_PRICES_STALE_AFTER_DAYS:7}
+    refresh:
+      enabled: ${FORMA_STORE_PRICES_REFRESH_ENABLED:true}
+      cron: ${FORMA_STORE_PRICES_REFRESH_CRON:0 15 4 * * SUN}
+      delay-ms: ${FORMA_STORE_PRICES_REFRESH_DELAY_MS:2000}
+
 server:
   port: ${SERVER_PORT:8080}
   # Login with Google (ADR-012 addendum): trust X-Forwarded-Proto/Host/Port from the reverse proxy

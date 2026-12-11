@@ -38,3 +38,10 @@ forma:
   progress:
     photos:
       storage-dir: build/test-data/progress-photos
+
+  # Automatic store price refresh is disabled in tests so scheduled runs never fire against the
+  # shop (issue #318). Tests exercising the job opt in explicitly via @TestPropertySource.
+  store-prices:
+    refresh:
+      enabled: false
+      delay-ms: 0

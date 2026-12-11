@@ -98,13 +98,16 @@ const ROUTES: readonly Route[] = [
       let uncalculatedItems = 0;
       let discountedItems = 0;
       let coveredItems = 0;
+      let stalePriceItems = 0;
+      let unavailableItems = 0;
       for (const item of items) {
         expect(isRecord(item), 'each shopping item must be an object').toBe(true);
         const record = item as Record<string, unknown>;
         // Every field ShoppingPage.tsx reads off a ShoppingItem (src/api/shopping.ts):
         // category (grouping/tabs), estimatedCostEur (price cell), catalogued
         // (quantity stepper + edit button gating), requiredGrams + uses (#304),
-        // quantityCalculated (#306), foodId + pantryDeductedGrams + coveredByPantry (#307).
+        // quantityCalculated (#306), foodId + pantryDeductedGrams + coveredByPantry (#307),
+        // priceSyncedAt + priceAgeDays + priceStale + productAvailable (#318).
         expectFields(
           record,
           [
@@ -124,6 +127,10 @@ const ROUTES: readonly Route[] = [
             'foodId',
             'pantryDeductedGrams',
             'coveredByPantry',
+            'priceSyncedAt',
+            'priceAgeDays',
+            'priceStale',
+            'productAvailable',
           ],
           'ShoppingItem',
         );
@@ -139,6 +146,19 @@ const ROUTES: readonly Route[] = [
           typeof record.coveredByPantry,
           'ShoppingItem.coveredByPantry must be a boolean',
         ).toBe('boolean');
+        expect(typeof record.priceStale, 'ShoppingItem.priceStale must be a boolean').toBe(
+          'boolean',
+        );
+        expect(
+          typeof record.productAvailable,
+          'ShoppingItem.productAvailable must be a boolean',
+        ).toBe('boolean');
+        if (record.priceStale === true && record.priceAgeDays !== null) {
+          stalePriceItems += 1;
+        }
+        if (record.productAvailable === false) {
+          unavailableItems += 1;
+        }
         if (record.quantityCalculated === false) {
           uncalculatedItems += 1;
         }
@@ -185,6 +205,14 @@ const ROUTES: readonly Route[] = [
       expect(
         coveredItems,
         'at least one fixture item must be fully covered by the pantry (#307)',
+      ).toBeGreaterThan(0);
+      expect(
+        stalePriceItems,
+        'at least one fixture item must carry a stale price age (#318)',
+      ).toBeGreaterThan(0);
+      expect(
+        unavailableItems,
+        'at least one fixture item must be marked unavailable (#318)',
       ).toBeGreaterThan(0);
 
       expect(Array.isArray(list.uncovered), 'ShoppingList.uncovered must be an array').toBe(true);

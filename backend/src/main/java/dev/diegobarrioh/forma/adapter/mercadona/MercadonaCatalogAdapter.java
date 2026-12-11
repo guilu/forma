@@ -126,16 +126,18 @@ public class MercadonaCatalogAdapter implements StoreCatalogSource {
    * <p>Deliberately not answered from the snapshot: a refresh is asked for precisely when the held
    * copy might be stale, and this is one request rather than 151.
    *
-   * <p>A product the shop has stopped listing answers 404, which the transport turns into an
-   * unavailable-catalogue failure. Here that is not a failure but the answer — the product is gone
-   * — so it becomes an empty Optional and the screen can say so.
+   * <p>A product the shop has stopped listing answers 404/410, which the transport turns into
+   * {@link MercadonaProductNotFoundException}. That is a real answer — the product is gone — so it
+   * becomes an empty Optional. Any other transport or server failure propagates as {@link
+   * StoreCatalogUnavailableException} so a temporary network outage never marks products
+   * unavailable.
    */
   @Override
   public Optional<ImportableProduct> findByExternalId(String externalId) {
     JsonNode product;
     try {
       product = parse(transport.get(PRODUCT_URL + externalId + "/"));
-    } catch (StoreCatalogUnavailableException ex) {
+    } catch (MercadonaProductNotFoundException ex) {
       log.info("Mercadona: el producto {} ya no está disponible ({})", externalId, ex.getMessage());
       return Optional.empty();
     }

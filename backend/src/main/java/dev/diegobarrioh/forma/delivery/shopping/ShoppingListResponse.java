@@ -43,7 +43,11 @@ public record ShoppingListResponse(
       boolean quantityCalculated,
       String foodId,
       BigDecimal pantryDeductedGrams,
-      boolean coveredByPantry) {}
+      boolean coveredByPantry,
+      String priceSyncedAt,
+      Integer priceAgeDays,
+      boolean priceStale,
+      boolean productAvailable) {}
 
   /** One planned day/meal usage for a shopping list item (issue #304). */
   public record ItemUse(
@@ -107,7 +111,11 @@ public record ShoppingListResponse(
                         entry.quantityCalculated(),
                         entry.foodId(),
                         entry.pantryDeductedGrams(),
-                        entry.coveredByPantry()))
+                        entry.coveredByPantry(),
+                        entry.priceSyncedAt() == null ? null : entry.priceSyncedAt().toString(),
+                        entry.priceAgeDays(),
+                        entry.priceStale(),
+                        entry.productAvailable()))
             .toList();
     List<UncoveredItem> uncovered =
         view.uncovered().stream()
