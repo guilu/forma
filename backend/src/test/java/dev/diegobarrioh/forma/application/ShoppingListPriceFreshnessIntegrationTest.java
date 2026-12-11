@@ -64,7 +64,7 @@ class ShoppingListPriceFreshnessIntegrationTest {
     assertThat(oats.priceAgeDays()).isGreaterThanOrEqualTo(11);
     assertThat(oats.productAvailable()).isTrue();
 
-    ShoppingListView.Entry eggs = findByName(generated, "Huevo");
+    ShoppingListView.Entry eggs = findByName(generated, "Huevos grandes");
     assertThat(eggs.priceStale()).isFalse();
     assertThat(eggs.priceAgeDays()).isLessThanOrEqualTo(3);
     assertThat(eggs.productAvailable()).isTrue();
