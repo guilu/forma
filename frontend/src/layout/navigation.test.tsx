@@ -36,6 +36,7 @@ vi.mock('../api/shopping', () => ({
   getShoppingList: vi
     .fn()
     .mockResolvedValue({ items: [], budget: { weeklyEur: 0, monthlyEur: 0 } }),
+  listExpiringSoonPantryItems: vi.fn().mockResolvedValue([]),
 }));
 vi.mock('../api/insights', () => ({
   // Progreso's insights-history section calls this on mount; without it the

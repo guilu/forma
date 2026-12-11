@@ -221,6 +221,12 @@ export function formatPriceStaleness(
 const shortDateFormatter = new Intl.DateTimeFormat('es-ES', {
   day: 'numeric',
   month: 'short',
+  timeZone: 'UTC',
+});
+
+const weekdayFormatter = new Intl.DateTimeFormat('es-ES', {
+  weekday: 'long',
+  timeZone: 'UTC',
 });
 
 /** Formatea una fecha ISO `YYYY-MM-DD` de forma compacta («16 jul»). */
@@ -229,13 +235,72 @@ export function formatShortDate(isoDate: string): string {
   return Number.isNaN(parsed.getTime()) ? isoDate : shortDateFormatter.format(parsed);
 }
 
-/** Texto legible de caducidad para una existencia de despensa (#307). */
+/**
+ * Etiqueta corta de cuándo caduca una existencia próxima a vencer (#326):
+ * «hoy», «mañana», el día de la semana («jueves») hasta 6 días, o la fecha corta más allá.
+ * Usa `daysUntilExpiry` calculado en el backend con el `Clock` para no depender del reloj local.
+ */
+export function formatExpiringSoonWhen(
+  item: Pick<PantryItem, 'expiresOn' | 'daysUntilExpiry'>,
+): string | null {
+  if (!item.expiresOn) {
+    return null;
+  }
+  if (item.daysUntilExpiry === 0) {
+    return 'hoy';
+  }
+  if (item.daysUntilExpiry === 1) {
+    return 'mañana';
+  }
+  if (item.daysUntilExpiry != null && item.daysUntilExpiry >= 2 && item.daysUntilExpiry <= 6) {
+    const parsed = new Date(`${item.expiresOn}T00:00:00Z`);
+    if (!Number.isNaN(parsed.getTime())) {
+      return weekdayFormatter.format(parsed).toLowerCase();
+    }
+  }
+  return formatShortDate(item.expiresOn);
+}
+
+/**
+ * Lista compacta para el aviso del widget de Compra en el Dashboard (#326):
+ * «Pechuga de pollo (mañana), Yogur natural (jueves)».
+ */
+export function formatExpiringSoonList(
+  items: readonly Pick<PantryItem, 'foodName' | 'expiresOn' | 'daysUntilExpiry'>[],
+): string {
+  return items
+    .map((item) => {
+      const when = formatExpiringSoonWhen(item);
+      return when ? `${item.foodName} (${when})` : item.foodName;
+    })
+    .join(', ');
+}
+
+/** Texto legible de caducidad para una existencia de despensa (#307, #326). */
 export function formatPantryExpiry(
-  item: Pick<PantryItem, 'expiresOn' | 'expired' | 'nonPerishable'>,
+  item: Pick<PantryItem, 'expiresOn' | 'expired' | 'nonPerishable'> & {
+    readonly expiringSoon?: boolean;
+    readonly daysUntilExpiry?: number | null;
+  },
 ): string {
   if (item.expiresOn) {
     const label = formatShortDate(item.expiresOn);
-    return item.expired ? `Caducada (${label})` : `Caduca el ${label}`;
+    if (item.expired) {
+      return `Caducado, ya no se descuenta (${label})`;
+    }
+    if (item.expiringSoon) {
+      const when = formatExpiringSoonWhen({
+        expiresOn: item.expiresOn,
+        daysUntilExpiry: item.daysUntilExpiry ?? null,
+      });
+      if (when === 'hoy' || when === 'mañana') {
+        return `Caduca ${when} (${label})`;
+      }
+      if (when && when !== label) {
+        return `Caduca el ${when} (${label})`;
+      }
+    }
+    return `Caduca el ${label}`;
   }
   return item.nonPerishable ? 'Sin caducidad' : 'Sin caducidad definida';
 }

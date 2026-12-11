@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
+import { Icon } from '../../components/Icon';
 import { ProductThumb } from '../../components/ProductThumb';
 import { WidgetLoading } from '../../components/WidgetLoading';
-import { getShoppingList, type ShoppingList } from '../../api/shopping';
-import { shortUnitLabel, splitProductName } from '../shoppingDisplay';
+import {
+  getShoppingList,
+  listExpiringSoonPantryItems,
+  type PantryItem,
+  type ShoppingList,
+} from '../../api/shopping';
+import { formatExpiringSoonList, shortUnitLabel, splitProductName } from '../shoppingDisplay';
 import { WidgetSection } from './WidgetSection';
 import styles from './ShoppingWidget.module.css';
 
@@ -20,12 +26,20 @@ import styles from './ShoppingWidget.module.css';
  * rows tall. The unit is abbreviated here and only here — "3 u" instead of "3
  * unidades" — because in this width the word was costing the product name its
  * last characters.
+ *
+ * <p>When the user has pantry stock expiring soon (#326), shows a compact
+ * «Caduca pronto: ...» notice; when there is none, it renders nothing so the
+ * card takes no extra space.
  */
 type State =
   | { readonly status: 'loading' }
   | { readonly status: 'error' }
-  | { readonly status: 'empty' }
-  | { readonly status: 'ready'; readonly list: ShoppingList };
+  | { readonly status: 'empty'; readonly expiringSoon: readonly PantryItem[] }
+  | {
+      readonly status: 'ready';
+      readonly list: ShoppingList;
+      readonly expiringSoon: readonly PantryItem[];
+    };
 
 const PREVIEW_COUNT = 5;
 
@@ -34,14 +48,16 @@ export function ShoppingWidget() {
 
   useEffect(() => {
     let active = true;
-    getShoppingList()
-      .then((list) => {
+    // El aviso de caducidad es complementario: si falla la despensa no tumba la lista.
+    const expiringPromise = listExpiringSoonPantryItems().catch(() => [] as PantryItem[]);
+    Promise.all([getShoppingList(), expiringPromise])
+      .then(([list, expiringSoon]) => {
         if (!active) return;
         const toBuy = list.items.filter((item) => !item.coveredByPantry);
         setState(
           toBuy.length === 0
-            ? { status: 'empty' }
-            : { status: 'ready', list: { ...list, items: toBuy } },
+            ? { status: 'empty', expiringSoon }
+            : { status: 'ready', list: { ...list, items: toBuy }, expiringSoon },
         );
       })
       .catch(() => {
@@ -64,6 +80,21 @@ export function ShoppingWidget() {
   );
 }
 
+function renderExpiringSoon(items: readonly PantryItem[]) {
+  if (items.length === 0) {
+    return null;
+  }
+  return (
+    <p className={styles.expiringSoon}>
+      <Icon name="clock" size={14} className={styles.expiringSoonIcon} />
+      <span className={styles.expiringSoonText}>
+        <strong className={styles.expiringSoonLabel}>Caduca pronto:</strong>{' '}
+        {formatExpiringSoonList(items)}
+      </span>
+    </p>
+  );
+}
+
 function renderContent(state: State) {
   if (state.status === 'loading') {
     return <WidgetLoading label="Cargando tu lista de compra…" rows={2} />;
@@ -75,7 +106,13 @@ function renderContent(state: State) {
   }
   if (state.status === 'empty') {
     return (
-      <EmptyState variant="filtered" title="Aún no hay una lista de compra generada esta semana." />
+      <>
+        <EmptyState
+          variant="filtered"
+          title="Aún no hay una lista de compra generada esta semana."
+        />
+        {renderExpiringSoon(state.expiringSoon)}
+      </>
     );
   }
 
@@ -104,6 +141,7 @@ function renderContent(state: State) {
         })}
       </ul>
       {remaining > 0 && <p className={styles.more}>+ {remaining} productos más</p>}
+      {renderExpiringSoon(state.expiringSoon)}
     </>
   );
 }

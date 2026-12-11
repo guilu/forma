@@ -52,6 +52,7 @@ vi.mock('./api/shopping', () => ({
   getShoppingList: vi
     .fn()
     .mockResolvedValue({ items: [], budget: { weeklyEur: 0, monthlyEur: 0 } }),
+  listExpiringSoonPantryItems: vi.fn().mockResolvedValue([]),
 }));
 vi.mock('./api/insights', () => ({
   getWeeklyInsights: vi.fn().mockResolvedValue({

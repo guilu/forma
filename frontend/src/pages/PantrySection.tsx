@@ -133,51 +133,87 @@ export function PantrySection({ refreshKey }: PantrySectionProps) {
         )}
         {state.status === 'ready' && state.items.length > 0 && (
           <ul className={styles.list}>
-            {state.items.map((item) => (
-              <li key={item.id} className={item.expired ? styles.rowExpired : styles.row}>
-                <div className={styles.rowInfo}>
-                  <div className={styles.rowTitle}>
-                    <span className={styles.foodName}>{item.foodName}</span>
-                    <Badge tone="neutral" className={styles.compactBadge}>
-                      {item.source === 'AUTO' ? 'Automático' : 'Manual'}
-                    </Badge>
-                    {item.expired && (
-                      <Badge tone="danger" className={styles.compactBadge}>
-                        Caducada
+            {state.items.map((item) => {
+              const rowClass = item.expired
+                ? styles.rowExpired
+                : item.expiringSoon
+                  ? styles.rowExpiringSoon
+                  : styles.row;
+              const expiryStatus = item.expired
+                ? 'expired'
+                : item.expiringSoon
+                  ? 'expiring-soon'
+                  : undefined;
+              const metaClass = item.expired
+                ? styles.metaDanger
+                : item.expiringSoon
+                  ? styles.metaWarning
+                  : styles.meta;
+              return (
+                <li key={item.id} className={rowClass} data-expiry-status={expiryStatus}>
+                  <div className={styles.rowInfo}>
+                    <div className={styles.rowTitle}>
+                      <span className={styles.foodName}>{item.foodName}</span>
+                      <Badge tone="neutral" className={styles.compactBadge}>
+                        {item.source === 'AUTO' ? 'Automático' : 'Manual'}
                       </Badge>
-                    )}
+                      {item.expired && (
+                        <Badge tone="danger" className={styles.compactBadge}>
+                          Caducado
+                        </Badge>
+                      )}
+                      {!item.expired && item.expiringSoon && (
+                        <Badge tone="warning" className={styles.compactBadge}>
+                          Caduca pronto
+                        </Badge>
+                      )}
+                    </div>
+                    <span className={metaClass}>{formatPantryExpiry(item)}</span>
                   </div>
-                  <span className={styles.meta}>{formatPantryExpiry(item)}</span>
-                </div>
-                <div className={styles.rowRight}>
-                  <span className={styles.grams}>{formatPlanGrams(item.grams)}</span>
-                  <div className={styles.rowActions}>
-                    <IconButton
-                      variant="soft"
-                      size="sm"
-                      label={`Editar existencias de ${item.foodName}`}
-                      disabled={pendingFoodId === item.foodId}
-                      onClick={() => {
-                        setActionError(undefined);
-                        setEditing(item);
-                      }}
-                    >
-                      <Icon name="edit" size={16} />
-                    </IconButton>
-                    <IconButton
-                      variant="soft"
-                      tone="danger"
-                      size="sm"
-                      label={`Quitar ${item.foodName} de la despensa`}
-                      disabled={pendingFoodId === item.foodId}
-                      onClick={() => void handleDelete(item)}
-                    >
-                      <Icon name="trash" size={16} />
-                    </IconButton>
+                  <div className={styles.rowRight}>
+                    <span className={styles.grams}>{formatPlanGrams(item.grams)}</span>
+                    <div className={styles.rowActions}>
+                      <IconButton
+                        variant="soft"
+                        size="sm"
+                        label={`Editar existencias de ${item.foodName}`}
+                        disabled={pendingFoodId === item.foodId}
+                        onClick={() => {
+                          setActionError(undefined);
+                          setEditing(item);
+                        }}
+                      >
+                        <Icon name="edit" size={16} />
+                      </IconButton>
+                      {item.expired ? (
+                        <Button
+                          variant="soft"
+                          tone="danger"
+                          className={styles.removeExpiredButton}
+                          aria-label={`Quitar ${item.foodName} de la despensa`}
+                          disabled={pendingFoodId === item.foodId}
+                          onClick={() => void handleDelete(item)}
+                        >
+                          <Icon name="trash" size={14} />
+                          Quitar
+                        </Button>
+                      ) : (
+                        <IconButton
+                          variant="soft"
+                          tone="danger"
+                          size="sm"
+                          label={`Quitar ${item.foodName} de la despensa`}
+                          disabled={pendingFoodId === item.foodId}
+                          onClick={() => void handleDelete(item)}
+                        >
+                          <Icon name="trash" size={16} />
+                        </IconButton>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
