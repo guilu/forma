@@ -58,6 +58,24 @@ const packageLabel = (product: StoreProduct) => {
   return '—';
 };
 
+/** Shared by the wide and the compact table: both show when the shop last confirmed the price. */
+const SYNCED_COLUMN: CatalogColumn<StoreProduct> = {
+  header: 'Sincronizado',
+  value: (product) =>
+    product.lastSyncedAt ? (
+      <time
+        dateTime={product.lastSyncedAt}
+        title={formatLastSyncedTitle(product.lastSyncedAt)}
+        className={styles.syncDate}
+      >
+        {syncLabel(product)}
+      </time>
+    ) : (
+      <span className={product.externalId ? styles.unsynced : undefined}>{syncLabel(product)}</span>
+    ),
+  sortBy: (product) => product.lastSyncedAt ?? '',
+};
+
 /**
  * The category glyph sits in the Categoría column (FOR-198). In front of the product's name it
  * competed with the shop's own photo, which is the picture of THIS product rather than of its
@@ -92,24 +110,7 @@ const columnsWith = (
     numeric: true,
     sortBy: (product) => product.priceEur,
   },
-  {
-    header: 'Sincronizado',
-    value: (product) =>
-      product.lastSyncedAt ? (
-        <time
-          dateTime={product.lastSyncedAt}
-          title={formatLastSyncedTitle(product.lastSyncedAt)}
-          className={styles.syncDate}
-        >
-          {syncLabel(product)}
-        </time>
-      ) : (
-        <span className={product.externalId ? styles.unsynced : undefined}>
-          {syncLabel(product)}
-        </span>
-      ),
-    sortBy: (product) => product.lastSyncedAt ?? '',
-  },
+  SYNCED_COLUMN,
 ];
 
 const COMPACT_COLUMNS: CatalogColumn<StoreProduct>[] = [
@@ -119,24 +120,7 @@ const COMPACT_COLUMNS: CatalogColumn<StoreProduct>[] = [
     numeric: true,
     sortBy: (product) => product.priceEur,
   },
-  {
-    header: 'Sincronizado',
-    value: (product) =>
-      product.lastSyncedAt ? (
-        <time
-          dateTime={product.lastSyncedAt}
-          title={formatLastSyncedTitle(product.lastSyncedAt)}
-          className={styles.syncDate}
-        >
-          {syncLabel(product)}
-        </time>
-      ) : (
-        <span className={product.externalId ? styles.unsynced : undefined}>
-          {syncLabel(product)}
-        </span>
-      ),
-    sortBy: (product) => product.lastSyncedAt ?? '',
-  },
+  SYNCED_COLUMN,
 ];
 
 /**
