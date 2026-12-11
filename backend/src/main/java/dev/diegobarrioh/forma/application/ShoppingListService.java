@@ -3,11 +3,7 @@ package dev.diegobarrioh.forma.application;
 import dev.diegobarrioh.forma.application.ShoppingListView.Entry;
 import dev.diegobarrioh.forma.domain.FoodItem;
 import dev.diegobarrioh.forma.domain.FoodLookup;
-import dev.diegobarrioh.forma.domain.FoodShelfLife;
-import dev.diegobarrioh.forma.domain.GroceryQuantityCalculator;
-import dev.diegobarrioh.forma.domain.PantryCalculator;
 import dev.diegobarrioh.forma.domain.PantryItem;
-import dev.diegobarrioh.forma.domain.PantryItemSource;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingList;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
@@ -25,11 +21,9 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -86,6 +80,7 @@ public class ShoppingListService {
   private final Clock clock;
   private final FoodCatalogRepository foodCatalogRepository;
   private final PantryRepository pantryRepository;
+  private final PantryWeekCloser pantryWeekCloser;
   private final ShoppingListPlanBuilder planBuilder = new ShoppingListPlanBuilder();
   private final int priceStaleAfterDays;
 
@@ -200,6 +195,33 @@ public class ShoppingListService {
         StorePriceFreshness.DEFAULT_STALE_AFTER_DAYS);
   }
 
+  public ShoppingListService(
+      ShoppingListRepository listRepository,
+      ShoppingProductRepository productRepository,
+      ShoppingBudgetService budgetService,
+      CurrentUserProvider currentUserProvider,
+      StoreProductRepository storeProductRepository,
+      PlannedWeekSource plannedWeek,
+      FoodLookup foodLookup,
+      Clock clock,
+      FoodCatalogRepository foodCatalogRepository,
+      PantryRepository pantryRepository,
+      int priceStaleAfterDays) {
+    this(
+        listRepository,
+        productRepository,
+        budgetService,
+        currentUserProvider,
+        storeProductRepository,
+        plannedWeek,
+        foodLookup,
+        clock,
+        foodCatalogRepository,
+        pantryRepository,
+        pantryRepository == null ? null : new PantryWeekCloser(pantryRepository),
+        priceStaleAfterDays);
+  }
+
   @Autowired
   public ShoppingListService(
       ShoppingListRepository listRepository,
@@ -212,6 +234,7 @@ public class ShoppingListService {
       Clock clock,
       FoodCatalogRepository foodCatalogRepository,
       PantryRepository pantryRepository,
+      PantryWeekCloser pantryWeekCloser,
       @Value("${forma.store-prices.stale-after-days:7}") int priceStaleAfterDays) {
     this.listRepository = listRepository;
     this.productRepository = productRepository;
@@ -223,6 +246,7 @@ public class ShoppingListService {
     this.clock = clock;
     this.foodCatalogRepository = foodCatalogRepository;
     this.pantryRepository = pantryRepository;
+    this.pantryWeekCloser = pantryWeekCloser;
     this.priceStaleAfterDays = Math.max(0, priceStaleAfterDays);
   }
 
@@ -406,13 +430,16 @@ public class ShoppingListService {
     LocalDate weekStartDate = today.with(DayOfWeek.MONDAY);
 
     Optional<ActiveShoppingList> previousList = listRepository.findActive(userId);
-    if (pantryRepository != null) {
-      previousList
-          .filter(
-              previous ->
-                  previous.source() == ShoppingListSource.PLAN
-                      && previous.weekStartDate().isBefore(weekStartDate))
-          .ifPresent(previous -> closePreviousWeek(userId, previous, weekStartDate, generatedAt));
+    List<StoredShoppingProduct> ownerProducts = productRepository.findAllByOwner(userId);
+    Map<String, CatalogFood> foodsById = foodsById();
+    if (pantryWeekCloser != null && previousList.isPresent()) {
+      pantryWeekCloser.closeIfNeeded(
+          userId,
+          previousList.get(),
+          weekStartDate,
+          generatedAt,
+          new PantryWeekCloser.Catalog(
+              foodsById, indexOwnerProducts(ownerProducts), catalogStoreProducts));
     }
     Map<String, Integer> checkedThisWeek =
         previousList
@@ -423,7 +450,6 @@ public class ShoppingListService {
     Map<String, PantryItem> pantryByFood = pantryByFood(userId);
     Optional<PlannedWeekSource.ActivePlanWeek> activePlanWeek =
         plannedWeek.activePlanWeek(userId, today);
-    List<StoredShoppingProduct> ownerProducts = productRepository.findAllByOwner(userId);
     ShoppingListPlanBuilder.Result fromPlan =
         activePlanWeek
             .map(
@@ -431,7 +457,7 @@ public class ShoppingListService {
                     planBuilder.build(
                         week.days(),
                         new ShoppingListPlanBuilder.Catalog(
-                            allStoreProducts, ownerProducts, foodsById()),
+                            allStoreProducts, ownerProducts, foodsById),
                         pantryByFood,
                         weekStartDate))
             .orElse(ShoppingListPlanBuilder.Result.EMPTY);
@@ -496,101 +522,6 @@ public class ShoppingListService {
                   : item;
             })
         .toList();
-  }
-
-  private void closePreviousWeek(
-      UUID userId, ActiveShoppingList previous, LocalDate nextWeekStartDate, Instant now) {
-    // Si se saltó alguna semana sin regenerar, también se comió en ellas: se resta el consumo de
-    // cada semana transcurrida, de modo que la despensa se queda corta antes que larga.
-    long weeksElapsed =
-        Math.max(1, ChronoUnit.WEEKS.between(previous.weekStartDate(), nextWeekStartDate));
-    Map<String, PantryItem> existingPantry = pantryByFood(userId);
-    Map<String, CatalogFood> foodsById = foodsById();
-    Map<String, StoredShoppingProduct> productsById = productsById(userId);
-    Map<String, CatalogStoreProduct> storeProductsById = storeProductsById();
-    Set<String> processedFoods = new HashSet<>();
-
-    for (StoredShoppingListItem stored : previous.items()) {
-      ShoppingListItem item = stored.item();
-      BigDecimal requiredGrams = item.requiredGrams();
-      if (requiredGrams == null || requiredGrams.signum() <= 0) {
-        continue;
-      }
-      String foodId = resolveFoodId(item, productsById, foodsById);
-      if (foodId == null) {
-        continue;
-      }
-      processedFoods.add(foodId);
-
-      CatalogFood food = foodsById.get(foodId);
-      BigDecimal unitWeight =
-          food != null && food.unitWeightGrams() != null && food.unitWeightGrams().signum() > 0
-              ? food.unitWeightGrams()
-              : null;
-      CatalogStoreProduct sp =
-          resolveStoreProduct(item.productId(), productsById, storeProductsById);
-      Optional<BigDecimal> packageGrams =
-          sp == null
-              ? Optional.empty()
-              : GroceryQuantityCalculator.packageGrams(
-                  sp.packageAmount(), sp.packageUnit(), unitWeight);
-      FoodShelfLife shelfLife = food == null ? FoodShelfLife.unknown() : food.shelfLife();
-      PantryItem existing = existingPantry.get(foodId);
-
-      Optional<PantryItem> next =
-          PantryCalculator.carryoverOnWeekClose(
-              new PantryCalculator.WeekItemClosure(
-                  foodId,
-                  requiredGrams.multiply(BigDecimal.valueOf(weeksElapsed)),
-                  item.quantity(),
-                  item.checked(),
-                  item.quantityCalculated(),
-                  packageGrams,
-                  existing,
-                  shelfLife,
-                  previous.weekStartDate(),
-                  nextWeekStartDate));
-
-      if (next.isPresent()) {
-        pantryRepository.upsert(userId, next.get(), now);
-      } else if (existing != null) {
-        pantryRepository.deleteByOwnerAndFood(userId, foodId);
-      }
-    }
-
-    // Limpia sobrantes automáticos caducados de alimentos que no aparecieron en la semana cerrada.
-    for (Map.Entry<String, PantryItem> entry : existingPantry.entrySet()) {
-      if (!processedFoods.contains(entry.getKey())
-          && entry.getValue().source() == PantryItemSource.AUTO
-          && entry.getValue().isExpiredOn(nextWeekStartDate)) {
-        pantryRepository.deleteByOwnerAndFood(userId, entry.getKey());
-      }
-    }
-  }
-
-  private static String resolveFoodId(
-      ShoppingListItem item,
-      Map<String, StoredShoppingProduct> productsById,
-      Map<String, CatalogFood> foodsById) {
-    if (item.foodId() != null) {
-      return item.foodId();
-    }
-    StoredShoppingProduct product = productsById.get(item.productId());
-    if (product != null && product.product().linkedFoodItemId() != null) {
-      return product.product().linkedFoodItemId();
-    }
-    return foodsById.containsKey(item.productId()) ? item.productId() : null;
-  }
-
-  private static CatalogStoreProduct resolveStoreProduct(
-      String productId,
-      Map<String, StoredShoppingProduct> productsById,
-      Map<String, CatalogStoreProduct> storeProductsById) {
-    StoredShoppingProduct own = productsById.get(productId);
-    if (own != null && own.product().storeProductId() != null) {
-      return storeProductsById.get(own.product().storeProductId());
-    }
-    return storeProductsById.get(productId);
   }
 
   /**
@@ -674,7 +605,12 @@ public class ShoppingListService {
   }
 
   private Map<String, StoredShoppingProduct> productsById(UUID userId) {
-    return productRepository.findAllByOwner(userId).stream()
+    return indexOwnerProducts(productRepository.findAllByOwner(userId));
+  }
+
+  private static Map<String, StoredShoppingProduct> indexOwnerProducts(
+      List<StoredShoppingProduct> ownerProducts) {
+    return ownerProducts.stream()
         .collect(Collectors.toMap(StoredShoppingProduct::id, stored -> stored));
   }
 
@@ -712,7 +648,7 @@ public class ShoppingListService {
     String productId = stored.item().productId();
     StoredShoppingProduct product = productsById.get(productId);
     CatalogStoreProduct storeProduct =
-        resolveStoreProduct(productId, productsById, storeProductsById);
+        PantryWeekCloser.resolveStoreProduct(productId, productsById, storeProductsById);
     String productName =
         product != null
             ? product.product().name()
