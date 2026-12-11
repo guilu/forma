@@ -1,27 +1,28 @@
 package dev.diegobarrioh.forma.application;
 
+import static dev.diegobarrioh.forma.application.ShoppingListServiceTestBuilder.catalogFood;
+import static dev.diegobarrioh.forma.application.ShoppingListServiceTestBuilder.ownProduct;
+import static dev.diegobarrioh.forma.application.ShoppingListServiceTestBuilder.resolvedDay;
+import static dev.diegobarrioh.forma.application.ShoppingListServiceTestBuilder.resolvedFoodItem;
+import static dev.diegobarrioh.forma.application.ShoppingListServiceTestBuilder.resolvedMeal;
+import static dev.diegobarrioh.forma.application.ShoppingListServiceTestBuilder.storeProduct;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.diegobarrioh.forma.application.ShoppingListPlanBuilder.Catalog;
 import dev.diegobarrioh.forma.application.ShoppingListPlanBuilder.Result;
-import dev.diegobarrioh.forma.domain.MacroTargets;
 import dev.diegobarrioh.forma.domain.MealType;
-import dev.diegobarrioh.forma.domain.NutritionDayType;
 import dev.diegobarrioh.forma.domain.NutritionTotals;
 import dev.diegobarrioh.forma.domain.PantryItem;
 import dev.diegobarrioh.forma.domain.PantryItemSource;
-import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
 import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListUncoveredItem;
 import dev.diegobarrioh.forma.domain.ShoppingListUncoveredReason;
-import dev.diegobarrioh.forma.domain.ShoppingProduct;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,7 @@ class ShoppingListPlanBuilderTest {
   @Test
   void returnsEmptyResultWhenDaysAreEmptyOrHaveNoPositiveGrams() {
     ResolvedDay instructionsOnly =
-        day(1, meal(MealType.LUNCH, "Comida", "Comida libre", List.of()));
+        resolvedDay(1, resolvedMeal(MealType.LUNCH, "Comida", "Comida libre", List.of()));
 
     assertThat(builder.build(List.of(), Catalog.EMPTY, Map.of(), WEEK_START))
         .isEqualTo(Result.EMPTY);
@@ -46,9 +47,9 @@ class ShoppingListPlanBuilderTest {
   @Test
   void ordersUsesMondayToSundayResolvesRecipesSelectsCheapestAvailableAndComputesUnitWeights() {
     ResolvedDay wednesday =
-        day(
+        resolvedDay(
             3,
-            meal(
+            resolvedMeal(
                 MealType.LUNCH,
                 null,
                 null,
@@ -59,13 +60,13 @@ class ShoppingListPlanBuilderTest {
                             new ResolvedItem.IngredientNeed("chicken", 200),
                             new ResolvedItem.IngredientNeed("eggs", 360))))));
     ResolvedDay monday =
-        day(
+        resolvedDay(
             1,
-            meal(
+            resolvedMeal(
                 MealType.BREAKFAST,
                 "Desayuno",
                 null,
-                List.of(foodItem("chicken", 250), foodItem("eggs", 480))));
+                List.of(resolvedFoodItem("chicken", 250), resolvedFoodItem("eggs", 480))));
 
     CatalogStoreProduct unavailableCheap =
         storeProduct("sp-unavail", "chicken", "500", "G", "1.00", false);
@@ -74,7 +75,7 @@ class ShoppingListPlanBuilderTest {
     CatalogStoreProduct eggsDozen = storeProduct("sp-eggs", "eggs", "12", "UD", "3.05", true);
 
     StoredShoppingProduct ownPack = ownProduct("own-pack", "sp-pack", "chicken", "3.20");
-    CatalogFood eggsFood = foodWithUnitWeight("eggs", "60.0");
+    CatalogFood eggsFood = catalogFood("eggs", "60.0", null, false);
 
     Result result =
         builder.build(
@@ -124,21 +125,21 @@ class ShoppingListPlanBuilderTest {
   @Test
   void deductsPantryRespectingMidWeekExpiryAndMarksFullyCoveredItemsWithZeroQuantity() {
     ResolvedDay monday =
-        day(
+        resolvedDay(
             1,
-            meal(
+            resolvedMeal(
                 MealType.BREAKFAST,
                 "Desayuno",
                 null,
-                List.of(foodItem("oats", 100), foodItem("egg-whites", 150))));
+                List.of(resolvedFoodItem("oats", 100), resolvedFoodItem("egg-whites", 150))));
     ResolvedDay sunday =
-        day(
+        resolvedDay(
             7,
-            meal(
+            resolvedMeal(
                 MealType.BREAKFAST,
                 "Desayuno",
                 null,
-                List.of(foodItem("oats", 100), foodItem("egg-whites", 150))));
+                List.of(resolvedFoodItem("oats", 100), resolvedFoodItem("egg-whites", 150))));
 
     Catalog catalog =
         new Catalog(
@@ -191,16 +192,16 @@ class ShoppingListPlanBuilderTest {
   @Test
   void fallsBackToCustomOrUncataloguedProductAsUncalculatedAndCollectsAllUncoveredTypes() {
     ResolvedDay sunday =
-        day(
+        resolvedDay(
             7,
-            meal(MealType.LUNCH, "Comida", "Comida libre", List.of()),
-            meal(
+            resolvedMeal(MealType.LUNCH, "Comida", "Comida libre", List.of()),
+            resolvedMeal(
                 MealType.DINNER,
                 "Cena",
                 "Con fruta",
                 List.of(
-                    foodItem("custom-food", 200),
-                    foodItem("missing-food", 150),
+                    resolvedFoodItem("custom-food", 200),
+                    resolvedFoodItem("missing-food", 150),
                     unresolvedItem(null, "receta-x"),
                     unresolvedItem("alimento-x", "alimento-x"))));
 
@@ -262,38 +263,6 @@ class ShoppingListPlanBuilderTest {
         .collect(Collectors.toMap(ShoppingListItem::foodId, Function.identity()));
   }
 
-  private static ResolvedDay day(int dayNumber, ResolvedMeal... meals) {
-    return new ResolvedDay(
-        NutritionDayType.RUNNING,
-        1,
-        dayNumber,
-        null,
-        null,
-        MacroTargets.none(),
-        new NutritionTotals(0, 0, 0, 0),
-        null,
-        List.of(meals));
-  }
-
-  private static ResolvedMeal meal(
-      MealType type, String name, String instructions, List<ResolvedItem> items) {
-    return new ResolvedMeal(
-        UUID.randomUUID(),
-        type,
-        name,
-        null,
-        false,
-        instructions,
-        MacroTargets.none(),
-        new NutritionTotals(0, 0, 0, 0),
-        items);
-  }
-
-  private static ResolvedItem foodItem(String foodId, double grams) {
-    return new ResolvedItem(
-        foodId, foodId, grams, new NutritionTotals(0, 0, 0, 0), false, null, null);
-  }
-
   private static ResolvedItem recipeItem(
       String label, List<ResolvedItem.IngredientNeed> ingredients) {
     return new ResolvedItem(
@@ -303,64 +272,5 @@ class ShoppingListPlanBuilderTest {
   private static ResolvedItem unresolvedItem(String foodId, String unresolved) {
     return new ResolvedItem(
         foodId, unresolved, 0, new NutritionTotals(0, 0, 0, 0), false, null, unresolved);
-  }
-
-  private static CatalogStoreProduct storeProduct(
-      String id, String foodId, String amount, String unit, String price, boolean available) {
-    return new CatalogStoreProduct(
-        id,
-        "MERCADONA",
-        "Producto " + id,
-        foodId,
-        amount + " " + unit,
-        new BigDecimal(price),
-        null,
-        ShoppingCategory.PROTEINAS,
-        null,
-        null,
-        null,
-        null,
-        null,
-        new BigDecimal(amount),
-        unit,
-        available,
-        null,
-        null);
-  }
-
-  private static StoredShoppingProduct ownProduct(
-      String id, String storeProductId, String foodId, String price) {
-    return new StoredShoppingProduct(
-        id,
-        new ShoppingProduct(
-            "Propio " + id,
-            null,
-            null,
-            new BigDecimal(price),
-            null,
-            foodId,
-            null,
-            null,
-            ShoppingCategory.PROTEINAS,
-            storeProductId));
-  }
-
-  private static CatalogFood foodWithUnitWeight(String id, String unitWeightGrams) {
-    return new CatalogFood(
-        id,
-        id,
-        new BigDecimal("100.0"),
-        100,
-        BigDecimal.TEN,
-        BigDecimal.TEN,
-        BigDecimal.ONE,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        new BigDecimal(unitWeightGrams));
   }
 }

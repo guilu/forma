@@ -1,17 +1,18 @@
 package dev.diegobarrioh.forma.application;
 
+import static dev.diegobarrioh.forma.application.ShoppingListServiceTestBuilder.catalogFood;
+import static dev.diegobarrioh.forma.application.ShoppingListServiceTestBuilder.ownProduct;
+import static dev.diegobarrioh.forma.application.ShoppingListServiceTestBuilder.storeProduct;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.diegobarrioh.forma.application.PantryWeekCloser.Catalog;
 import dev.diegobarrioh.forma.domain.MealType;
 import dev.diegobarrioh.forma.domain.PantryItem;
 import dev.diegobarrioh.forma.domain.PantryItemSource;
-import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
 import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
-import dev.diegobarrioh.forma.domain.ShoppingProduct;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
@@ -97,17 +98,17 @@ class PantryWeekCloserTest {
     Catalog catalog =
         new Catalog(
             Map.of(
-                "whey", food("whey", null, null, true),
-                "eggs", food("eggs", "60.0", 21, false),
-                "salad", food("salad", null, 5, false),
-                "oats", food("oats", null, null, true),
-                "sweet-potato", food("sweet-potato", null, 14, false)),
-            Map.of("own-whey", ownProduct("own-whey", "sp-whey", "whey")),
+                "whey", catalogFood("whey", null, null, true),
+                "eggs", catalogFood("eggs", "60.0", 21, false),
+                "salad", catalogFood("salad", null, 5, false),
+                "oats", catalogFood("oats", null, null, true),
+                "sweet-potato", catalogFood("sweet-potato", null, 14, false)),
+            Map.of("own-whey", ownProduct("own-whey", "sp-whey", "whey", "10.00")),
             Map.of(
-                "sp-whey", storeProduct("sp-whey", "whey", "1", "KG"),
-                "sp-eggs", storeProduct("sp-eggs", "eggs", "12", "UD"),
-                "sp-salad", storeProduct("sp-salad", "salad", "250", "G"),
-                "sp-oats", storeProduct("sp-oats", "oats", "500", "G")));
+                "sp-whey", storeProduct("sp-whey", "whey", "1", "KG", "10.00", true),
+                "sp-eggs", storeProduct("sp-eggs", "eggs", "12", "UD", "10.00", true),
+                "sp-salad", storeProduct("sp-salad", "salad", "250", "G", "10.00", true),
+                "sp-oats", storeProduct("sp-oats", "oats", "500", "G", "10.00", true)));
 
     closer.closeIfNeeded(USER_ID, week1, WEEK_2, NOW, catalog);
 
@@ -126,9 +127,9 @@ class PantryWeekCloserTest {
         planList(WEEK_1, List.of(checkedItem("whey", "sp-whey", 1, "190.0", true)));
     Catalog catalog =
         new Catalog(
-            Map.of("whey", food("whey", null, null, true)),
+            Map.of("whey", catalogFood("whey", null, null, true)),
             Map.of(),
-            Map.of("sp-whey", storeProduct("sp-whey", "whey", "1", "KG")));
+            Map.of("sp-whey", storeProduct("sp-whey", "whey", "1", "KG", "10.00", true)));
 
     // 3 semanas después (6 jul -> 27 jul): 1000 - 3 * 190 = 430 g.
     closer.closeIfNeeded(USER_ID, week1, WEEK_1.plusWeeks(3), NOW, catalog);
@@ -171,67 +172,6 @@ class PantryWeekCloserTest {
             calculated,
             foodId,
             deducted));
-  }
-
-  private static CatalogFood food(
-      String id, String unitWeight, Integer shelfLifeDays, boolean nonPerishable) {
-    return new CatalogFood(
-        id,
-        id,
-        null,
-        100,
-        BigDecimal.TEN,
-        BigDecimal.TEN,
-        BigDecimal.ONE,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        unitWeight == null ? null : new BigDecimal(unitWeight),
-        shelfLifeDays,
-        nonPerishable);
-  }
-
-  private static StoredShoppingProduct ownProduct(String id, String storeProductId, String foodId) {
-    return new StoredShoppingProduct(
-        id,
-        new ShoppingProduct(
-            id,
-            null,
-            null,
-            BigDecimal.TEN,
-            null,
-            foodId,
-            null,
-            null,
-            ShoppingCategory.OTROS,
-            storeProductId));
-  }
-
-  private static CatalogStoreProduct storeProduct(
-      String id, String foodId, String amount, String unit) {
-    return new CatalogStoreProduct(
-        id,
-        "MERCADONA",
-        id,
-        foodId,
-        amount + " " + unit,
-        BigDecimal.TEN,
-        null,
-        ShoppingCategory.OTROS,
-        null,
-        null,
-        null,
-        null,
-        null,
-        new BigDecimal(amount),
-        unit,
-        true,
-        null,
-        null);
   }
 
   private static final class InMemoryPantryRepository implements PantryRepository {

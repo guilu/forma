@@ -1,11 +1,11 @@
 package dev.diegobarrioh.forma.application;
 
+import static dev.diegobarrioh.forma.application.ShoppingListServiceTestBuilder.resolvedDay;
+import static dev.diegobarrioh.forma.application.ShoppingListServiceTestBuilder.resolvedFoodItem;
+import static dev.diegobarrioh.forma.application.ShoppingListServiceTestBuilder.resolvedMeal;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.diegobarrioh.forma.domain.MacroTargets;
 import dev.diegobarrioh.forma.domain.MealType;
-import dev.diegobarrioh.forma.domain.NutritionDayType;
-import dev.diegobarrioh.forma.domain.NutritionTotals;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import java.time.Instant;
@@ -107,33 +107,9 @@ class ShoppingListStalenessPolicyTest {
   }
 
   private static ResolvedDay dayWithOats() {
-    return new ResolvedDay(
-        NutritionDayType.RUNNING,
+    return resolvedDay(
         1,
-        1,
-        null,
-        null,
-        MacroTargets.none(),
-        new NutritionTotals(0, 0, 0, 0),
-        null,
-        List.of(
-            new ResolvedMeal(
-                UUID.randomUUID(),
-                MealType.BREAKFAST,
-                "Desayuno",
-                null,
-                false,
-                null,
-                MacroTargets.none(),
-                new NutritionTotals(0, 0, 0, 0),
-                List.of(
-                    new ResolvedItem(
-                        "oats",
-                        "Avena",
-                        80.0,
-                        new NutritionTotals(0, 0, 0, 0),
-                        false,
-                        null,
-                        null)))));
+        resolvedMeal(
+            MealType.BREAKFAST, "Desayuno", null, List.of(resolvedFoodItem("oats", 80.0))));
   }
 }
