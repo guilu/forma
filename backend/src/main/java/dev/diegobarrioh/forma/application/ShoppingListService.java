@@ -82,6 +82,7 @@ public class ShoppingListService {
   private final PantryRepository pantryRepository;
   private final PantryWeekCloser pantryWeekCloser;
   private final ShoppingListPlanBuilder planBuilder = new ShoppingListPlanBuilder();
+  private final ShoppingListStalenessPolicy stalenessPolicy = new ShoppingListStalenessPolicy();
   private final int priceStaleAfterDays;
 
   public ShoppingListService(
@@ -273,7 +274,8 @@ public class ShoppingListService {
 
     Optional<PlannedWeekSource.PlanInfo> activePlan = plannedWeek.activePlanInfo(userId);
     String sourcePlanName = resolveSourcePlanName(userId, active, activePlan);
-    boolean stale = isStale(userId, active, activePlan);
+    boolean stale =
+        stalenessPolicy.isStale(userId, active, activePlan, plannedWeek, LocalDate.now(clock));
 
     return new ShoppingListView(
         active.weekStartDate(),
@@ -300,52 +302,6 @@ public class ShoppingListService {
         .planInfo(userId, active.sourcePlanId())
         .map(PlannedWeekSource.PlanInfo::name)
         .orElse(null);
-  }
-
-  private boolean isStale(
-      UUID userId, ActiveShoppingList active, Optional<PlannedWeekSource.PlanInfo> activePlan) {
-    if (active.source() == ShoppingListSource.PLAN) {
-      if (activePlan.isEmpty()) {
-        return true;
-      }
-      PlannedWeekSource.PlanInfo current = activePlan.get();
-      if (!current.id().equals(active.sourcePlanId())) {
-        return true;
-      }
-      // Una semana nueva pide otra compra aunque nadie haya tocado el plan: en un plan de varias
-      // semanas los días son otros, y en uno que se repite la lista sigue fechada en la pasada.
-      if (!active.weekStartDate().equals(LocalDate.now(clock).with(DayOfWeek.MONDAY))) {
-        return true;
-      }
-      return current.updatedAt() != null && current.updatedAt().isAfter(active.generatedAt());
-    }
-    if (activePlan.isEmpty()) {
-      return false;
-    }
-    PlannedWeekSource.PlanInfo current = activePlan.get();
-    if (current.updatedAt() != null && current.updatedAt().isAfter(active.generatedAt())) {
-      return true;
-    }
-    LocalDate today = LocalDate.now(clock);
-    return plannedWeek
-        .activePlanWeek(userId, today)
-        .map(week -> hasFoodIngredients(week.days()))
-        .orElse(false);
-  }
-
-  private static boolean hasFoodIngredients(List<ResolvedDay> days) {
-    for (ResolvedDay day : days) {
-      for (ResolvedMeal meal : day.meals()) {
-        for (ResolvedItem item : meal.items()) {
-          for (ResolvedItem.IngredientNeed need : item.ingredients()) {
-            if (need.foodId() != null && need.grams() > 0) {
-              return true;
-            }
-          }
-        }
-      }
-    }
-    return false;
   }
 
   /**
