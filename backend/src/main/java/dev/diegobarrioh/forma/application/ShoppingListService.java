@@ -17,6 +17,7 @@ import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingListUncoveredItem;
 import dev.diegobarrioh.forma.domain.ShoppingListUncoveredReason;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
+import dev.diegobarrioh.forma.domain.StoreProductSelector;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -634,27 +635,10 @@ public class ShoppingListService {
     }
 
     Map<String, BigDecimal> unitWeightByFood = unitWeightsByFood();
-    Comparator<CatalogStoreProduct> preferredCatalogProduct =
-        Comparator.comparing(
-                (CatalogStoreProduct product) ->
-                    !GroceryQuantityCalculator.isCoverablePackage(
-                        product.packageAmount(),
-                        product.packageUnit(),
-                        unitWeightByFood.get(product.foodId())))
-            .thenComparing(
-                CatalogStoreProduct::id, Comparator.nullsLast(Comparator.naturalOrder()));
-
-    Map<String, CatalogStoreProduct> catalogByFood = new LinkedHashMap<>();
+    Map<String, List<CatalogStoreProduct>> catalogByFood = new LinkedHashMap<>();
     for (CatalogStoreProduct product : storeProductRepository.findAll(null)) {
       if (product.foodId() != null && product.available()) {
-        // Entre varios productos disponibles para el mismo alimento, preferimos el que permite
-        // calcular envases (masa, volumen o UD con peso por unidad del alimento) y desempatamos de
-        // forma estable por id para no depender del orden de la consulta.
-        catalogByFood.merge(
-            product.foodId(),
-            product,
-            (current, candidate) ->
-                preferredCatalogProduct.compare(candidate, current) < 0 ? candidate : current);
+        catalogByFood.computeIfAbsent(product.foodId(), key -> new ArrayList<>()).add(product);
       }
     }
     List<StoredShoppingProduct> ownerProducts = productRepository.findAllByOwner(userId);
@@ -687,16 +671,26 @@ public class ShoppingListService {
               PantryCalculator.deduct(grams, uses, pantryByFood.get(foodId), weekStartDate);
           BigDecimal deductedGrams = deduction.deductedGrams();
 
-          CatalogStoreProduct product = catalogByFood.get(foodId);
+          BigDecimal gramsToCover =
+              deduction.isFullyCovered() ? grams : deduction.remainingToBuyGrams();
+          CatalogStoreProduct product =
+              StoreProductSelector.selectBest(
+                      catalogByFood.getOrDefault(foodId, List.of()),
+                      sp ->
+                          new StoreProductSelector.Candidate(
+                              sp.id(),
+                              sp.packageAmount(),
+                              sp.packageUnit(),
+                              effectivePrice(sp, ownByStoreProduct)),
+                      gramsToCover,
+                      unitWeightByFood.get(foodId))
+                  .orElse(null);
           String resolvedProductId;
           BigDecimal unitPrice;
           if (product != null) {
             StoredShoppingProduct own = ownByStoreProduct.get(product.id());
             resolvedProductId = own != null ? own.id() : product.id();
-            unitPrice =
-                own != null && own.product().estimatedPriceEur() != null
-                    ? own.product().estimatedPriceEur()
-                    : product.priceEur();
+            unitPrice = effectivePrice(product, ownByStoreProduct);
           } else {
             StoredShoppingProduct custom = customByFood.get(foodId);
             if (custom != null) {
@@ -763,6 +757,14 @@ public class ShoppingListService {
                   deductedGrams));
         });
     return new PlanBuild(items, uncovered);
+  }
+
+  private static BigDecimal effectivePrice(
+      CatalogStoreProduct product, Map<String, StoredShoppingProduct> ownByStoreProduct) {
+    StoredShoppingProduct own = ownByStoreProduct.get(product.id());
+    return own != null && own.product().estimatedPriceEur() != null
+        ? own.product().estimatedPriceEur()
+        : product.priceEur();
   }
 
   private static String unresolvedText(ResolvedItem item) {
