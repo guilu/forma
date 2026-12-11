@@ -11,14 +11,11 @@ import dev.diegobarrioh.forma.domain.PantryItemSource;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingList;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
-import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingListUncoveredItem;
-import dev.diegobarrioh.forma.domain.ShoppingListUncoveredReason;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import dev.diegobarrioh.forma.domain.StorePriceFreshness;
-import dev.diegobarrioh.forma.domain.StoreProductSelector;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -26,16 +23,12 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -93,6 +86,7 @@ public class ShoppingListService {
   private final Clock clock;
   private final FoodCatalogRepository foodCatalogRepository;
   private final PantryRepository pantryRepository;
+  private final ShoppingListPlanBuilder planBuilder = new ShoppingListPlanBuilder();
   private final int priceStaleAfterDays;
 
   public ShoppingListService(
@@ -402,7 +396,8 @@ public class ShoppingListService {
     // Every chain at once, because there is nowhere yet to record which
     // supermarket a person shops at. When that preference exists this is the
     // line that reads it.
-    Map<String, CatalogStoreProduct> catalogStoreProducts = storeProductsById();
+    List<CatalogStoreProduct> allStoreProducts = allStoreProducts();
+    Map<String, CatalogStoreProduct> catalogStoreProducts = indexStoreProducts(allStoreProducts);
     List<String> catalogIds = List.copyOf(catalogStoreProducts.keySet());
     productRepository.addMissingCatalogReferences(userId, catalogIds);
 
@@ -428,18 +423,26 @@ public class ShoppingListService {
     Map<String, PantryItem> pantryByFood = pantryByFood(userId);
     Optional<PlannedWeekSource.ActivePlanWeek> activePlanWeek =
         plannedWeek.activePlanWeek(userId, today);
-    PlanBuild fromPlan =
+    List<StoredShoppingProduct> ownerProducts = productRepository.findAllByOwner(userId);
+    ShoppingListPlanBuilder.Result fromPlan =
         activePlanWeek
-            .map(week -> buildFromPlanDays(userId, week.days(), weekStartDate, pantryByFood))
-            .orElse(PlanBuild.EMPTY);
-    boolean usedPlan = !fromPlan.items().isEmpty();
+            .map(
+                week ->
+                    planBuilder.build(
+                        week.days(),
+                        new ShoppingListPlanBuilder.Catalog(
+                            allStoreProducts, ownerProducts, foodsById()),
+                        pantryByFood,
+                        weekStartDate))
+            .orElse(ShoppingListPlanBuilder.Result.EMPTY);
+    boolean usedPlan = !fromPlan.isEmpty();
     ShoppingListSource source = usedPlan ? ShoppingListSource.PLAN : ShoppingListSource.CATALOG;
     UUID sourcePlanId = usedPlan ? activePlanWeek.orElseThrow().plan().id() : null;
     List<ShoppingListUncoveredItem> uncovered = usedPlan ? fromPlan.uncovered() : List.of();
     List<ShoppingListItem> freshItems =
         usedPlan
             ? fromPlan.items()
-            : productRepository.findAllByOwner(userId).stream()
+            : ownerProducts.stream()
                 .filter(product -> isAvailableProduct(product, catalogStoreProducts))
                 .map(
                     product ->
@@ -591,241 +594,6 @@ public class ShoppingListService {
   }
 
   /**
-   * Lo que hay que comprar para la semana del plan.
-   *
-   * <p>Suma los gramos que cada alimento aparece a lo largo de la semana natural en curso del plan
-   * activo, y por cada uno pide los envases que hacen falta para cubrirlos. La semana entera de una
-   * vez, que es como se hace la compra.
-   *
-   * <p><b>Lo que el plan pide y la tienda no tiene catalogado entra igualmente, sin precio.</b> Es
-   * el punto: la lista sirve para saber qué comprar, y omitir lo que falta por catalogar la dejaría
-   * coherente en euros y muda sobre la mitad de la cena. El artículo apunta al alimento por su id
-   * —la referencia es blanda, sin clave foránea— y la pantalla ya sabe enseñar un id que no
-   * resuelve.
-   *
-   * <p>Vacío cuando no hay plan activo, y entonces quien llama se queda con el catálogo entero como
-   * hasta ahora.
-   */
-  private record PlanBuild(
-      List<ShoppingListItem> items, List<ShoppingListUncoveredItem> uncovered) {
-    private static final PlanBuild EMPTY = new PlanBuild(List.of(), List.of());
-  }
-
-  private PlanBuild buildFromPlanDays(
-      UUID userId,
-      List<ResolvedDay> days,
-      LocalDate weekStartDate,
-      Map<String, PantryItem> pantryByFood) {
-    List<ResolvedDay> orderedDays =
-        days.stream().sorted(Comparator.comparingInt(ResolvedDay::dayNumber)).toList();
-    Map<String, BigDecimal> gramsByFood = new LinkedHashMap<>();
-    Map<String, List<ShoppingListItemUse>> usesByFood = new LinkedHashMap<>();
-    List<ShoppingListUncoveredItem> uncovered = new ArrayList<>();
-    for (ResolvedDay day : orderedDays) {
-      DayOfWeek dayOfWeek = DayOfWeek.of(day.dayNumber());
-      for (ResolvedMeal meal : day.meals()) {
-        String mealName = resolveMealName(meal);
-        if (meal.instructions() != null && !meal.instructions().isBlank()) {
-          ShoppingListUncoveredReason reason =
-              meal.items().isEmpty()
-                  ? ShoppingListUncoveredReason.INSTRUCTIONS_ONLY
-                  : ShoppingListUncoveredReason.INSTRUCTIONS_WITH_ITEMS;
-          uncovered.add(
-              new ShoppingListUncoveredItem(
-                  dayOfWeek, meal.mealType(), mealName, reason, meal.instructions().trim()));
-        }
-        for (ResolvedItem item : meal.items()) {
-          if (item.unresolved() != null && !item.unresolved().isBlank()) {
-            uncovered.add(
-                new ShoppingListUncoveredItem(
-                    dayOfWeek,
-                    meal.mealType(),
-                    mealName,
-                    ShoppingListUncoveredReason.UNRESOLVED,
-                    unresolvedText(item)));
-            continue;
-          }
-          String dishName =
-              item.foodId() == null && item.label() != null && !item.label().isBlank()
-                  ? item.label().trim()
-                  : null;
-          for (ResolvedItem.IngredientNeed need : item.ingredients()) {
-            if (need.foodId() != null && need.grams() > 0) {
-              BigDecimal grams = BigDecimal.valueOf(need.grams()).setScale(1, RoundingMode.HALF_UP);
-              if (grams.signum() <= 0) {
-                continue;
-              }
-              gramsByFood.merge(need.foodId(), grams, BigDecimal::add);
-              usesByFood
-                  .computeIfAbsent(need.foodId(), key -> new ArrayList<>())
-                  .add(
-                      new ShoppingListItemUse(
-                          dayOfWeek, meal.mealType(), mealName, dishName, grams));
-            }
-          }
-        }
-      }
-    }
-    if (gramsByFood.isEmpty()) {
-      return PlanBuild.EMPTY;
-    }
-
-    Map<String, BigDecimal> unitWeightByFood = unitWeightsByFood();
-    Map<String, List<CatalogStoreProduct>> catalogByFood = new LinkedHashMap<>();
-    for (CatalogStoreProduct product : storeProductRepository.findAll(null)) {
-      if (product.foodId() != null && product.available()) {
-        catalogByFood.computeIfAbsent(product.foodId(), key -> new ArrayList<>()).add(product);
-      }
-    }
-    List<StoredShoppingProduct> ownerProducts = productRepository.findAllByOwner(userId);
-    Map<String, StoredShoppingProduct> ownByStoreProduct =
-        ownerProducts.stream()
-            .filter(stored -> stored.product().storeProductId() != null)
-            .collect(
-                Collectors.toMap(
-                    stored -> stored.product().storeProductId(),
-                    stored -> stored,
-                    (first, second) -> first));
-    Map<String, StoredShoppingProduct> customByFood =
-        ownerProducts.stream()
-            .filter(
-                stored ->
-                    stored.product().storeProductId() == null
-                        && stored.product().linkedFoodItemId() != null)
-            .collect(
-                Collectors.toMap(
-                    stored -> stored.product().linkedFoodItemId(),
-                    stored -> stored,
-                    (first, second) -> first));
-
-    List<ShoppingListItem> items = new ArrayList<>();
-    gramsByFood.forEach(
-        (foodId, grams) -> {
-          List<ShoppingListItemUse> uses = usesByFood.getOrDefault(foodId, List.of());
-          Integer weeklyServings = uses.isEmpty() ? null : uses.size();
-          PantryCalculator.Deduction deduction =
-              PantryCalculator.deduct(grams, uses, pantryByFood.get(foodId), weekStartDate);
-          BigDecimal deductedGrams = deduction.deductedGrams();
-
-          BigDecimal gramsToCover =
-              deduction.isFullyCovered() ? grams : deduction.remainingToBuyGrams();
-          CatalogStoreProduct product =
-              StoreProductSelector.selectBest(
-                      catalogByFood.getOrDefault(foodId, List.of()),
-                      sp ->
-                          new StoreProductSelector.Candidate(
-                              sp.id(),
-                              sp.packageAmount(),
-                              sp.packageUnit(),
-                              effectivePrice(sp, ownByStoreProduct)),
-                      gramsToCover,
-                      unitWeightByFood.get(foodId))
-                  .orElse(null);
-          String resolvedProductId;
-          BigDecimal unitPrice;
-          if (product != null) {
-            StoredShoppingProduct own = ownByStoreProduct.get(product.id());
-            resolvedProductId = own != null ? own.id() : product.id();
-            unitPrice = effectivePrice(product, ownByStoreProduct);
-          } else {
-            StoredShoppingProduct custom = customByFood.get(foodId);
-            if (custom != null) {
-              resolvedProductId = custom.id();
-              unitPrice = custom.product().estimatedPriceEur();
-            } else {
-              resolvedProductId = foodId;
-              unitPrice = null;
-            }
-          }
-
-          if (deduction.isFullyCovered()) {
-            items.add(
-                new ShoppingListItem(
-                    resolvedProductId,
-                    0,
-                    unitPrice == null ? null : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
-                    false,
-                    ShoppingUnit.UD,
-                    weeklyServings,
-                    uses,
-                    true,
-                    foodId,
-                    deductedGrams));
-            return;
-          }
-
-          if (product == null) {
-            // Sin envase estructurado: entra con 1 provisional marcado como sin calcular.
-            items.add(
-                new ShoppingListItem(
-                    resolvedProductId,
-                    1,
-                    unitPrice,
-                    false,
-                    ShoppingUnit.UD,
-                    weeklyServings,
-                    uses,
-                    false,
-                    foodId,
-                    deductedGrams));
-            return;
-          }
-
-          OptionalInt calculatedPackages =
-              GroceryQuantityCalculator.packagesForCovering(
-                  deduction.remainingToBuyGrams().doubleValue(),
-                  product.packageAmount(),
-                  product.packageUnit(),
-                  unitWeightByFood.get(foodId));
-          int packages = calculatedPackages.orElse(1);
-          boolean quantityCalculated = calculatedPackages.isPresent();
-          items.add(
-              new ShoppingListItem(
-                  resolvedProductId,
-                  packages,
-                  unitPrice == null ? null : unitPrice.multiply(BigDecimal.valueOf(packages)),
-                  false,
-                  ShoppingUnit.UD,
-                  weeklyServings,
-                  uses,
-                  quantityCalculated,
-                  foodId,
-                  deductedGrams));
-        });
-    return new PlanBuild(items, uncovered);
-  }
-
-  private static BigDecimal effectivePrice(
-      CatalogStoreProduct product, Map<String, StoredShoppingProduct> ownByStoreProduct) {
-    StoredShoppingProduct own = ownByStoreProduct.get(product.id());
-    return own != null && own.product().estimatedPriceEur() != null
-        ? own.product().estimatedPriceEur()
-        : product.priceEur();
-  }
-
-  private static String unresolvedText(ResolvedItem item) {
-    String ref = item.unresolved().trim();
-    return item.foodId() == null
-        ? "Receta no encontrada: " + ref
-        : "Alimento no encontrado: " + ref;
-  }
-
-  private static String resolveMealName(ResolvedMeal meal) {
-    if (meal.name() != null && !meal.name().isBlank()) {
-      return meal.name().trim();
-    }
-    return switch (meal.mealType()) {
-      case BREAKFAST -> "Desayuno";
-      case MID_MORNING -> "Media mañana";
-      case LUNCH -> "Comida";
-      case SNACK -> "Merienda";
-      case PRE_WORKOUT -> "Pre-entreno";
-      case POST_WORKOUT -> "Post-entreno";
-      case DINNER -> "Cena";
-    };
-  }
-
-  /**
    * Edits an item's quantity, recalculating {@code estimatedCostEur} from the product's current
    * stored {@code estimatedPriceEur} (mirrors {@link
    * dev.diegobarrioh.forma.domain.ShoppingBudgetCalculator}, which uses the same field for its
@@ -877,11 +645,20 @@ public class ShoppingListService {
         .collect(Collectors.toMap(CatalogFood::id, food -> food, (a, b) -> a));
   }
 
-  private Map<String, CatalogStoreProduct> storeProductsById() {
+  private List<CatalogStoreProduct> allStoreProducts() {
     if (storeProductRepository == null) {
-      return Map.of();
+      return List.of();
     }
-    return storeProductRepository.findAll(null).stream()
+    return storeProductRepository.findAll(null);
+  }
+
+  private Map<String, CatalogStoreProduct> storeProductsById() {
+    return indexStoreProducts(allStoreProducts());
+  }
+
+  private static Map<String, CatalogStoreProduct> indexStoreProducts(
+      List<CatalogStoreProduct> storeProducts) {
+    return storeProducts.stream()
         .collect(Collectors.toMap(CatalogStoreProduct::id, sp -> sp, (a, b) -> a));
   }
 
@@ -894,19 +671,6 @@ public class ShoppingListService {
       byFood.put(stored.item().foodId(), stored.item());
     }
     return byFood;
-  }
-
-  private Map<String, BigDecimal> unitWeightsByFood() {
-    if (foodCatalogRepository == null) {
-      return Map.of();
-    }
-    Map<String, BigDecimal> weights = new java.util.HashMap<>();
-    for (CatalogFood food : foodCatalogRepository.findAll()) {
-      if (food.unitWeightGrams() != null && food.unitWeightGrams().signum() > 0) {
-        weights.put(food.id(), food.unitWeightGrams());
-      }
-    }
-    return weights;
   }
 
   private Map<String, StoredShoppingProduct> productsById(UUID userId) {
