@@ -3,7 +3,9 @@ package dev.diegobarrioh.forma.application;
 import dev.diegobarrioh.forma.domain.FoodItem;
 import dev.diegobarrioh.forma.domain.FoodLookup;
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 
@@ -64,6 +66,44 @@ public class FoodCatalogService implements FoodLookup {
    */
   public String foodGroupOf(String foodId) {
     return repository.findById(foodId).map(CatalogFood::foodGroupId).orElse(null);
+  }
+
+  /**
+   * Instantánea en memoria del catálogo completo (macros y grupo de alimento) para resolver los
+   * días de un plan en una única consulta SQL en vez de repetir lecturas por cada línea (issue
+   * #322).
+   */
+  Snapshot snapshot() {
+    Map<String, FoodItem> itemsById = new HashMap<>();
+    Map<String, String> groupById = new HashMap<>();
+    for (CatalogFood food : repository.findAll()) {
+      itemsById.put(food.id(), toFoodItem(food));
+      if (food.foodGroupId() != null) {
+        groupById.put(food.id(), food.foodGroupId());
+      }
+    }
+    return new Snapshot(itemsById, groupById);
+  }
+
+  /** Lectura en memoria sobre una instantánea puntual de {@code food_catalog}. */
+  static final class Snapshot implements FoodLookup {
+
+    private final Map<String, FoodItem> itemsById;
+    private final Map<String, String> groupById;
+
+    Snapshot(Map<String, FoodItem> itemsById, Map<String, String> groupById) {
+      this.itemsById = itemsById;
+      this.groupById = groupById;
+    }
+
+    @Override
+    public Optional<FoodItem> findById(String id) {
+      return Optional.ofNullable(itemsById.get(id));
+    }
+
+    String foodGroupOf(String foodId) {
+      return groupById.get(foodId);
+    }
   }
 
   /**

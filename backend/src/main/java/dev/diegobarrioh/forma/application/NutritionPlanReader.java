@@ -13,8 +13,12 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -89,10 +93,7 @@ public class NutritionPlanReader
         .map(
             plan ->
                 new ActivePlanWeek(
-                    toPlanInfo(plan),
-                    daysForShoppingWeek(plan, target).stream()
-                        .map(day -> resolve(plan, day))
-                        .toList()));
+                    toPlanInfo(plan), resolveDays(plan, daysForShoppingWeek(plan, target))));
   }
 
   @Override
@@ -134,7 +135,7 @@ public class NutritionPlanReader
   /** A whole plan of this user's, worked out. */
   public List<ResolvedDay> days(UUID userId, UUID planId) {
     NutritionPlan plan = plans.findById(userId, planId);
-    return plan.days().stream().map(day -> resolve(plan, day)).toList();
+    return resolveDays(plan, plan.days());
   }
 
   /** What the plan says about that kind of day: its targets, its meals, what it comes to. */
@@ -198,10 +199,9 @@ public class NutritionPlanReader
                               || plan.startDate() == null)
                           ? plan.days().stream().filter(day -> day.weekNumber() == 1).toList()
                           : List.of();
-              return selected.stream()
-                  .sorted(Comparator.comparingInt(PlanDay::dayNumber))
-                  .map(day -> resolve(plan, day))
-                  .toList();
+              List<PlanDay> ordered =
+                  selected.stream().sorted(Comparator.comparingInt(PlanDay::dayNumber)).toList();
+              return resolveDays(plan, ordered);
             })
         .orElse(List.of());
   }
@@ -214,10 +214,28 @@ public class NutritionPlanReader
     return plans.ownsPlannedMeal(userId, plannedMealId);
   }
 
+  /**
+   * Resuelve varios días de un plan compartiendo en memoria la instantánea del catálogo, las
+   * raciones referenciadas, las recetas repetidas y el perfil del usuario durante esta única
+   * lectura (issue #322).
+   */
+  private List<ResolvedDay> resolveDays(NutritionPlan plan, List<PlanDay> days) {
+    if (days.isEmpty()) {
+      return List.of();
+    }
+    ResolutionContext ctx = ResolutionContext.forDays(days, foods, servings, recipes, profiles);
+    return days.stream().map(day -> resolve(plan, day, ctx)).toList();
+  }
+
   private ResolvedDay resolve(NutritionPlan plan, PlanDay day) {
-    List<ResolvedMeal> meals = day.meals().stream().map(this::resolve).toList();
+    return resolve(
+        plan, day, ResolutionContext.forDays(List.of(day), foods, servings, recipes, profiles));
+  }
+
+  private ResolvedDay resolve(NutritionPlan plan, PlanDay day, ResolutionContext ctx) {
+    List<ResolvedMeal> meals = day.meals().stream().map(meal -> resolve(meal, ctx)).toList();
     NutritionTotals totals = sum(meals.stream().map(ResolvedMeal::totals).toList());
-    MacroTargets targets = effectiveTargets(plan, day);
+    MacroTargets targets = effectiveTargets(plan, day, ctx);
     return new ResolvedDay(
         day.dayType(),
         day.weekNumber(),
@@ -230,8 +248,8 @@ public class NutritionPlanReader
         meals);
   }
 
-  private ResolvedMeal resolve(PlanMeal meal) {
-    List<ResolvedItem> items = meal.items().stream().map(this::resolve).toList();
+  private ResolvedMeal resolve(PlanMeal meal, ResolutionContext ctx) {
+    List<ResolvedItem> items = meal.items().stream().map(item -> resolve(item, ctx)).toList();
     return new ResolvedMeal(
         meal.id(),
         meal.mealType(),
@@ -244,21 +262,21 @@ public class NutritionPlanReader
         items);
   }
 
-  private ResolvedItem resolve(PlanItem item) {
-    return item.isRecipe() ? resolveRecipe(item) : resolveFood(item);
+  private ResolvedItem resolve(PlanItem item, ResolutionContext ctx) {
+    return item.isRecipe() ? resolveRecipe(item, ctx) : resolveFood(item, ctx);
   }
 
-  private ResolvedItem resolveFood(PlanItem item) {
-    Optional<FoodItem> food = foods.findById(item.foodId());
+  private ResolvedItem resolveFood(PlanItem item, ResolutionContext ctx) {
+    Optional<FoodItem> food = ctx.foods().findById(item.foodId());
     if (food.isEmpty()) {
       return unresolved(item, item.foodId());
     }
-    double grams = gramsOf(item);
+    double grams = gramsOf(item, ctx);
     // MealItem counts whole grams, and a tenth of a gram of oats is not something anybody weighs.
     // Floored at 1 so a very small portion still contributes rather than vanishing.
     NutritionTotals totals =
         NutritionCalculator.itemTotals(
-            new MealItem(item.foodId(), Math.max(1, (int) Math.round(grams))), foods);
+            new MealItem(item.foodId(), Math.max(1, (int) Math.round(grams))), ctx.foods());
     return new ResolvedItem(
             item.foodId(),
             food.get().name(),
@@ -267,16 +285,15 @@ public class NutritionPlanReader
             item.optional(),
             item.preparationNotes(),
             null)
-        .withFoodGroup(foods.foodGroupOf(item.foodId()));
+        .withFoodGroup(ctx.foods().foodGroupOf(item.foodId()));
   }
 
-  private ResolvedItem resolveRecipe(PlanItem item) {
-    ResolvedRecipe dish;
-    try {
-      dish = recipes.findById(item.recipeId());
-    } catch (NotFoundException absent) {
+  private ResolvedItem resolveRecipe(PlanItem item, ResolutionContext ctx) {
+    Optional<ResolvedRecipe> found = ctx.recipe(item.recipeId());
+    if (found.isEmpty()) {
       return unresolved(item, item.recipeId());
     }
+    ResolvedRecipe dish = found.get();
     // An amount of a dish counts its servings, so the numbers are its per-serving figures scaled.
     double grams = item.amount() * gramsPerServing(dish);
     NutritionTotals totals = scale(dish.perServing(), item.amount());
@@ -298,7 +315,7 @@ public class NutritionPlanReader
             item.preparationNotes(),
             null,
             ingredients)
-        .withFoodGroup(groupOf(dish));
+        .withFoodGroup(groupOf(dish, ctx));
   }
 
   /**
@@ -306,10 +323,10 @@ public class NutritionPlanReader
    * bowl is weighed mostly in rice, and that is a fair picture of it; listing every ingredient's
    * group would turn one line into a row of glyphs.
    */
-  private String groupOf(ResolvedRecipe dish) {
+  private String groupOf(ResolvedRecipe dish, ResolutionContext ctx) {
     return dish.recipe().ingredients().stream()
         .max(Comparator.comparing(RecipeIngredient::grams))
-        .map(ingredient -> foods.foodGroupOf(ingredient.foodId()))
+        .map(ingredient -> ctx.foods().foodGroupOf(ingredient.foodId()))
         .orElse(null);
   }
 
@@ -321,14 +338,12 @@ public class NutritionPlanReader
    * rather than to zero — a plan line that silently weighed nothing would drag the whole day's
    * totals down without saying why.
    */
-  private double gramsOf(PlanItem item) {
+  private double gramsOf(PlanItem item, ResolutionContext ctx) {
     if (item.servingId() == null) {
       return item.amount();
     }
-    return servings
-        .find(item.servingId())
-        .map(serving -> item.amount() * serving.grams().doubleValue())
-        .orElse(item.amount());
+    FoodServing serving = ctx.serving(item.servingId());
+    return serving != null ? item.amount() * serving.grams().doubleValue() : item.amount();
   }
 
   private static double gramsPerServing(ResolvedRecipe dish) {
@@ -370,8 +385,8 @@ public class NutritionPlanReader
    * honest answer for a plan with no targets of its own is that nobody has decided one, which is
    * what this returns rather than a number nobody chose (FOR-134).
    */
-  private MacroTargets effectiveTargets(NutritionPlan plan, PlanDay day) {
-    UserProfile profile = profiles.get();
+  private MacroTargets effectiveTargets(NutritionPlan plan, PlanDay day, ResolutionContext ctx) {
+    UserProfile profile = ctx.profile();
     PersonalTargets personal = profile.personalTargets();
     Integer profileKcal =
         personal.baseCaloriesKcal() == null ? null : (int) Math.round(personal.baseCaloriesKcal());
@@ -433,5 +448,68 @@ public class NutritionPlanReader
 
   private static double round1(double value) {
     return Math.round(value * 10.0) / 10.0;
+  }
+
+  /** Caché local a una única lectura de días del plan; nunca sobrevive entre peticiones. */
+  private static final class ResolutionContext {
+    private final FoodCatalogService.Snapshot foods;
+    private final Map<String, FoodServing> servingsById;
+    private final RecipeService recipes;
+    private final UserProfileService profiles;
+    private final Map<String, Optional<ResolvedRecipe>> recipeCache = new HashMap<>();
+    private UserProfile profile;
+
+    private ResolutionContext(
+        FoodCatalogService.Snapshot foods,
+        Map<String, FoodServing> servingsById,
+        RecipeService recipes,
+        UserProfileService profiles) {
+      this.foods = foods;
+      this.servingsById = servingsById;
+      this.recipes = recipes;
+      this.profiles = profiles;
+    }
+
+    static ResolutionContext forDays(
+        List<PlanDay> days,
+        FoodCatalogService foodService,
+        FoodServingRepository servingRepository,
+        RecipeService recipeService,
+        UserProfileService profileService) {
+      Set<String> servingIds = new HashSet<>();
+      for (PlanDay day : days) {
+        for (PlanMeal meal : day.meals()) {
+          for (PlanItem item : meal.items()) {
+            if (!item.isRecipe() && item.servingId() != null) {
+              servingIds.add(item.servingId());
+            }
+          }
+        }
+      }
+      return new ResolutionContext(
+          foodService.snapshot(),
+          servingRepository.findAllById(servingIds),
+          recipeService,
+          profileService);
+    }
+
+    FoodCatalogService.Snapshot foods() {
+      return foods;
+    }
+
+    FoodServing serving(String id) {
+      return servingsById.get(id);
+    }
+
+    Optional<ResolvedRecipe> recipe(String recipeId) {
+      return recipeCache.computeIfAbsent(recipeId, id -> recipes.findOptionalForPlan(id, foods));
+    }
+
+    UserProfile profile() {
+      if (profile == null) {
+        profile = profiles.get();
+      }
+      return profile;
+    }
   }
 }

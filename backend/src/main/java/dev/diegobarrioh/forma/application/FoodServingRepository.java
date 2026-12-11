@@ -1,6 +1,9 @@
 package dev.diegobarrioh.forma.application;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -15,6 +18,24 @@ public interface FoodServingRepository extends ServingLookup {
   /** One portion by id; empty when nobody wrote it. */
   @Override
   Optional<FoodServing> find(String id);
+
+  /**
+   * Resolves several portions by id in one batch so multi-day plan reads avoid N+1 lookups (issue
+   * #322). Adapters may override with a single query; the default delegates to {@link
+   * #find(String)} for in-memory test doubles.
+   */
+  default Map<String, FoodServing> findAllById(Collection<String> ids) {
+    if (ids == null || ids.isEmpty()) {
+      return Map.of();
+    }
+    Map<String, FoodServing> found = new HashMap<>();
+    for (String id : ids) {
+      if (id != null && !found.containsKey(id)) {
+        find(id).ifPresent(serving -> found.put(id, serving));
+      }
+    }
+    return found;
+  }
 
   /**
    * Takes the default marker off whichever portion of this food holds it, if any.
