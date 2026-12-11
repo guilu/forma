@@ -258,6 +258,138 @@ class ShoppingListPlanBuilderTest {
                 "Alimento no encontrado: alimento-x"));
   }
 
+  @Test
+  void catalogFingerprintIsDeterministicAndSensitiveOnlyToInputsUsedByTheWeek() {
+    ResolvedDay monday =
+        resolvedDay(
+            1,
+            resolvedMeal(
+                MealType.BREAKFAST,
+                "Desayuno",
+                null,
+                List.of(resolvedFoodItem("eggs", 360), resolvedFoodItem("oats", 200))));
+    CatalogStoreProduct eggsDozen = storeProduct("sp-eggs", "eggs", "12", "UD", "3.05", true);
+    CatalogStoreProduct oatsPack = storeProduct("sp-oats", "oats", "500", "G", "1.30", true);
+    CatalogStoreProduct unusedStore = storeProduct("sp-rice", "rice", "1", "KG", "1.80", true);
+    CatalogStoreProduct pricierOats = storeProduct("sp-oats-bio", "oats", "500", "G", "3.90", true);
+
+    CatalogFood eggsFood = catalogFood("eggs", "60.0", 21, false);
+    CatalogFood oatsFood = catalogFood("oats", null, null, true);
+    CatalogFood riceFood = catalogFood("rice", null, null, true);
+
+    Catalog baseCatalog =
+        new Catalog(
+            List.of(eggsDozen, oatsPack, unusedStore, pricierOats),
+            List.of(),
+            Map.of("eggs", eggsFood, "oats", oatsFood, "rice", riceFood));
+
+    String baseFp =
+        builder.fingerprint(List.of(monday), baseCatalog, Map.of(), WEEK_START).orElseThrow();
+    assertThat(baseFp).matches("[0-9a-f]{64}");
+    assertThat(builder.fingerprint(List.of(), baseCatalog, Map.of(), WEEK_START)).isEmpty();
+
+    // Reordenar el catálogo o normalizar decimales (500.000 vs 500) produce la misma huella.
+    Catalog reorderedAndTrailingZeros =
+        new Catalog(
+            List.of(
+                pricierOats,
+                unusedStore,
+                storeProduct("sp-oats", "oats", "500.000", "g", "1.30", true),
+                eggsDozen),
+            List.of(),
+            Map.of("oats", oatsFood, "eggs", catalogFood("eggs", "60.00", 21, false)));
+    assertThat(
+            builder
+                .fingerprint(List.of(monday), reorderedAndTrailingZeros, Map.of(), WEEK_START)
+                .orElseThrow())
+        .isEqualTo(baseFp);
+
+    // Cambiar catálogo no usado por la semana o un producto no elegido o solo el precio sin cambiar
+    // de ganador NO mueve la huella.
+    Catalog unrelatedChanges =
+        new Catalog(
+            List.of(
+                storeProduct("sp-eggs", "eggs", "12", "UD", "3.40", true),
+                oatsPack,
+                storeProduct("sp-rice", "rice", "500", "G", "0.95", true),
+                storeProduct("sp-oats-bio", "oats", "250", "G", "4.50", true)),
+            List.of(),
+            Map.of(
+                "eggs", eggsFood,
+                "oats", oatsFood,
+                "rice", catalogFood("rice", "25.0", 30, false)));
+    assertThat(
+            builder
+                .fingerprint(List.of(monday), unrelatedChanges, Map.of(), WEEK_START)
+                .orElseThrow())
+        .isEqualTo(baseFp);
+
+    // 1. Cambiar los gramos pedidos de un alimento -> cambia la huella.
+    ResolvedDay moreOats =
+        resolvedDay(
+            1,
+            resolvedMeal(
+                MealType.BREAKFAST,
+                "Desayuno",
+                null,
+                List.of(resolvedFoodItem("eggs", 360), resolvedFoodItem("oats", 250))));
+    assertThat(
+            builder.fingerprint(List.of(moreOats), baseCatalog, Map.of(), WEEK_START).orElseThrow())
+        .isNotEqualTo(baseFp);
+
+    // 2. Cambiar el peso por unidad (incluso cuando sigue cabiendo en 1 docena) -> cambia la
+    // huella.
+    Catalog changedUnitWeight =
+        new Catalog(
+            List.of(eggsDozen, oatsPack),
+            List.of(),
+            Map.of("eggs", catalogFood("eggs", "55.0", 21, false), "oats", oatsFood));
+    assertThat(
+            builder
+                .fingerprint(List.of(monday), changedUnitWeight, Map.of(), WEEK_START)
+                .orElseThrow())
+        .isNotEqualTo(baseFp);
+
+    // 3. Cambiar la caducidad de un alimento usado -> cambia la huella.
+    Catalog changedShelfLife =
+        new Catalog(
+            List.of(eggsDozen, oatsPack),
+            List.of(),
+            Map.of("eggs", catalogFood("eggs", "60.0", 14, false), "oats", oatsFood));
+    assertThat(
+            builder
+                .fingerprint(List.of(monday), changedShelfLife, Map.of(), WEEK_START)
+                .orElseThrow())
+        .isNotEqualTo(baseFp);
+
+    // 4. Cambiar el envase del producto elegido -> cambia la huella.
+    Catalog changedPackage =
+        new Catalog(
+            List.of(eggsDozen, storeProduct("sp-oats", "oats", "1", "KG", "1.30", true)),
+            List.of(),
+            Map.of("eggs", eggsFood, "oats", oatsFood));
+    assertThat(
+            builder
+                .fingerprint(List.of(monday), changedPackage, Map.of(), WEEK_START)
+                .orElseThrow())
+        .isNotEqualTo(baseFp);
+
+    // 5. Cambiar el producto elegido (p. ej. aparece otro más barato) -> cambia la huella.
+    Catalog cheaperAlternative =
+        new Catalog(
+            List.of(
+                eggsDozen,
+                oatsPack,
+                storeProduct("sp-oats-cheap", "oats", "500", "G", "0.99", true)),
+            List.of(),
+            Map.of("eggs", eggsFood, "oats", oatsFood));
+    assertThat(
+            builder
+                .fingerprint(List.of(monday), cheaperAlternative, Map.of(), WEEK_START)
+                .orElseThrow())
+        .isNotEqualTo(baseFp);
+  }
+
   private static Map<String, ShoppingListItem> byFoodId(Result result) {
     return result.items().stream()
         .collect(Collectors.toMap(ShoppingListItem::foodId, Function.identity()));

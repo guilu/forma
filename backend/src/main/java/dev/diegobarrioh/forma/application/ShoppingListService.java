@@ -104,8 +104,10 @@ public class ShoppingListService {
     }
     ActiveShoppingList active = current.get();
 
-    Map<String, StoredShoppingProduct> productsById = productsById(userId);
-    Map<String, CatalogStoreProduct> storeProductsById = storeProductsById();
+    List<StoredShoppingProduct> ownerProducts = productRepository.findAllByOwner(userId);
+    List<CatalogStoreProduct> allStoreProducts = storeProductRepository.findAll(null);
+    Map<String, StoredShoppingProduct> productsById = indexOwnerProducts(ownerProducts);
+    Map<String, CatalogStoreProduct> storeProductsById = indexStoreProducts(allStoreProducts);
     Instant now = Instant.now(clock);
 
     var entries =
@@ -115,7 +117,18 @@ public class ShoppingListService {
     Optional<PlannedWeekSource.PlanInfo> activePlan = plannedWeek.activePlanInfo(userId);
     String sourcePlanName = resolveSourcePlanName(userId, active, activePlan);
     boolean stale =
-        stalenessPolicy.isStale(userId, active, activePlan, plannedWeek, LocalDate.now(clock));
+        stalenessPolicy.isStale(
+            userId,
+            active,
+            activePlan,
+            plannedWeek,
+            LocalDate.now(clock),
+            new ShoppingListStalenessPolicy.CatalogCheck(
+                planBuilder,
+                () ->
+                    new ShoppingListPlanBuilder.Catalog(
+                        allStoreProducts, ownerProducts, foodsById()),
+                () -> pantryByFood(userId)));
 
     return new ShoppingListView(
         active.weekStartDate(),
@@ -231,11 +244,20 @@ public class ShoppingListService {
     ShoppingListSource source = usedPlan ? ShoppingListSource.PLAN : ShoppingListSource.CATALOG;
     UUID sourcePlanId = usedPlan ? activePlanWeek.orElseThrow().plan().id() : null;
     List<ShoppingListUncoveredItem> uncovered = usedPlan ? fromPlan.uncovered() : List.of();
+    String catalogFingerprint = usedPlan ? fromPlan.catalogFingerprint() : null;
     List<ShoppingListItem> freshItems =
         usedPlan ? fromPlan.items() : catalogFallbackItems(ownerProducts, catalogStoreProducts);
     freshItems = keepCheckedFromSameWeek(freshItems, checkedThisWeek);
     listRepository
-        .regenerate(userId, freshItems, weekStartDate, generatedAt, source, sourcePlanId, uncovered)
+        .regenerate(
+            userId,
+            freshItems,
+            weekStartDate,
+            generatedAt,
+            source,
+            sourcePlanId,
+            uncovered,
+            catalogFingerprint)
         .orElseThrow(() -> new NotFoundException("No hay lista de compra activa"));
     return currentView();
   }
@@ -335,10 +357,6 @@ public class ShoppingListService {
   private Map<String, CatalogFood> foodsById() {
     return foodCatalogRepository.findAll().stream()
         .collect(Collectors.toMap(CatalogFood::id, food -> food, (a, b) -> a));
-  }
-
-  private Map<String, CatalogStoreProduct> storeProductsById() {
-    return indexStoreProducts(storeProductRepository.findAll(null));
   }
 
   private static Map<String, CatalogStoreProduct> indexStoreProducts(

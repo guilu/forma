@@ -1,5 +1,6 @@
 package dev.diegobarrioh.forma.application;
 
+import dev.diegobarrioh.forma.domain.FoodShelfLife;
 import dev.diegobarrioh.forma.domain.GroceryQuantityCalculator;
 import dev.diegobarrioh.forma.domain.PantryCalculator;
 import dev.diegobarrioh.forma.domain.PantryItem;
@@ -11,14 +12,20 @@ import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import dev.diegobarrioh.forma.domain.StoreProductSelector;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.stream.Collectors;
 
@@ -52,14 +59,27 @@ public final class ShoppingListPlanBuilder {
     }
   }
 
-  /** Artículos generados desde el plan (con sus usos y descuentos) y comidas no cubiertas. */
-  public record Result(List<ShoppingListItem> items, List<ShoppingListUncoveredItem> uncovered) {
+  /**
+   * Artículos generados desde el plan (con sus usos y descuentos), comidas no cubiertas y huella
+   * determinista (SHA-256) de los datos de plan y catálogo usados al construirla (issue #322).
+   */
+  public record Result(
+      List<ShoppingListItem> items,
+      List<ShoppingListUncoveredItem> uncovered,
+      String catalogFingerprint) {
 
-    public static final Result EMPTY = new Result(List.of(), List.of());
+    public static final Result EMPTY = new Result(List.of(), List.of(), null);
+
+    public Result(List<ShoppingListItem> items, List<ShoppingListUncoveredItem> uncovered) {
+      this(items, uncovered, null);
+    }
 
     public Result {
       items = items == null ? List.of() : List.copyOf(items);
       uncovered = uncovered == null ? List.of() : List.copyOf(uncovered);
+      if (catalogFingerprint != null && catalogFingerprint.isBlank()) {
+        catalogFingerprint = null;
+      }
     }
 
     public boolean isEmpty() {
@@ -80,6 +100,15 @@ public final class ShoppingListPlanBuilder {
 
   private record ProductChoice(
       CatalogStoreProduct storeProduct, String resolvedProductId, BigDecimal unitPrice) {}
+
+  private record FingerprintEntry(
+      String foodId,
+      BigDecimal requiredGrams,
+      BigDecimal unitWeightGrams,
+      CatalogFood food,
+      ProductChoice choice) {}
+
+  private record BuiltItem(ShoppingListItem item, FingerprintEntry fingerprint) {}
 
   /**
    * Calcula la lista de compra semanal para {@code days} en la semana que empieza en {@code
@@ -104,19 +133,37 @@ public final class ShoppingListPlanBuilder {
     Map<String, PantryItem> pantry = pantryByFood == null ? Map.of() : pantryByFood;
 
     List<ShoppingListItem> items = new ArrayList<>(demand.gramsByFood().size());
+    List<FingerprintEntry> fingerprintEntries = new ArrayList<>(demand.gramsByFood().size());
     demand
         .gramsByFood()
         .forEach(
-            (foodId, grams) ->
-                items.add(
-                    buildItemForFood(
-                        foodId,
-                        grams,
-                        demand.usesByFood().getOrDefault(foodId, List.of()),
-                        indexed,
-                        pantry.get(foodId),
-                        weekStartDate)));
-    return new Result(items, demand.uncovered());
+            (foodId, grams) -> {
+              BuiltItem built =
+                  buildItemForFood(
+                      foodId,
+                      grams,
+                      demand.usesByFood().getOrDefault(foodId, List.of()),
+                      indexed,
+                      pantry.get(foodId),
+                      weekStartDate);
+              items.add(built.item());
+              fingerprintEntries.add(built.fingerprint());
+            });
+    return new Result(items, demand.uncovered(), hashFingerprint(fingerprintEntries));
+  }
+
+  /**
+   * Calcula la huella determinista de plan y catálogo para {@code days} usando exactamente las
+   * mismas reglas que {@link #build(List, Catalog, Map, LocalDate)}, o vacío cuando la semana no
+   * aporta ingredientes con gramos positivos (issue #322).
+   */
+  public Optional<String> fingerprint(
+      List<ResolvedDay> days,
+      Catalog catalog,
+      Map<String, PantryItem> pantryByFood,
+      LocalDate weekStartDate) {
+    return Optional.ofNullable(
+        build(days, catalog, pantryByFood, weekStartDate).catalogFingerprint());
   }
 
   private static PlanDemand collectPlanDemand(List<ResolvedDay> days) {
@@ -211,7 +258,7 @@ public final class ShoppingListPlanBuilder {
         availableByFood, ownByStoreProduct, customByFood, catalog.foodsById());
   }
 
-  private static ShoppingListItem buildItemForFood(
+  private static BuiltItem buildItemForFood(
       String foodId,
       BigDecimal grams,
       List<ShoppingListItemUse> uses,
@@ -223,37 +270,43 @@ public final class ShoppingListPlanBuilder {
         PantryCalculator.deduct(grams, uses, pantryItem, weekStartDate);
     BigDecimal deductedGrams = deduction.deductedGrams();
     BigDecimal gramsToCover = deduction.isFullyCovered() ? grams : deduction.remainingToBuyGrams();
-    BigDecimal unitWeight = unitWeightOf(catalog.foodsById().get(foodId));
+    CatalogFood food = catalog.foodsById().get(foodId);
+    BigDecimal unitWeight = unitWeightOf(food);
 
     ProductChoice choice = resolveProduct(foodId, gramsToCover, unitWeight, catalog);
+    FingerprintEntry fingerprint = new FingerprintEntry(foodId, grams, unitWeight, food, choice);
 
     if (deduction.isFullyCovered()) {
-      return new ShoppingListItem(
-          choice.resolvedProductId(),
-          0,
-          choice.unitPrice() == null ? null : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
-          false,
-          ShoppingUnit.UD,
-          weeklyServings,
-          uses,
-          true,
-          foodId,
-          deductedGrams);
+      return new BuiltItem(
+          new ShoppingListItem(
+              choice.resolvedProductId(),
+              0,
+              choice.unitPrice() == null ? null : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
+              false,
+              ShoppingUnit.UD,
+              weeklyServings,
+              uses,
+              true,
+              foodId,
+              deductedGrams),
+          fingerprint);
     }
 
     if (choice.storeProduct() == null) {
       // Sin envase estructurado: entra con 1 provisional marcado como sin calcular.
-      return new ShoppingListItem(
-          choice.resolvedProductId(),
-          1,
-          choice.unitPrice(),
-          false,
-          ShoppingUnit.UD,
-          weeklyServings,
-          uses,
-          false,
-          foodId,
-          deductedGrams);
+      return new BuiltItem(
+          new ShoppingListItem(
+              choice.resolvedProductId(),
+              1,
+              choice.unitPrice(),
+              false,
+              ShoppingUnit.UD,
+              weeklyServings,
+              uses,
+              false,
+              foodId,
+              deductedGrams),
+          fingerprint);
     }
 
     OptionalInt calculatedPackages =
@@ -268,17 +321,19 @@ public final class ShoppingListPlanBuilder {
         choice.unitPrice() == null
             ? null
             : choice.unitPrice().multiply(BigDecimal.valueOf(packages));
-    return new ShoppingListItem(
-        choice.resolvedProductId(),
-        packages,
-        totalCost,
-        false,
-        ShoppingUnit.UD,
-        weeklyServings,
-        uses,
-        quantityCalculated,
-        foodId,
-        deductedGrams);
+    return new BuiltItem(
+        new ShoppingListItem(
+            choice.resolvedProductId(),
+            packages,
+            totalCost,
+            false,
+            ShoppingUnit.UD,
+            weeklyServings,
+            uses,
+            quantityCalculated,
+            foodId,
+            deductedGrams),
+        fingerprint);
   }
 
   private static ProductChoice resolveProduct(
@@ -330,6 +385,61 @@ public final class ShoppingListPlanBuilder {
     return item.foodId() == null
         ? "Receta no encontrada: " + ref
         : "Alimento no encontrado: " + ref;
+  }
+
+  private static String hashFingerprint(List<FingerprintEntry> entries) {
+    List<FingerprintEntry> sorted =
+        entries.stream().sorted(Comparator.comparing(FingerprintEntry::foodId)).toList();
+    StringBuilder payload = new StringBuilder("v1\n");
+    for (FingerprintEntry entry : sorted) {
+      CatalogStoreProduct sp = entry.choice().storeProduct();
+      payload
+          .append(entry.foodId())
+          .append('\t')
+          .append(entry.requiredGrams().setScale(1, RoundingMode.HALF_UP).toPlainString())
+          .append('\t')
+          .append(formatDecimal(entry.unitWeightGrams()))
+          .append('\t')
+          .append(formatShelfLife(entry.food()))
+          .append('\t')
+          .append(entry.choice().resolvedProductId())
+          .append('\t')
+          .append(sp == null ? "" : sp.id())
+          .append('\t')
+          .append(sp == null ? "" : formatDecimal(sp.packageAmount()))
+          .append('\t')
+          .append(sp == null ? "" : normalizeUnit(sp.packageUnit()))
+          .append('\n');
+    }
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      return HexFormat.of()
+          .formatHex(digest.digest(payload.toString().getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException ex) {
+      throw new IllegalStateException("SHA-256 algorithm not available", ex);
+    }
+  }
+
+  private static String formatDecimal(BigDecimal value) {
+    if (value == null) {
+      return "";
+    }
+    return value.signum() == 0 ? "0" : value.stripTrailingZeros().toPlainString();
+  }
+
+  private static String formatShelfLife(CatalogFood food) {
+    if (food == null) {
+      return "";
+    }
+    FoodShelfLife shelfLife = food.shelfLife();
+    if (shelfLife.nonPerishable()) {
+      return "NON_PERISHABLE";
+    }
+    return shelfLife.days() == null ? "" : "DAYS:" + shelfLife.days();
+  }
+
+  private static String normalizeUnit(String unit) {
+    return unit == null ? "" : unit.trim().toUpperCase(Locale.ROOT);
   }
 
   private static String resolveMealName(ResolvedMeal meal) {
