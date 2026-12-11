@@ -14,9 +14,12 @@ import { ApiRequestError } from '../../api/client';
 import { listFoods, type CatalogFood } from '../../api/foods';
 import {
   deleteStoreProduct,
+  getStoreProductsRefreshStatus,
   listStoreProducts,
+  refreshAllStoreProducts,
   refreshStoreProduct,
   type StoreId,
+  type StorePriceRefreshStatus,
   type StoreProduct,
 } from '../../api/storeProducts';
 import { CatalogTable, type CatalogColumn, type CatalogDetail } from './CatalogTable';
@@ -26,8 +29,10 @@ import { ProductThumbnail } from './ProductThumbnail';
 import { StoreAislesManager } from './StoreAislesManager';
 import { StoreProductForm } from './StoreProductForm';
 import {
+  MANUAL_SYNC_HELP,
   SHOPPING_CATEGORY_LABELS,
   formatLastSyncedTitle,
+  formatRefreshSummary,
   priceLabel,
   shoppingCategoryGlyph,
   syncLabel,
@@ -58,11 +63,12 @@ const packageLabel = (product: StoreProduct) => {
   return '—';
 };
 
-/** Shared by the wide and the compact table: both show when the shop last confirmed the price. */
-const SYNCED_COLUMN: CatalogColumn<StoreProduct> = {
-  header: 'Sincronizado',
-  value: (product) =>
-    product.lastSyncedAt ? (
+/** Interval between status polls while a bulk refresh is running in the background (#330). */
+const REFRESH_POLL_MS = 2000;
+
+function renderSyncStatus(product: StoreProduct) {
+  if (product.lastSyncedAt) {
+    return (
       <time
         dateTime={product.lastSyncedAt}
         title={formatLastSyncedTitle(product.lastSyncedAt)}
@@ -70,9 +76,22 @@ const SYNCED_COLUMN: CatalogColumn<StoreProduct> = {
       >
         {syncLabel(product)}
       </time>
-    ) : (
-      <span className={product.externalId ? styles.unsynced : undefined}>{syncLabel(product)}</span>
-    ),
+    );
+  }
+  if (product.externalId) {
+    return <span className={styles.unsynced}>{syncLabel(product)}</span>;
+  }
+  return (
+    <span className={styles.manualSync} title={MANUAL_SYNC_HELP}>
+      {syncLabel(product)}
+    </span>
+  );
+}
+
+/** Wide-table column showing when the shop last confirmed the price. */
+const SYNCED_COLUMN: CatalogColumn<StoreProduct> = {
+  header: 'Sincronizado',
+  value: renderSyncStatus,
   sortBy: (product) => product.lastSyncedAt ?? '',
 };
 
@@ -116,11 +135,15 @@ const columnsWith = (
 const COMPACT_COLUMNS: CatalogColumn<StoreProduct>[] = [
   {
     header: 'Precio',
-    value: (product) => priceLabel(product.priceEur),
+    value: (product) => (
+      <span className={styles.compactPriceCell}>
+        <span>{priceLabel(product.priceEur)}</span>
+        <span className={styles.compactSyncLine}>{renderSyncStatus(product)}</span>
+      </span>
+    ),
     numeric: true,
     sortBy: (product) => product.priceEur,
   },
-  SYNCED_COLUMN,
 ];
 
 /**
@@ -144,7 +167,15 @@ const detailsWith = (
   {
     glyph: '🔄',
     label: 'Última sincronización',
-    value: (product) => syncLabel(product),
+    value: (product) =>
+      product.lastSyncedAt || product.externalId ? (
+        renderSyncStatus(product)
+      ) : (
+        <span className={styles.manualSyncDetail}>
+          <span>{syncLabel(product)}</span>
+          <span className={styles.manualSyncHelp}>{MANUAL_SYNC_HELP}</span>
+        </span>
+      ),
   },
 ];
 
@@ -208,9 +239,116 @@ export function StorePanel({ creating, onCreateClose }: StorePanelProps) {
   // Closes whichever way the form was opened: an edit from a row, or a create
   // from the header — the panel does not own the second one.
   const [refreshing, setRefreshing] = useState<string | undefined>(undefined);
+  const [bulkStatus, setBulkStatus] = useState<StorePriceRefreshStatus | undefined>(undefined);
+  const [startingBulk, setStartingBulk] = useState(false);
   const [searching, setSearching] = useState(false);
   const [viewingAisles, setViewingAisles] = useState(false);
   const [draft, setDraft] = useState<StoreProduct | undefined>(undefined);
+
+  const { reload, setActionError } = catalog;
+  const bulkRunning = startingBulk || bulkStatus?.status === 'RUNNING';
+
+  const finishBulkRefresh = useCallback(
+    (status: StorePriceRefreshStatus) => {
+      if (status.status === 'COMPLETED') {
+        const summary = formatRefreshSummary(status);
+        if (status.failed > 0) {
+          notify.warning(summary);
+        } else {
+          notify.success(summary);
+        }
+        reload();
+      } else if (status.status === 'FAILED') {
+        setActionError('No se pudo completar la sincronización de precios. Inténtalo de nuevo.');
+      }
+    },
+    [notify, reload, setActionError],
+  );
+
+  // Resume progress display if a bulk refresh (manual or scheduled) is already running.
+  useEffect(() => {
+    let active = true;
+    Promise.resolve(getStoreProductsRefreshStatus())
+      .then((current) => {
+        if (active && current?.status === 'RUNNING') {
+          setBulkStatus(current);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const isBulkPolling = bulkStatus?.status === 'RUNNING';
+  useEffect(() => {
+    if (!isBulkPolling) return undefined;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const poll = async () => {
+      try {
+        const next = await getStoreProductsRefreshStatus();
+        if (!active) return;
+        setBulkStatus(next);
+        if (next.status === 'RUNNING') {
+          timer = setTimeout(poll, REFRESH_POLL_MS);
+        } else {
+          finishBulkRefresh(next);
+        }
+      } catch {
+        if (!active) return;
+        setBulkStatus(undefined);
+        setActionError(
+          'No se pudo comprobar el estado de la sincronización. Recarga para ver los cambios.',
+        );
+      }
+    };
+
+    timer = setTimeout(poll, REFRESH_POLL_MS);
+    return () => {
+      active = false;
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [isBulkPolling, finishBulkRefresh, setActionError]);
+
+  async function refreshAll() {
+    if (bulkRunning) return;
+    setStartingBulk(true);
+    setActionError(undefined);
+    try {
+      const next = await refreshAllStoreProducts();
+      setBulkStatus(next);
+      if (next.status !== 'RUNNING') {
+        finishBulkRefresh(next);
+      }
+    } catch (caught) {
+      if (caught instanceof ApiRequestError && caught.status === 409) {
+        setActionError(caught.message);
+        Promise.resolve(getStoreProductsRefreshStatus())
+          .then((current) => {
+            if (current?.status === 'RUNNING') {
+              setBulkStatus(current);
+            }
+          })
+          .catch(() => undefined);
+      } else {
+        setActionError(
+          caught instanceof ApiRequestError
+            ? caught.message
+            : 'No se pudo iniciar la sincronización de precios. Inténtalo de nuevo.',
+        );
+      }
+    } finally {
+      setStartingBulk(false);
+    }
+  }
+
+  const bulkLabel = bulkRunning
+    ? bulkStatus && bulkStatus.candidates > 0
+      ? `Sincronizando (${bulkStatus.processed}/${bulkStatus.candidates})…`
+      : 'Sincronizando…'
+    : 'Sincronizar todo';
 
   /**
    * Re-reads one product from its shop. Reloads the list afterwards rather than
@@ -328,6 +466,9 @@ export function StorePanel({ creating, onCreateClose }: StorePanelProps) {
         >
           Importar desde tienda
         </Button>
+        <Button variant="secondary" type="button" disabled={bulkRunning} onClick={refreshAll}>
+          {bulkLabel}
+        </Button>
       </div>
 
       {viewingAisles && store !== '' && (
@@ -412,7 +553,7 @@ export function StorePanel({ creating, onCreateClose }: StorePanelProps) {
                 <IconButton
                   variant="surface"
                   label={`Refrescar ${product.name}`}
-                  disabled={refreshing === product.id}
+                  disabled={refreshing === product.id || bulkRunning}
                   onClick={() => refresh(product)}
                 >
                   <Icon name="refresh" size={18} />

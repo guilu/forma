@@ -1503,6 +1503,40 @@ test.describe('the admin catalog on a phone', () => {
   });
 });
 
+test.describe('the admin store catalog on a phone', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/api/v1/auth/me', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 'e2e-user', email: 'e2e@forma.test', role: 'ADMIN' }),
+      }),
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/app/admin');
+    await page.getByRole('tab', { name: 'Compra' }).click();
+    await expect(page.getByRole('table', { name: 'Productos' })).toBeVisible();
+  });
+
+  test('fits the Compra table inside 390px without horizontal overflow', async ({ page }) => {
+    await expectNoHorizontalOverflow(page);
+    await expect(page.getByText('Sin sincronizar')).toBeVisible();
+    await expect(page.getByText('No sincroniza')).toBeVisible();
+
+    const tableBox = await page.getByRole('table', { name: 'Productos' }).boundingBox();
+    expect(tableBox, 'Productos table has no bounding box').not.toBeNull();
+    expect(
+      tableBox!.x + tableBox!.width,
+      `Table overflows 390px viewport (right edge ${Math.round(tableBox!.x + tableBox!.width)}px)`,
+    ).toBeLessThanOrEqual(390);
+
+    // Expanding a manual product shows the explanation without widening the card.
+    await page.getByRole('button', { name: 'Whey proteína' }).click();
+    await expect(page.getByText('Creado a mano, sin producto de tienda')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  });
+});
+
 /**
  * Two headers that put their action on its own row on a phone, pushing everything below them down
  * for something that fits beside the title. The dashboard already gets this right; these two follow

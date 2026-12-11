@@ -9,6 +9,7 @@ import dev.diegobarrioh.forma.adapter.mercadona.MercadonaHttpTransport;
 import dev.diegobarrioh.forma.adapter.mercadona.MercadonaProductNotFoundException;
 import dev.diegobarrioh.forma.application.CatalogStoreProduct;
 import dev.diegobarrioh.forma.application.StoreCatalogUnavailableException;
+import dev.diegobarrioh.forma.application.StorePriceRefreshService;
 import dev.diegobarrioh.forma.application.StoreProductRepository;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -109,7 +110,7 @@ class StorePriceRefreshJobIntegrationTest {
         .when(transport)
         .get(PRODUCT_URL + "5044/");
 
-    StorePriceRefreshJob.RefreshSummary summary = job.refreshAll();
+    StorePriceRefreshService.RefreshSummary summary = job.refreshAll().orElseThrow();
 
     assertThat(summary.candidates()).isGreaterThanOrEqualTo(4);
     assertThat(summary.refreshed()).isGreaterThanOrEqualTo(1);

@@ -96,3 +96,38 @@
   color: var(--color-warning);
   white-space: nowrap;
 }
+
+.manualSync {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
+}
+
+.manualSyncDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.manualSyncHelp {
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+/* Compact phone table: stacks sync freshness under the price so the table stays
+   two columns wide and fits 390 px without horizontal overflow (#330). */
+.compactPriceCell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.compactSyncLine {
+  font-size: var(--font-size-xs);
+  line-height: 1.2;
+  color: var(--color-text-muted);
+}

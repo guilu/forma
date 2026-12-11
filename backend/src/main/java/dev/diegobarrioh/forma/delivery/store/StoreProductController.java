@@ -1,6 +1,7 @@
 package dev.diegobarrioh.forma.delivery.store;
 
 import dev.diegobarrioh.forma.application.LinkPreview;
+import dev.diegobarrioh.forma.application.StorePriceRefreshService;
 import dev.diegobarrioh.forma.application.StoreProductService;
 import dev.diegobarrioh.forma.delivery.ApiPaths;
 import jakarta.validation.Valid;
@@ -32,10 +33,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class StoreProductController {
 
   private final StoreProductService service;
+  private final StorePriceRefreshService refreshService;
   private final LinkPreview linkPreview;
 
-  public StoreProductController(StoreProductService service, LinkPreview linkPreview) {
+  public StoreProductController(
+      StoreProductService service,
+      StorePriceRefreshService refreshService,
+      LinkPreview linkPreview) {
     this.service = service;
+    this.refreshService = refreshService;
     this.linkPreview = linkPreview;
   }
 
@@ -86,6 +92,28 @@ public class StoreProductController {
   public StoreProductResponse update(
       @PathVariable String id, @Valid @RequestBody StoreProductRequest request) {
     return StoreProductResponse.from(service.update(id, request.toCatalogStoreProduct()));
+  }
+
+  /**
+   * Starts a background refresh of every catalog product that has a shop origin (issue #330).
+   *
+   * <p>Returns {@code 202 Accepted} immediately so sequential store requests with polite pauses do
+   * not hit reverse-proxy HTTP timeouts; callers poll {@code GET /refresh} for progress and the
+   * final summary. Rejects with {@code 409 Conflict} when another batch (manual or scheduled) is
+   * already running.
+   */
+  @PostMapping("/refresh")
+  @PreAuthorize("hasRole('ADMIN')")
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  public StorePriceRefreshStatusResponse refreshAll() {
+    return StorePriceRefreshStatusResponse.from(refreshService.startRefreshAll());
+  }
+
+  /** Returns the current or most recent batch price refresh status (issue #330). */
+  @GetMapping("/refresh")
+  @PreAuthorize("hasRole('ADMIN')")
+  public StorePriceRefreshStatusResponse refreshStatus() {
+    return StorePriceRefreshStatusResponse.from(refreshService.status());
   }
 
   /**

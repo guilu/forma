@@ -7,13 +7,16 @@ import { NotificationProvider } from '../../components/NotificationProvider';
 import { listFoods } from '../../api/foods';
 import {
   deleteStoreProduct,
+  getStoreProductsRefreshStatus,
   listStoreProducts,
+  refreshAllStoreProducts,
   refreshStoreProduct,
   fetchLinkImage,
   searchStoreProducts,
   updateStoreProduct,
   type StoreProduct,
 } from '../../api/storeProducts';
+import { ApiRequestError } from '../../api/client';
 import { listStores } from '../../api/stores';
 
 vi.mock('../../api/foods', () => ({
@@ -33,6 +36,8 @@ vi.mock('../../api/storeProducts', () => ({
   listStoreSuggestions: vi.fn(),
   searchStoreProducts: vi.fn(),
   refreshStoreProduct: vi.fn(),
+  refreshAllStoreProducts: vi.fn(),
+  getStoreProductsRefreshStatus: vi.fn(),
   fetchLinkImage: vi.fn(),
 }));
 
@@ -40,9 +45,22 @@ const listMock = vi.mocked(listStoreProducts);
 const updateMock = vi.mocked(updateStoreProduct);
 const deleteMock = vi.mocked(deleteStoreProduct);
 const refreshMock = vi.mocked(refreshStoreProduct);
+const refreshAllMock = vi.mocked(refreshAllStoreProducts);
+const refreshStatusMock = vi.mocked(getStoreProductsRefreshStatus);
 const searchMock = vi.mocked(searchStoreProducts);
 const imageMock = vi.mocked(fetchLinkImage);
 const storesMock = vi.mocked(listStores);
+
+const idleStatus = {
+  status: 'IDLE' as const,
+  candidates: 0,
+  processed: 0,
+  refreshed: 0,
+  unavailable: 0,
+  failed: 0,
+  startedAt: null,
+  finishedAt: null,
+};
 
 const chains = [
   { id: 'MERCADONA', name: 'Mercadona', sortOrder: 1, enabled: true },
@@ -95,6 +113,9 @@ describe('AdminPage — the shopping catalog tab', () => {
     listMock.mockReset();
     updateMock.mockReset();
     deleteMock.mockReset();
+    refreshAllMock.mockReset();
+    refreshStatusMock.mockReset();
+    refreshStatusMock.mockResolvedValue(idleStatus);
     listMock.mockResolvedValue([oats, salmon]);
   });
 
@@ -546,6 +567,70 @@ describe('AdminPage — the shopping catalog tab', () => {
 
       const manualRow = within(table).getByText('Salmón').closest('tr')!;
       expect(within(manualRow).queryByText('Sin sincronizar')).not.toBeInTheDocument();
+      const manualSync = within(manualRow).getByText('No sincroniza');
+      expect(manualSync).toHaveAttribute('title', 'Creado a mano, sin producto de tienda');
+    });
+  });
+
+  describe('bulk price refresh (#330)', () => {
+    it('starts a bulk refresh, waits for completion, reloads the list and shows the summary', async () => {
+      refreshAllMock.mockResolvedValue({
+        ...idleStatus,
+        status: 'COMPLETED',
+        candidates: 21,
+        processed: 21,
+        refreshed: 18,
+        unavailable: 1,
+        failed: 2,
+      });
+
+      const user = await openStoreTab();
+      await screen.findByText('Copos de avena Brüggen');
+
+      await user.click(screen.getByRole('button', { name: 'Sincronizar todo' }));
+
+      await waitFor(() => expect(refreshAllMock).toHaveBeenCalledTimes(1));
+      expect(
+        await screen.findByText('18 actualizados, 1 no disponible, 2 con error'),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    });
+
+    it('disables the button while a batch is running and prevents a second click', async () => {
+      refreshAllMock.mockResolvedValue({
+        ...idleStatus,
+        status: 'RUNNING',
+        candidates: 21,
+        processed: 4,
+        refreshed: 4,
+      });
+
+      const user = await openStoreTab();
+      await screen.findByText('Copos de avena Brüggen');
+
+      await user.click(screen.getByRole('button', { name: 'Sincronizar todo' }));
+
+      const runningButton = await screen.findByRole('button', {
+        name: 'Sincronizando (4/21)…',
+      });
+      expect(runningButton).toBeDisabled();
+      expect(refreshAllMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('surfaces a 409 conflict without launching another batch', async () => {
+      refreshAllMock.mockRejectedValue(
+        new ApiRequestError(409, 'Ya hay una sincronización de precios en marcha.', 'CONFLICT'),
+      );
+
+      const user = await openStoreTab();
+      await screen.findByText('Copos de avena Brüggen');
+
+      await user.click(screen.getByRole('button', { name: 'Sincronizar todo' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Ya hay una sincronización de precios en marcha.',
+      );
+      expect(refreshAllMock).toHaveBeenCalledTimes(1);
     });
   });
 });

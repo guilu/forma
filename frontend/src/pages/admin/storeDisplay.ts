@@ -68,7 +68,10 @@ export function formatLastSyncedTitle(iso?: string | null): string | undefined {
   return Number.isNaN(parsed.getTime()) ? undefined : lastSyncedDetailFormatter.format(parsed);
 }
 
-/** Etiqueta de última sincronización para tabla y vista móvil de Administrar → Tienda (#318). */
+/** Ayuda mostrada para productos creados a mano sin origen en tienda (#330). */
+export const MANUAL_SYNC_HELP = 'Creado a mano, sin producto de tienda';
+
+/** Etiqueta de última sincronización para tabla y vista móvil de Administrar → Tienda (#318, #330). */
 export function syncLabel(product: {
   readonly externalId?: string;
   readonly lastSyncedAt?: string;
@@ -77,5 +80,17 @@ export function syncLabel(product: {
   if (formatted) {
     return formatted;
   }
-  return product.externalId ? 'Sin sincronizar' : '—';
+  return product.externalId ? 'Sin sincronizar' : 'No sincroniza';
+}
+
+/** Resumen legible del refresco masivo de precios (#330). */
+export function formatRefreshSummary(counts: {
+  readonly refreshed: number;
+  readonly unavailable: number;
+  readonly failed: number;
+}): string {
+  const updated = counts.refreshed === 1 ? '1 actualizado' : `${counts.refreshed} actualizados`;
+  const unavailable =
+    counts.unavailable === 1 ? '1 no disponible' : `${counts.unavailable} no disponibles`;
+  return `${updated}, ${unavailable}, ${counts.failed} con error`;
 }

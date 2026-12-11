@@ -151,6 +151,39 @@ export function refreshStoreProduct(
   });
 }
 
+export type StorePriceRefreshState = 'IDLE' | 'RUNNING' | 'COMPLETED' | 'FAILED';
+
+/** Snapshot of the background bulk price refresh (issue #330). */
+export interface StorePriceRefreshStatus {
+  readonly status: StorePriceRefreshState;
+  readonly candidates: number;
+  readonly processed: number;
+  readonly refreshed: number;
+  readonly unavailable: number;
+  readonly failed: number;
+  readonly startedAt: string | null;
+  readonly finishedAt: string | null;
+}
+
+/**
+ * Starts a background refresh of every catalog product that has a shop origin.
+ * Admin only. Rejects with 409 when another batch (manual or scheduled) is already running.
+ */
+export function refreshAllStoreProducts(
+  client: ApiClient = apiClient,
+): Promise<StorePriceRefreshStatus> {
+  return client.request<StorePriceRefreshStatus>(`${STORE_PRODUCTS_PATH}/refresh`, {
+    method: 'POST',
+  });
+}
+
+/** Current or most recent bulk price refresh status. Admin only. */
+export function getStoreProductsRefreshStatus(
+  client: ApiClient = apiClient,
+): Promise<StorePriceRefreshStatus> {
+  return client.request<StorePriceRefreshStatus>(`${STORE_PRODUCTS_PATH}/refresh`);
+}
+
 /**
  * The product photo the page at `url` advertises, if any. Admin only.
  *
