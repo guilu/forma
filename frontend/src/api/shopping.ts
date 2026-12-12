@@ -116,7 +116,10 @@ export interface ShoppingBudget {
 /** Origen de una existencia en despensa (#307). */
 export type PantryItemSource = 'AUTO' | 'MANUAL';
 
-/** Existencia de un alimento en la despensa del usuario (#307, #326). */
+/** De dónde salió el consumo descontado al calcular una existencia automática (#325). */
+export type PantryConsumptionSource = 'DIARY' | 'PLAN' | 'MIXED';
+
+/** Existencia de un alimento en la despensa del usuario (#307, #325, #326). */
 export interface PantryItem {
   readonly id: string;
   readonly foodId: string;
@@ -128,6 +131,8 @@ export interface PantryItem {
   readonly expiringSoon: boolean;
   readonly daysUntilExpiry: number | null;
   readonly source: PantryItemSource;
+  /** Origen del consumo descontado en existencias automáticas; nulo en manuales (#325). */
+  readonly consumptionSource: PantryConsumptionSource | null;
   readonly shelfLifeDays: number | null;
   readonly nonPerishable: boolean;
 }

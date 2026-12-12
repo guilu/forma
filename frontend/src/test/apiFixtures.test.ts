@@ -282,6 +282,9 @@ const ROUTES: readonly Route[] = [
       let expiringSoonCount = 0;
       let expiredCount = 0;
       let nonPerishableCount = 0;
+      let diarySourceCount = 0;
+      let planSourceCount = 0;
+      const validConsumptionSources = new Set(['DIARY', 'PLAN', 'MIXED']);
       for (const entry of entries) {
         expect(isRecord(entry), 'each pantry entry must be an object').toBe(true);
         const record = entry as Record<string, unknown>;
@@ -298,6 +301,7 @@ const ROUTES: readonly Route[] = [
             'expiringSoon',
             'daysUntilExpiry',
             'source',
+            'consumptionSource',
             'shelfLifeDays',
             'nonPerishable',
           ],
@@ -306,6 +310,19 @@ const ROUTES: readonly Route[] = [
         expect(typeof record.expiringSoon, 'PantryItem.expiringSoon must be a boolean').toBe(
           'boolean',
         );
+        if (record.source === 'MANUAL') {
+          expect(
+            record.consumptionSource,
+            'manual pantry entries must carry consumptionSource: null (#325)',
+          ).toBeNull();
+        } else if (record.consumptionSource !== null) {
+          expect(
+            validConsumptionSources.has(String(record.consumptionSource)),
+            `PantryItem.consumptionSource must be DIARY, PLAN, MIXED or null, got ${String(record.consumptionSource)}`,
+          ).toBe(true);
+          if (record.consumptionSource === 'DIARY') diarySourceCount += 1;
+          if (record.consumptionSource === 'PLAN') planSourceCount += 1;
+        }
         if (record.expiringSoon === true) expiringSoonCount += 1;
         if (record.expired === true) expiredCount += 1;
         if (record.expiresOn === null) nonPerishableCount += 1;
@@ -321,6 +338,14 @@ const ROUTES: readonly Route[] = [
       expect(
         nonPerishableCount,
         'pantry fixture must include at least one non-perishable item (#326)',
+      ).toBeGreaterThan(0);
+      expect(
+        diarySourceCount,
+        'pantry fixture must include at least one DIARY consumptionSource item (#325)',
+      ).toBeGreaterThan(0);
+      expect(
+        planSourceCount,
+        'pantry fixture must include at least one PLAN consumptionSource item (#325)',
       ).toBeGreaterThan(0);
     },
   },

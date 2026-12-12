@@ -1,4 +1,5 @@
 import type {
+  PantryConsumptionSource,
   PantryItem,
   ShoppingItem,
   ShoppingItemUse,
@@ -303,6 +304,52 @@ export function formatPantryExpiry(
     return `Caduca el ${label}`;
   }
   return item.nonPerishable ? 'Sin caducidad' : 'Sin caducidad definida';
+}
+
+/**
+ * Etiqueta legible de dónde salió el consumo descontado en una existencia automática de despensa
+ * (#325): «según tu diario», «según el plan» o «según tu diario y el plan».
+ */
+export function formatPantryConsumptionSource(
+  source: PantryConsumptionSource | null | undefined,
+): string | null {
+  switch (source) {
+    case 'DIARY':
+      return 'según tu diario';
+    case 'PLAN':
+      return 'según el plan';
+    case 'MIXED':
+      return 'según tu diario y el plan';
+    default:
+      return null;
+  }
+}
+
+/**
+ * Línea de ayuda de la sección Despensa (#325): explica que al cambiar de semana se descuenta lo
+ * comido según el diario (o según el plan en los días sin registros) y resume de dónde salen las
+ * existencias automáticas actuales cuando las hay.
+ */
+export function formatPantrySubtitle(
+  items: readonly Pick<PantryItem, 'source' | 'consumptionSource'>[],
+): string {
+  const base =
+    'Al cambiar de semana se descuenta lo que comes según tu diario (en los días sin registros, según el plan).';
+  const autoSources = new Set(
+    items
+      .filter((item) => item.source === 'AUTO' && item.consumptionSource != null)
+      .map((item) => item.consumptionSource),
+  );
+  if (autoSources.size === 0) {
+    return `${base} Si algo no cuadra, ajústalo aquí y regenera la lista.`;
+  }
+  if (autoSources.size === 1 && autoSources.has('DIARY')) {
+    return `${base} Lo descontado en tus existencias automáticas sale según tu diario.`;
+  }
+  if (autoSources.size === 1 && autoSources.has('PLAN')) {
+    return `${base} Lo descontado en tus existencias automáticas sale según el plan.`;
+  }
+  return `${base} Lo descontado en tus existencias automáticas sale según tu diario y el plan.`;
 }
 
 /** Subtítulo de la tarjeta «Coste de lo que comes» indicando omisiones si las hay (#307). */

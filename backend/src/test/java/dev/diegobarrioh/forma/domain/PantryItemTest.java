@@ -61,6 +61,30 @@ class PantryItemTest {
         .isInstanceOf(IllegalArgumentException.class);
   }
 
+  @Test
+  void allowsConsumptionSourceOnlyForAutoItems() {
+    PantryItem autoFromDiary =
+        new PantryItem(
+            "rice",
+            new BigDecimal("400"),
+            TODAY,
+            null,
+            PantryItemSource.AUTO,
+            PantryConsumptionSource.DIARY);
+    assertThat(autoFromDiary.consumptionSource()).isEqualTo(PantryConsumptionSource.DIARY);
+
+    assertThatThrownBy(
+            () ->
+                new PantryItem(
+                    "rice",
+                    new BigDecimal("400"),
+                    TODAY,
+                    null,
+                    PantryItemSource.MANUAL,
+                    PantryConsumptionSource.DIARY))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
   private static PantryItem item(LocalDate addedOn, LocalDate expiresOn) {
     return new PantryItem(
         "yogurt", new BigDecimal("300"), addedOn, expiresOn, PantryItemSource.AUTO);

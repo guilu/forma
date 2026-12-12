@@ -1472,6 +1472,7 @@ describe('ShoppingPage pantry, covered items and dual budget (#307)', () => {
       expiringSoon: false,
       daysUntilExpiry: null,
       source: 'AUTO',
+      consumptionSource: 'DIARY',
       shelfLifeDays: null,
       nonPerishable: true,
     };
@@ -1488,7 +1489,12 @@ describe('ShoppingPage pantry, covered items and dual budget (#307)', () => {
         shelfLifeDays: null,
       },
     ]);
-    upsertPantryMock.mockResolvedValue({ ...pantryEntry, grams: 500, source: 'MANUAL' });
+    upsertPantryMock.mockResolvedValue({
+      ...pantryEntry,
+      grams: 500,
+      source: 'MANUAL',
+      consumptionSource: null,
+    });
     deletePantryMock.mockResolvedValue(undefined);
 
     getListMock.mockResolvedValue({
@@ -1596,6 +1602,10 @@ describe('ShoppingPage pantry, covered items and dual budget (#307)', () => {
     const pantryHeading = screen.getByRole('heading', { name: 'Despensa', level: 2 });
     const pantrySection = pantryHeading.closest('section') as HTMLElement;
     expect(within(pantrySection).getByText('810 g')).toBeInTheDocument();
+    expect(within(pantrySection).getByText(/Descontado según tu diario/)).toBeInTheDocument();
+    expect(
+      within(pantrySection).getByText(/existencias automáticas sale según tu diario/),
+    ).toBeInTheDocument();
 
     await user.click(
       within(pantrySection).getByRole('button', { name: 'Editar existencias de Whey proteína' }),
@@ -1628,6 +1638,7 @@ describe('ShoppingPage pantry, covered items and dual budget (#307)', () => {
         expiringSoon: true,
         daysUntilExpiry: 2,
         source: 'AUTO',
+        consumptionSource: 'PLAN',
         shelfLifeDays: 7,
         nonPerishable: false,
       },
@@ -1642,6 +1653,7 @@ describe('ShoppingPage pantry, covered items and dual budget (#307)', () => {
         expiringSoon: false,
         daysUntilExpiry: -1,
         source: 'MANUAL',
+        consumptionSource: null,
         shelfLifeDays: 5,
         nonPerishable: false,
       },
@@ -1656,6 +1668,7 @@ describe('ShoppingPage pantry, covered items and dual budget (#307)', () => {
         expiringSoon: false,
         daysUntilExpiry: null,
         source: 'MANUAL',
+        consumptionSource: null,
         shelfLifeDays: null,
         nonPerishable: true,
       },
@@ -1677,6 +1690,7 @@ describe('ShoppingPage pantry, covered items and dual budget (#307)', () => {
     expect(yogurtRow).toHaveAttribute('data-expiry-status', 'expiring-soon');
     expect(within(yogurtRow).getByText('Caduca pronto')).toBeInTheDocument();
     expect(within(yogurtRow).getByText(/Caduca el jueves/)).toBeInTheDocument();
+    expect(within(yogurtRow).getByText(/Descontado según el plan/)).toBeInTheDocument();
 
     const saladRow = within(pantrySection)
       .getByText('Ensalada preparada')

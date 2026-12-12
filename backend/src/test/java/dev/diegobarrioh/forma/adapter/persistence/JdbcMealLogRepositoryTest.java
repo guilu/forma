@@ -235,4 +235,31 @@ class JdbcMealLogRepositoryTest {
 
     assertThat(read.entry().keyNutrients()).isEqualTo(KeyNutrientTotals.empty());
   }
+
+  @Test
+  void findByOwnerAndDateRangeRespectsBoundsAndOwnerIsolation() {
+    LocalDate before = DAY.minusDays(1);
+    LocalDate endExclusive = OTHER_DAY.plusDays(1);
+    repository.save(
+        OWNER,
+        MealLogEntry.freeEntry(before, MealType.LUNCH, "Antes", new NutritionTotals(100, 1, 1, 1)));
+    repository.save(
+        OWNER,
+        MealLogEntry.freeEntry(DAY, MealType.BREAKFAST, "Dia1", new NutritionTotals(100, 1, 1, 1)));
+    repository.save(
+        OWNER,
+        MealLogEntry.freeEntry(
+            OTHER_DAY, MealType.DINNER, "Dia2", new NutritionTotals(100, 1, 1, 1)));
+    repository.save(
+        OWNER,
+        MealLogEntry.freeEntry(
+            endExclusive, MealType.LUNCH, "Despues", new NutritionTotals(100, 1, 1, 1)));
+    repository.save(
+        OTHER_OWNER,
+        MealLogEntry.freeEntry(DAY, MealType.LUNCH, "Ajeno", new NutritionTotals(100, 1, 1, 1)));
+
+    List<StoredMealLogEntry> range = repository.findByOwnerAndDateRange(OWNER, DAY, endExclusive);
+
+    assertThat(range).extracting(stored -> stored.entry().name()).containsExactly("Dia1", "Dia2");
+  }
 }

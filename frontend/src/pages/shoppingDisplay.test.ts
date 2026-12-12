@@ -4,8 +4,10 @@ import {
   formatExpiringSoonList,
   formatExpiringSoonWhen,
   formatItemUseSlot,
+  formatPantryConsumptionSource,
   formatPantryDeduction,
   formatPantryExpiry,
+  formatPantrySubtitle,
   formatPlanCoverage,
   formatPlanGrams,
   formatPriceStaleness,
@@ -269,6 +271,32 @@ describe('pantry and dual budget display helpers (#307)', () => {
     expect(formatConsumptionUnit(0)).toBe('coste real del plan semanal');
     expect(formatConsumptionUnit(1)).toBe('coste del plan · omite 1 sin dato');
     expect(formatConsumptionUnit(3)).toBe('coste del plan · omite 3 sin dato');
+  });
+
+  it('formats pantry consumption source labels and help subtitle (#325)', () => {
+    expect(formatPantryConsumptionSource('DIARY')).toBe('según tu diario');
+    expect(formatPantryConsumptionSource('PLAN')).toBe('según el plan');
+    expect(formatPantryConsumptionSource('MIXED')).toBe('según tu diario y el plan');
+    expect(formatPantryConsumptionSource(null)).toBeNull();
+    expect(formatPantryConsumptionSource(undefined)).toBeNull();
+
+    expect(formatPantrySubtitle([])).toContain('según tu diario');
+    expect(formatPantrySubtitle([])).toContain('según el plan');
+    expect(formatPantrySubtitle([{ source: 'AUTO', consumptionSource: 'DIARY' }])).toContain(
+      'sale según tu diario.',
+    );
+    expect(formatPantrySubtitle([{ source: 'AUTO', consumptionSource: 'PLAN' }])).toContain(
+      'sale según el plan.',
+    );
+    expect(
+      formatPantrySubtitle([
+        { source: 'AUTO', consumptionSource: 'DIARY' },
+        { source: 'AUTO', consumptionSource: 'PLAN' },
+      ]),
+    ).toContain('sale según tu diario y el plan.');
+    expect(formatPantrySubtitle([{ source: 'AUTO', consumptionSource: 'MIXED' }])).toContain(
+      'sale según tu diario y el plan.',
+    );
   });
 });
 

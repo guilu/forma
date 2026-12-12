@@ -404,6 +404,202 @@ class PantryCalculatorTest {
         PantryCalculator.carryoverOnWeekClose(cheeseClosure(List.of(), 0, false, cheese, thursday))
             .orElseThrow();
     assertThat(conservativeFallback.grams()).isEqualByComparingTo("200.0");
+    assertThat(conservativeFallback.consumptionSource()).isEqualTo(PantryConsumptionSource.PLAN);
+  }
+
+  @Test
+  void skippingPlannedChickenMealLeaves150GramsMoreInPantryThanEatingIt() {
+    // Plan pide 150 g de pollo el lunes y 150 g el jueves (300 g/semana).
+    // Envase de 500 g comprado en semana 1, duración 10 días para permitir arrastre a semana 2.
+    List<ShoppingListItemUse> chickenUses =
+        List.of(
+            new ShoppingListItemUse(
+                DayOfWeek.MONDAY, MealType.LUNCH, "Comida", null, new BigDecimal("150")),
+            new ShoppingListItemUse(
+                DayOfWeek.THURSDAY, MealType.DINNER, "Cena", null, new BigDecimal("150")));
+    LocalDate monday = WEEK_1;
+    LocalDate thursday = WEEK_1.plusDays(3);
+
+    // El jueves tiene otro registro en el diario, pero la cena de pollo NO se marcó (saltada).
+    DiaryFoodConsumption skippedDinner =
+        DiaryFoodConsumption.builder()
+            .addConsumption(monday, "chicken", new BigDecimal("150"))
+            .recordLoggedDate(thursday)
+            .build();
+    // Caso de control: ambas comidas marcadas en el diario.
+    DiaryFoodConsumption ateBoth =
+        DiaryFoodConsumption.builder()
+            .addConsumption(monday, "chicken", new BigDecimal("150"))
+            .addConsumption(thursday, "chicken", new BigDecimal("150"))
+            .build();
+
+    PantryItem whenSkipped =
+        PantryCalculator.carryoverOnWeekClose(chickenClosure(chickenUses, skippedDinner))
+            .orElseThrow();
+    PantryItem whenEaten =
+        PantryCalculator.carryoverOnWeekClose(chickenClosure(chickenUses, ateBoth)).orElseThrow();
+
+    assertThat(whenSkipped.grams()).isEqualByComparingTo("350.0");
+    assertThat(whenEaten.grams()).isEqualByComparingTo("200.0");
+    assertThat(whenSkipped.grams().subtract(whenEaten.grams())).isEqualByComparingTo("150.0");
+    assertThat(whenSkipped.consumptionSource()).isEqualTo(PantryConsumptionSource.DIARY);
+    assertThat(whenEaten.consumptionSource()).isEqualTo(PantryConsumptionSource.DIARY);
+  }
+
+  @Test
+  void outOfPlanRiceEntryDeducts200GramsFromPantryAndMixedDaysFallbackToPlan() {
+    // 1) Arroz fuera del plan (no estaba en la lista cerrada, solo en despensa con 500 g).
+    PantryItem existingRice =
+        new PantryItem(
+            "rice", new BigDecimal("500"), WEEK_1.minusWeeks(1), null, PantryItemSource.AUTO);
+    DiaryFoodConsumption extraRice =
+        DiaryFoodConsumption.builder()
+            .addConsumption(WEEK_1.plusDays(2), "rice", new BigDecimal("200"))
+            .build();
+
+    PantryItem afterOutOfPlan =
+        PantryCalculator.carryoverOnWeekClose(
+                new PantryCalculator.WeekItemClosure(
+                    "rice",
+                    BigDecimal.ZERO,
+                    List.of(),
+                    0,
+                    false,
+                    false,
+                    Optional.empty(),
+                    existingRice,
+                    null,
+                    FoodShelfLife.indefinite(),
+                    WEEK_1,
+                    WEEK_2,
+                    extraRice))
+            .orElseThrow();
+
+    assertThat(afterOutOfPlan.grams()).isEqualByComparingTo("300.0");
+    assertThat(afterOutOfPlan.addedOn()).isEqualTo(WEEK_1.minusWeeks(1));
+    assertThat(afterOutOfPlan.consumptionSource()).isEqualTo(PantryConsumptionSource.DIARY);
+
+    // 2) Semana mixta: lunes registrado con 200 g de arroz fuera del plan, miércoles sin registros
+    //    (cae al plan: 100 g). Total consumido = 300 g de 1000 g comprados -> 700 g (MIXED).
+    List<ShoppingListItemUse> riceUses =
+        List.of(
+            new ShoppingListItemUse(
+                DayOfWeek.WEDNESDAY, MealType.LUNCH, "Comida", null, new BigDecimal("100")));
+    DiaryFoodConsumption mondayExtra =
+        DiaryFoodConsumption.builder()
+            .addConsumption(WEEK_1, "rice", new BigDecimal("200"))
+            .build();
+
+    PantryItem mixed =
+        PantryCalculator.carryoverOnWeekClose(
+                new PantryCalculator.WeekItemClosure(
+                    "rice",
+                    new BigDecimal("100"),
+                    riceUses,
+                    1,
+                    true,
+                    true,
+                    Optional.of(new BigDecimal("1000")),
+                    null,
+                    null,
+                    FoodShelfLife.indefinite(),
+                    WEEK_1,
+                    WEEK_2,
+                    mondayExtra))
+            .orElseThrow();
+
+    assertThat(mixed.grams()).isEqualByComparingTo("700.0");
+    assertThat(mixed.consumptionSource()).isEqualTo(PantryConsumptionSource.MIXED);
+  }
+
+  @Test
+  void midWeekManualCorrectionCombinesWithDiaryIgnoringLogsBeforeCountDate() {
+    List<ShoppingListItemUse> dailyWhey = weeklyWheyUses();
+    LocalDate thursday = WEEK_1.plusDays(3);
+    PantryItem counted =
+        new PantryItem(
+            "whey-protein", new BigDecimal("800"), thursday, null, PantryItemSource.MANUAL);
+
+    // Martes (antes de la corrección): 100 g en diario -> debe ignorarse.
+    // Jueves (día de corrección): registrado sin whey -> 0 g.
+    // Viernes: registrado con 30 g -> 30 g.
+    // Sábado y domingo: sin registros -> caen al plan (25 + 25 = 50 g).
+    // Total desde jueves: 0 + 30 + 25 + 25 = 80 g -> 800 - 80 = 720 g (MIXED).
+    DiaryFoodConsumption diary =
+        DiaryFoodConsumption.builder()
+            .addConsumption(WEEK_1.plusDays(1), "whey-protein", new BigDecimal("100"))
+            .recordLoggedDate(thursday)
+            .addConsumption(WEEK_1.plusDays(4), "whey-protein", new BigDecimal("30"))
+            .build();
+
+    PantryItem carried =
+        PantryCalculator.carryoverOnWeekClose(
+                new PantryCalculator.WeekItemClosure(
+                    "whey-protein",
+                    new BigDecimal("190.0"),
+                    dailyWhey,
+                    1,
+                    true,
+                    true,
+                    Optional.of(new BigDecimal("1000")),
+                    counted,
+                    thursday,
+                    FoodShelfLife.indefinite(),
+                    WEEK_1,
+                    WEEK_2,
+                    diary))
+            .orElseThrow();
+
+    assertThat(carried.grams()).isEqualByComparingTo("720.0");
+    assertThat(carried.source()).isEqualTo(PantryItemSource.AUTO);
+    assertThat(carried.consumptionSource()).isEqualTo(PantryConsumptionSource.MIXED);
+  }
+
+  @Test
+  void perishableStillExpiresEvenWhenSkippedInDiary() {
+    List<ShoppingListItemUse> saladUses =
+        List.of(
+            new ShoppingListItemUse(
+                DayOfWeek.THURSDAY, MealType.DINNER, "Cena", null, new BigDecimal("150")));
+    DiaryFoodConsumption skippedThursday =
+        DiaryFoodConsumption.builder().recordLoggedDate(WEEK_1.plusDays(3)).build();
+
+    Optional<PantryItem> leftover =
+        PantryCalculator.carryoverOnWeekClose(
+            new PantryCalculator.WeekItemClosure(
+                "salad",
+                new BigDecimal("150"),
+                saladUses,
+                1,
+                true,
+                true,
+                Optional.of(new BigDecimal("250")),
+                null,
+                null,
+                FoodShelfLife.ofDays(5),
+                WEEK_1,
+                WEEK_2,
+                skippedThursday));
+
+    assertThat(leftover).isEmpty();
+  }
+
+  private static PantryCalculator.WeekItemClosure chickenClosure(
+      List<ShoppingListItemUse> uses, DiaryFoodConsumption diary) {
+    return new PantryCalculator.WeekItemClosure(
+        "chicken",
+        new BigDecimal("300"),
+        uses,
+        1,
+        true,
+        true,
+        Optional.of(new BigDecimal("500")),
+        null,
+        null,
+        FoodShelfLife.ofDays(10),
+        WEEK_1,
+        WEEK_2,
+        diary);
   }
 
   /**

@@ -483,11 +483,13 @@ const pantryEntry = (
   opts: {
     readonly addedOffset: number;
     readonly expiresOffset?: number | null;
+    readonly consumptionSource?: 'DIARY' | 'PLAN' | 'MIXED' | null;
     readonly shelfLifeDays?: number | null;
     readonly nonPerishable?: boolean;
   },
 ) => {
   const daysUntilExpiry = opts.expiresOffset ?? null;
+  const consumptionSource = source === 'MANUAL' ? null : (opts.consumptionSource ?? 'PLAN');
   return {
     id,
     foodId,
@@ -499,6 +501,7 @@ const pantryEntry = (
     expiringSoon: daysUntilExpiry !== null && daysUntilExpiry >= 0 && daysUntilExpiry <= 3,
     daysUntilExpiry,
     source,
+    consumptionSource,
     shelfLifeDays: opts.shelfLifeDays ?? null,
     nonPerishable: opts.nonPerishable ?? false,
   };
@@ -507,6 +510,7 @@ const pantryEntry = (
 const PANTRY_ITEMS = [
   pantryEntry('pan-1', 'whey-protein', 'Whey proteína', 810, 'AUTO', {
     addedOffset: -7,
+    consumptionSource: 'DIARY',
     nonPerishable: true,
   }),
   pantryEntry('pan-2', 'oats', 'Copos de avena', 600, 'MANUAL', {
@@ -516,11 +520,13 @@ const PANTRY_ITEMS = [
   pantryEntry('pan-3', 'chicken-breast', 'Pechuga de pollo', 400, 'AUTO', {
     addedOffset: -2,
     expiresOffset: 1,
+    consumptionSource: 'MIXED',
     shelfLifeDays: 3,
   }),
   pantryEntry('pan-4', 'fresh-cheese', 'Queso fresco batido 0%', 300, 'AUTO', {
     addedOffset: -8,
     expiresOffset: 2,
+    consumptionSource: 'PLAN',
     shelfLifeDays: 10,
   }),
   pantryEntry('pan-5', 'salad', 'Ensalada preparada', 100, 'MANUAL', {
@@ -1587,6 +1593,7 @@ export function fixtureFor(pathname: string, method = 'GET'): FixtureResponse {
           expiringSoon: false,
           daysUntilExpiry: null,
           source: 'MANUAL',
+          consumptionSource: null,
           shelfLifeDays: null,
           nonPerishable: false,
         },

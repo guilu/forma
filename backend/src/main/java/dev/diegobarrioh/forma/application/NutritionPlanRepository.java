@@ -2,7 +2,9 @@ package dev.diegobarrioh.forma.application;
 
 import dev.diegobarrioh.forma.domain.PlanStatus;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -44,4 +46,12 @@ public interface NutritionPlanRepository {
    * plans to answer it would read some three hundred rows to compare one id.
    */
   boolean ownsPlannedMeal(UUID userId, UUID plannedMealId);
+
+  /**
+   * Loads the planned meals (with their items) owned by {@code userId} whose ids are in {@code
+   * mealIds}, across any plan the user owns (active or completed, issue #325).
+   */
+  default Map<UUID, PlanMeal> findMealsByOwnerAndIds(UUID userId, Set<UUID> mealIds) {
+    return Map.of();
+  }
 }
