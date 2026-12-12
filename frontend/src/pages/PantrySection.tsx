@@ -17,7 +17,12 @@ import {
   upsertPantryItem,
   type PantryItem,
 } from '../api/shopping';
-import { formatPantryExpiry, formatPlanGrams } from './shoppingDisplay';
+import {
+  formatPantryConsumptionSource,
+  formatPantryExpiry,
+  formatPantrySubtitle,
+  formatPlanGrams,
+} from './shoppingDisplay';
 import styles from './PantrySection.module.css';
 
 type LoadState =
@@ -102,8 +107,7 @@ export function PantrySection({ refreshKey }: PantrySectionProps) {
               {countLabel && <span className={styles.count}>{countLabel}</span>}
             </div>
             <p className={styles.subtitle}>
-              Lo que sobra de lo marcado como comprado se arrastra al cambiar de semana. Si algo no
-              cuadra, ajústalo aquí y regenera la lista.
+              {formatPantrySubtitle(state.status === 'ready' ? state.items : [])}
             </p>
           </div>
           <Button
@@ -149,6 +153,10 @@ export function PantrySection({ refreshKey }: PantrySectionProps) {
                 : item.expiringSoon
                   ? styles.metaWarning
                   : styles.meta;
+              const consumptionLabel =
+                item.source === 'AUTO'
+                  ? formatPantryConsumptionSource(item.consumptionSource)
+                  : null;
               return (
                 <li key={item.id} className={rowClass} data-expiry-status={expiryStatus}>
                   <div className={styles.rowInfo}>
@@ -168,7 +176,12 @@ export function PantrySection({ refreshKey }: PantrySectionProps) {
                         </Badge>
                       )}
                     </div>
-                    <span className={metaClass}>{formatPantryExpiry(item)}</span>
+                    <div className={styles.metaRow}>
+                      <span className={metaClass}>{formatPantryExpiry(item)}</span>
+                      {consumptionLabel && (
+                        <span className={styles.meta}>· Descontado {consumptionLabel}</span>
+                      )}
+                    </div>
                   </div>
                   <div className={styles.rowRight}>
                     <span className={styles.grams}>{formatPlanGrams(item.grams)}</span>

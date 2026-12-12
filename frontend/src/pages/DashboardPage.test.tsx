@@ -407,6 +407,7 @@ describe('DashboardPage', () => {
         expiringSoon: true,
         daysUntilExpiry: 2,
         source: 'AUTO',
+        consumptionSource: 'PLAN',
         shelfLifeDays: 7,
         nonPerishable: false,
       },

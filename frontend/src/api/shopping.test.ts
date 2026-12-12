@@ -134,6 +134,7 @@ describe('shopping API', () => {
       expiringSoon: false,
       daysUntilExpiry: null,
       source: 'MANUAL',
+      consumptionSource: null,
       shelfLifeDays: null,
       nonPerishable: true,
     };

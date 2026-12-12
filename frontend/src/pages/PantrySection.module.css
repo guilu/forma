@@ -134,6 +134,14 @@
   font-weight: 600;
 }
 
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-1);
+  row-gap: 2px;
+}
+
 .meta,
 .metaWarning,
 .metaDanger {
