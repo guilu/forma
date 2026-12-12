@@ -47,15 +47,21 @@ public record ShoppingListResponse(
       String priceSyncedAt,
       Integer priceAgeDays,
       boolean priceStale,
-      boolean productAvailable) {}
+      boolean productAvailable,
+      String origin) {}
 
   /** One planned day/meal usage for a shopping list item (issue #304). */
   public record ItemUse(
       String dayOfWeek, String mealType, String mealName, String dishName, BigDecimal grams) {}
 
-  /** One planned meal or unresolved line not covered by this shopping list (issue #305). */
+  /** One planned meal or unresolved line not covered by this shopping list (issues #305, #324). */
   public record UncoveredItem(
-      String dayOfWeek, String mealType, String mealName, String reason, String text) {}
+      String dayOfWeek,
+      String mealType,
+      String mealName,
+      String reason,
+      String text,
+      boolean coveredManually) {}
 
   /**
    * @param weeklyEur «compra de esta semana» (lo que se paga)
@@ -115,7 +121,8 @@ public record ShoppingListResponse(
                         entry.priceSyncedAt() == null ? null : entry.priceSyncedAt().toString(),
                         entry.priceAgeDays(),
                         entry.priceStale(),
-                        entry.productAvailable()))
+                        entry.productAvailable(),
+                        entry.origin().name()))
             .toList();
     List<UncoveredItem> uncovered =
         view.uncovered().stream()
@@ -126,7 +133,8 @@ public record ShoppingListResponse(
                         entry.mealType().name(),
                         entry.mealName(),
                         entry.reason().name(),
-                        entry.text()))
+                        entry.text(),
+                        entry.coveredManually()))
             .toList();
     Budget budget =
         new Budget(

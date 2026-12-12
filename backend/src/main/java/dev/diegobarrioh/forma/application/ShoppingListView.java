@@ -2,6 +2,7 @@ package dev.diegobarrioh.forma.application;
 
 import dev.diegobarrioh.forma.domain.ShoppingBudget;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
+import dev.diegobarrioh.forma.domain.ShoppingListItemOrigin;
 import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
@@ -119,6 +120,9 @@ public record ShoppingListView(
    *     comes from a shop-linked product that has never been synced (issue #318)
    * @param productAvailable false when the chosen catalog store product is marked unavailable in
    *     the shop (issue #318); true otherwise
+   * @param origin whether this entry was generated from the plan/catalog ({@link
+   *     ShoppingListItemOrigin#PLAN}) or added manually ({@link ShoppingListItemOrigin#MANUAL},
+   *     issue #324)
    */
   public record Entry(
       String id,
@@ -144,11 +148,66 @@ public record ShoppingListView(
       Instant priceSyncedAt,
       Integer priceAgeDays,
       boolean priceStale,
-      boolean productAvailable) {
+      boolean productAvailable,
+      ShoppingListItemOrigin origin) {
 
     public Entry {
       uses = uses == null ? List.of() : List.copyOf(uses);
       pantryDeductedGrams = pantryDeductedGrams == null ? BigDecimal.ZERO : pantryDeductedGrams;
+      origin = origin == null ? ShoppingListItemOrigin.PLAN : origin;
+    }
+
+    public Entry(
+        String id,
+        String productId,
+        String productName,
+        ShoppingCategory category,
+        int quantity,
+        boolean catalogued,
+        BigDecimal estimatedCostEur,
+        boolean checked,
+        ShoppingUnit unit,
+        Integer servings,
+        String productUrl,
+        String packageSize,
+        BigDecimal unitPriceEur,
+        String imageUrl,
+        BigDecimal requiredGrams,
+        List<ShoppingListItemUse> uses,
+        boolean quantityCalculated,
+        String foodId,
+        BigDecimal pantryDeductedGrams,
+        boolean coveredByPantry,
+        Instant priceSyncedAt,
+        Integer priceAgeDays,
+        boolean priceStale,
+        boolean productAvailable) {
+      this(
+          id,
+          productId,
+          productName,
+          category,
+          quantity,
+          catalogued,
+          estimatedCostEur,
+          checked,
+          unit,
+          servings,
+          productUrl,
+          packageSize,
+          unitPriceEur,
+          imageUrl,
+          requiredGrams,
+          uses,
+          quantityCalculated,
+          foodId,
+          pantryDeductedGrams,
+          coveredByPantry,
+          priceSyncedAt,
+          priceAgeDays,
+          priceStale,
+          productAvailable,
+          ShoppingListItemOrigin.PLAN);
     }
 
     public Entry(

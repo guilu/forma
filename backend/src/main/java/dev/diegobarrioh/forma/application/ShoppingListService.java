@@ -15,6 +15,7 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,8 @@ public class ShoppingListService {
   private final ShoppingListPlanBuilder planBuilder = new ShoppingListPlanBuilder();
   private final ShoppingListStalenessPolicy stalenessPolicy = new ShoppingListStalenessPolicy();
   private final ShoppingListEntryMapper entryMapper = new ShoppingListEntryMapper();
+  private final ShoppingListManualItemResolver manualItemResolver =
+      new ShoppingListManualItemResolver();
   private final int priceStaleAfterDays;
 
   public ShoppingListService(
@@ -140,7 +143,7 @@ public class ShoppingListService {
         active.sourcePlanId(),
         sourcePlanName,
         stale,
-        active.uncovered());
+        entryMapper.annotateUncovered(active.uncovered(), active.items()));
   }
 
   private String resolveSourcePlanName(
@@ -248,6 +251,15 @@ public class ShoppingListService {
     List<ShoppingListItem> freshItems =
         usedPlan ? fromPlan.items() : catalogFallbackItems(ownerProducts, catalogStoreProducts);
     freshItems = keepCheckedFromSameWeek(freshItems, checkedThisWeek);
+    List<ShoppingListItem> survivingManuals =
+        manualItemResolver.survivingManualItems(previousList, weekStartDate);
+    if (!survivingManuals.isEmpty()) {
+      List<ShoppingListItem> combined =
+          new ArrayList<>(freshItems.size() + survivingManuals.size());
+      combined.addAll(freshItems);
+      combined.addAll(survivingManuals);
+      freshItems = combined;
+    }
     listRepository
         .regenerate(
             userId,
@@ -286,7 +298,10 @@ public class ShoppingListService {
   private static Map<String, Integer> checkedQuantitiesByProduct(ActiveShoppingList list) {
     Map<String, Integer> checked = new HashMap<>();
     for (StoredShoppingListItem stored : list.items()) {
-      if (stored.item().checked() && stored.item().quantity() > 0) {
+      if (!stored.item().isManual()
+          && stored.item().productId() != null
+          && stored.item().checked()
+          && stored.item().quantity() > 0) {
         checked.merge(stored.item().productId(), stored.item().quantity(), Integer::sum);
       }
     }
@@ -314,10 +329,34 @@ public class ShoppingListService {
   }
 
   /**
+   * Añade un artículo manual (producto de tienda, alimento o texto libre) a la lista activa del
+   * usuario, creándola para la semana en curso si todavía no existe (issue #324).
+   */
+  @Transactional
+  public ShoppingListView addManualItem(AddManualShoppingItem command) {
+    UUID userId = currentUserProvider.currentUserId();
+    List<CatalogStoreProduct> allStoreProducts = storeProductRepository.findAll(null);
+    List<String> toEnsure = manualItemResolver.storeProductIdsToEnsure(command, allStoreProducts);
+    if (!toEnsure.isEmpty()) {
+      productRepository.addMissingCatalogReferences(userId, toEnsure);
+    }
+    List<StoredShoppingProduct> ownerProducts = productRepository.findAllByOwner(userId);
+    ShoppingListItem manualItem =
+        manualItemResolver.resolve(
+            command,
+            new ShoppingListPlanBuilder.Catalog(allStoreProducts, ownerProducts, foodsById()));
+
+    Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
+    LocalDate weekStartDate = LocalDate.ofInstant(now, clock.getZone()).with(DayOfWeek.MONDAY);
+    listRepository.addItem(userId, manualItem, weekStartDate, now);
+    return currentView();
+  }
+
+  /**
    * Edits an item's quantity, recalculating {@code estimatedCostEur} from the product's current
-   * stored {@code estimatedPriceEur}.
+   * stored {@code estimatedPriceEur} (or keeping it null for free-text / unpriced manual items).
    *
-   * @throws NotFoundException if no item has the given id, or if the item's product id no longer
+   * @throws NotFoundException if no item has the given id, or if a plan item's product id no longer
    *     resolves
    */
   public StoredShoppingListItem updateQuantity(String itemId, int quantity) {
@@ -327,20 +366,29 @@ public class ShoppingListService {
             .findItem(userId, itemId)
             .orElseThrow(() -> new NotFoundException("No existe el artículo: " + itemId));
 
-    StoredShoppingProduct product = productsById(userId).get(existing.item().productId());
-    if (product == null) {
-      throw new NotFoundException(
-          "El producto del artículo ya no existe: " + existing.item().productId());
+    BigDecimal newCost;
+    if (existing.item().isManual()) {
+      newCost =
+          manualItemResolver.recalculateManualCost(
+              existing.item(),
+              quantity,
+              productsById(userId),
+              indexStoreProducts(storeProductRepository.findAll(null)));
+    } else {
+      StoredShoppingProduct product = productsById(userId).get(existing.item().productId());
+      if (product == null) {
+        throw new NotFoundException(
+            "El producto del artículo ya no existe: " + existing.item().productId());
+      }
+      newCost =
+          product.product().estimatedPriceEur() == null
+              ? null
+              : product
+                  .product()
+                  .estimatedPriceEur()
+                  .multiply(BigDecimal.valueOf(quantity))
+                  .setScale(2, RoundingMode.HALF_UP);
     }
-
-    BigDecimal newCost =
-        product.product().estimatedPriceEur() == null
-            ? null
-            : product
-                .product()
-                .estimatedPriceEur()
-                .multiply(BigDecimal.valueOf(quantity))
-                .setScale(2, RoundingMode.HALF_UP);
 
     return listRepository
         .updateQuantity(userId, itemId, quantity, newCost)

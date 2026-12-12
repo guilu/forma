@@ -4,14 +4,18 @@ import dev.diegobarrioh.forma.application.ShoppingListView.Entry;
 import dev.diegobarrioh.forma.domain.FoodItem;
 import dev.diegobarrioh.forma.domain.FoodLookup;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
+import dev.diegobarrioh.forma.domain.ShoppingListUncoveredItem;
 import dev.diegobarrioh.forma.domain.StorePriceFreshness;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Proyecta artículos persistidos de la lista de la compra al modelo de lectura {@link Entry},
@@ -44,6 +48,36 @@ final class ShoppingListEntryMapper {
         .toList();
   }
 
+  /**
+   * Marca cada comida no cubierta con {@code coveredManually = true} cuando la lista activa incluye
+   * al menos un artículo manual vinculado al mismo texto de aviso (issue #324).
+   */
+  List<ShoppingListUncoveredItem> annotateUncovered(
+      List<ShoppingListUncoveredItem> uncovered, List<StoredShoppingListItem> items) {
+    if (uncovered == null || uncovered.isEmpty()) {
+      return List.of();
+    }
+    Set<String> coveredTexts = new HashSet<>();
+    for (StoredShoppingListItem stored : items) {
+      if (stored.item().isManual() && stored.item().uncoveredText() != null) {
+        coveredTexts.add(normalizeUncoveredText(stored.item().uncoveredText()));
+      }
+    }
+    if (coveredTexts.isEmpty()) {
+      return uncovered;
+    }
+    return uncovered.stream()
+        .map(
+            entry ->
+                entry.withCoveredManually(
+                    coveredTexts.contains(normalizeUncoveredText(entry.text()))))
+        .toList();
+  }
+
+  private static String normalizeUncoveredText(String text) {
+    return text.trim().toLowerCase(Locale.ROOT);
+  }
+
   private static Entry toEntry(
       StoredShoppingListItem stored,
       Map<String, StoredShoppingProduct> productsById,
@@ -53,41 +87,54 @@ final class ShoppingListEntryMapper {
       Instant now,
       int priceStaleAfterDays) {
     String productId = stored.item().productId();
-    StoredShoppingProduct product = productsById.get(productId);
+    StoredShoppingProduct product = productId == null ? null : productsById.get(productId);
     CatalogStoreProduct storeProduct =
-        PantryWeekCloser.resolveStoreProduct(productId, productsById, storeProductsById);
-    String productName =
-        product != null
-            ? product.product().name()
-            : foodLookup.findById(productId).map(FoodItem::name).orElse(productId);
+        productId == null
+            ? null
+            : PantryWeekCloser.resolveStoreProduct(productId, productsById, storeProductsById);
+    String productName = resolveProductName(stored, product, storeProduct, foodLookup);
     ShoppingCategory category =
-        product == null ? ShoppingCategory.OTROS : product.product().category();
+        product != null
+            ? product.product().category()
+            : (storeProduct != null ? storeProduct.category() : ShoppingCategory.OTROS);
     // Las raciones solo aparecen si el producto está enlazado a un alimento del catálogo (FOR-108).
     boolean linkedToFood = product != null && product.product().linkedFoodItemId() != null;
     Integer servings = linkedToFood ? stored.item().servings() : null;
-    String productUrl = product == null ? null : product.product().url();
+    String productUrl =
+        product != null
+            ? product.product().url()
+            : (storeProduct != null ? storeProduct.url() : null);
+    BigDecimal unitPriceEur =
+        product != null
+            ? product.product().estimatedPriceEur()
+            : (storeProduct != null ? storeProduct.priceEur() : null);
     // Coste en vivo desde el precio actual del producto × cantidad; cae a la instantánea guardada
     // solo si el producto ya no resuelve.
     BigDecimal estimatedCostEur =
-        product == null
-            ? stored.item().estimatedCostEur()
-            : product.product().estimatedPriceEur() == null
+        product != null || storeProduct != null
+            ? (unitPriceEur == null
                 ? null
-                : product
-                    .product()
-                    .estimatedPriceEur()
+                : unitPriceEur
                     .multiply(BigDecimal.valueOf(stored.item().quantity()))
-                    .setScale(2, RoundingMode.HALF_UP);
-    String packageSize = product == null ? null : product.product().packageSize();
-    BigDecimal unitPriceEur = product == null ? null : product.product().estimatedPriceEur();
-    String imageUrl = imageUrls.get(productId);
-    if (imageUrl == null && product != null && product.product().linkedFoodItemId() != null) {
-      imageUrl = imageUrls.get("food:" + product.product().linkedFoodItemId());
-    }
+                    .setScale(2, RoundingMode.HALF_UP))
+            : stored.item().estimatedCostEur();
+    String packageSize =
+        product != null
+            ? product.product().packageSize()
+            : (storeProduct != null ? storeProduct.packageSize() : null);
     String resolvedFoodId =
         stored.item().foodId() != null
             ? stored.item().foodId()
-            : (product == null ? null : product.product().linkedFoodItemId());
+            : (product != null
+                ? product.product().linkedFoodItemId()
+                : (storeProduct != null ? storeProduct.foodId() : null));
+    String imageUrl = productId == null ? null : imageUrls.get(productId);
+    if (imageUrl == null && storeProduct != null && storeProduct.imageUrl() != null) {
+      imageUrl = storeProduct.imageUrl();
+    }
+    if (imageUrl == null && resolvedFoodId != null) {
+      imageUrl = imageUrls.get("food:" + resolvedFoodId);
+    }
     boolean hasPrice = unitPriceEur != null || estimatedCostEur != null;
     boolean refreshableFromStore =
         storeProduct != null
@@ -126,7 +173,26 @@ final class ShoppingListEntryMapper {
         freshness.syncedAt(),
         freshness.ageDays(),
         freshness.stale(),
-        productAvailable);
+        productAvailable,
+        stored.item().origin());
+  }
+
+  private static String resolveProductName(
+      StoredShoppingListItem stored,
+      StoredShoppingProduct product,
+      CatalogStoreProduct storeProduct,
+      FoodLookup foodLookup) {
+    if (stored.item().customName() != null) {
+      return stored.item().customName();
+    }
+    if (product != null) {
+      return product.product().name();
+    }
+    if (storeProduct != null) {
+      return storeProduct.name();
+    }
+    String productId = stored.item().productId();
+    return foodLookup.findById(productId).map(FoodItem::name).orElse(productId);
   }
 
   private static Map<String, String> imageUrlsByProductOrFood(

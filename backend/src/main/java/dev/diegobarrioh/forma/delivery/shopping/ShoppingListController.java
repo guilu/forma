@@ -59,6 +59,13 @@ public class ShoppingListController {
     return ShoppingListResponse.from(service.regenerate());
   }
 
+  /** Adds a manual item (store product, catalog food, or free text) to the active list (#324). */
+  @PostMapping("/items")
+  @ResponseStatus(HttpStatus.CREATED)
+  public ShoppingListResponse addItem(@Valid @RequestBody AddShoppingListItemRequest request) {
+    return ShoppingListResponse.from(service.addManualItem(request.toCommand()));
+  }
+
   /** Edits an item's quantity; the backend recalculates {@code estimatedCostEur} (FOR-109). */
   @PatchMapping("/items/{id}")
   public QuantityResponse updateQuantity(

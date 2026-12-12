@@ -2,6 +2,7 @@ package dev.diegobarrioh.forma.delivery.shopping;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -12,14 +13,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import dev.diegobarrioh.forma.application.AddManualShoppingItem;
 import dev.diegobarrioh.forma.application.NotFoundException;
 import dev.diegobarrioh.forma.application.ShoppingListService;
 import dev.diegobarrioh.forma.application.ShoppingListView;
 import dev.diegobarrioh.forma.application.StoredShoppingListItem;
+import dev.diegobarrioh.forma.application.ValidationException;
 import dev.diegobarrioh.forma.domain.MealType;
 import dev.diegobarrioh.forma.domain.ShoppingBudget;
 import dev.diegobarrioh.forma.domain.ShoppingCategory;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
+import dev.diegobarrioh.forma.domain.ShoppingListItemOrigin;
 import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
@@ -151,6 +155,7 @@ class ShoppingListControllerTest {
         .andExpect(jsonPath("$.items[0].priceAgeDays").value(12))
         .andExpect(jsonPath("$.items[0].priceStale").value(true))
         .andExpect(jsonPath("$.items[0].productAvailable").value(false))
+        .andExpect(jsonPath("$.items[0].origin").value("PLAN"))
         .andExpect(jsonPath("$.items[0].uses[0].dayOfWeek").value("MONDAY"))
         .andExpect(jsonPath("$.items[0].uses[0].mealType").value("BREAKFAST"))
         .andExpect(jsonPath("$.items[0].uses[0].mealName").value("Desayuno"))
@@ -166,6 +171,7 @@ class ShoppingListControllerTest {
         .andExpect(
             jsonPath("$.uncovered[0].text")
                 .value("Comida libre controlada: una proteína, un carbohidrato y una verdura."))
+        .andExpect(jsonPath("$.uncovered[0].coveredManually").value(false))
         .andExpect(jsonPath("$.budget.weeklyEur").value(24.60))
         .andExpect(jsonPath("$.budget.monthlyEur").value(106.52))
         .andExpect(jsonPath("$.budget.weeklyThresholdEur").value(120.00))
@@ -370,6 +376,96 @@ class ShoppingListControllerTest {
             patch("/api/v1/shopping/list/items/i1")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"quantity\":0}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+  }
+
+  @Test
+  void addsManualItemAndReturnsUpdatedListWithOriginAndCoveredFlag() throws Exception {
+    ShoppingListView withManual =
+        new ShoppingListView(
+            LocalDate.of(2026, 7, 6),
+            ShoppingListStatus.ACTIVE,
+            List.of(
+                new ShoppingListView.Entry(
+                    "m1",
+                    null,
+                    "Fruta",
+                    ShoppingCategory.OTROS,
+                    7,
+                    false,
+                    null,
+                    false,
+                    ShoppingUnit.UD,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    List.of(),
+                    true,
+                    null,
+                    BigDecimal.ZERO,
+                    false,
+                    null,
+                    null,
+                    false,
+                    true,
+                    ShoppingListItemOrigin.MANUAL)),
+            new ShoppingBudget(BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("120.00"), false),
+            GENERATED_AT,
+            ShoppingListSource.PLAN,
+            PLAN_ID,
+            "Plan recomposición",
+            false,
+            List.of(
+                new ShoppingListUncoveredItem(
+                    DayOfWeek.MONDAY,
+                    MealType.SNACK,
+                    "Merienda",
+                    ShoppingListUncoveredReason.INSTRUCTIONS_WITH_ITEMS,
+                    "Con una pieza de fruta.",
+                    true)));
+    when(service.addManualItem(
+            eq(
+                new AddManualShoppingItem(
+                    null, null, "Fruta", 7, ShoppingUnit.UD, "Con una pieza de fruta."))))
+        .thenReturn(withManual);
+
+    mockMvc
+        .perform(
+            post("/api/v1/shopping/list/items")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"name\":\"Fruta\",\"quantity\":7,\"uncoveredText\":\"Con una pieza de"
+                        + " fruta.\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.items[0].id").value("m1"))
+        .andExpect(jsonPath("$.items[0].productId").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].productName").value("Fruta"))
+        .andExpect(jsonPath("$.items[0].origin").value("MANUAL"))
+        .andExpect(jsonPath("$.items[0].quantity").value(7))
+        .andExpect(jsonPath("$.uncovered[0].coveredManually").value(true));
+  }
+
+  @Test
+  void rejectsManualItemWithInvalidPayloadOrMultipleSources() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/shopping/list/items")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Papel\",\"quantity\":0}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+    when(service.addManualItem(any()))
+        .thenThrow(new ValidationException("Indica solo una opción."));
+    mockMvc
+        .perform(
+            post("/api/v1/shopping/list/items")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"storeProductId\":\"sp1\",\"name\":\"Papel\",\"quantity\":1}"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
   }
