@@ -213,7 +213,8 @@ final class ShoppingListManualItemResolver {
                         sp.id(),
                         sp.packageAmount(),
                         sp.packageUnit(),
-                        effectivePrice(sp, ownByStoreProduct)),
+                        effectivePrice(sp, ownByStoreProduct),
+                        sp.hasStoreOrigin()),
                 BigDecimal.ONE,
                 unitWeight)
             .orElse(null);

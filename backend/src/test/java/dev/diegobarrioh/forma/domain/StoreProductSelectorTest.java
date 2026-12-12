@@ -126,6 +126,27 @@ class StoreProductSelectorTest {
   }
 
   /**
+   * Issue #338: con todo lo demás empatado, gana el producto con origen en tienda ({@code
+   * external_id}) aunque el tecleado a mano tenga menor id. Es el que se refresca; el otro no.
+   */
+  @Test
+  void prefersStoreOriginOverHandTypedOnACompleteTie() {
+    Candidate handTyped = candidate("mercadona-3819", "0.170", "KG", "0.39");
+    Candidate imported = imported("mercadona-banana", "170", "G", "0.390");
+    assertSelectionOrderIndependent(
+        List.of(handTyped, imported), grams("360"), null, "mercadona-banana");
+  }
+
+  /** El origen en tienda solo desempata: no compensa un coste total mayor (#338). */
+  @Test
+  void storeOriginDoesNotOutweighACheaperPurchase() {
+    Candidate cheaperHandTyped = candidate("mercadona-3819", "0.170", "KG", "0.39");
+    Candidate pricierImported = imported("mercadona-banana", "0.150", "KG", "0.44");
+    assertSelectionOrderIndependent(
+        List.of(cheaperHandTyped, pricierImported), grams("150"), null, "mercadona-3819");
+  }
+
+  /**
    * Si no se indican gramos positivos (p. ej. consulta sin cantidad), el desempate usa el precio
    * por unidad comparable antes de caer al id.
    */
@@ -149,11 +170,21 @@ class StoreProductSelectorTest {
   }
 
   private static Candidate candidate(String id, String amount, String unit, String price) {
+    return candidate(id, amount, unit, price, false);
+  }
+
+  private static Candidate imported(String id, String amount, String unit, String price) {
+    return candidate(id, amount, unit, price, true);
+  }
+
+  private static Candidate candidate(
+      String id, String amount, String unit, String price, boolean fromStore) {
     return new Candidate(
         id,
         amount == null ? null : new BigDecimal(amount),
         unit,
-        price == null ? null : new BigDecimal(price));
+        price == null ? null : new BigDecimal(price),
+        fromStore);
   }
 
   private static BigDecimal grams(String value) {

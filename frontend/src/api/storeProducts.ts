@@ -106,7 +106,10 @@ export function searchStoreProducts(
   return client.request<StoreSuggestion[]>(`${STORE_PRODUCTS_PATH}/suggestions${params}`);
 }
 
-/** Adds a product. Admin only; rejects with 409 when the id is taken. */
+/**
+ * Adds a product. Admin only; rejects with 409 when the id is taken, or when
+ * another product of the same store already has that link or shop id.
+ */
 export function createStoreProduct(
   product: StoreProduct,
   client: ApiClient = apiClient,
@@ -121,6 +124,8 @@ export function createStoreProduct(
 /**
  * Replaces a product. Admin only. The id in the path wins: the backend ignores
  * any id in the body so an edit can never rename a row out from under a link.
+ * Rejects with 409 when another product of the same store already has that
+ * link or shop id.
  */
 export function updateStoreProduct(
   id: string,
