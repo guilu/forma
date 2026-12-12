@@ -73,3 +73,22 @@
 
 /* The close affordance is `IconButton` (ghost, sm) — see Modal.tsx. Its own
    surface, size and hover live there, so nothing is declared for it here. */
+
+/*
+ * PLACEMENT. `sheet` only changes anything on a phone: the panel docks to the
+ * bottom edge, full width, with its top corners rounded, which is where a
+ * thumb can reach the controls of a dialog used mid-workout.
+ */
+@media (max-width: 640px) {
+  .sheet {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .sheet .panel {
+    max-width: none;
+    max-height: 92vh;
+    border-bottom: 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+}
