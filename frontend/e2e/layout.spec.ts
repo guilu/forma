@@ -1979,4 +1979,26 @@ for (const viewport of [TINY, PHONE, DESKTOP]) {
       await expectSinglePageScroller(page);
     });
   });
+
+  test.describe(`pantry expiry alerts (#326) at ${viewport.width}px`, () => {
+    test.use({ viewport });
+
+    test('shows expiring-soon notice on the dashboard and highlighted/expired pantry rows without overflowing', async ({
+      page,
+    }) => {
+      await gotoApp(page, '/app');
+
+      await expect(page.getByText(/Caduca pronto:/)).toBeVisible();
+      await expect(page.getByText(/Pechuga de pollo \(mañana\)/)).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectSinglePageScroller(page);
+
+      await gotoApp(page, '/app/shopping-list');
+
+      await expect(page.getByText('Caduca pronto').first()).toBeVisible();
+      await expect(page.getByText(/Caducado, ya no se descuenta/)).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectSinglePageScroller(page);
+    });
+  });
 }

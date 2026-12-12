@@ -12,7 +12,7 @@ import {
   type DayConsumption,
   type NutritionDay,
 } from '../api/nutrition';
-import { getShoppingList, type ShoppingList } from '../api/shopping';
+import { getShoppingList, listExpiringSoonPantryItems, type ShoppingList } from '../api/shopping';
 import { getProfile } from '../api/profile';
 import { getWeeklyInsights, type WeeklyInsights } from '../api/insights';
 import { axe } from '../test/axe';
@@ -30,7 +30,10 @@ vi.mock('../api/nutrition', () => ({
   getNutritionDayByDate: vi.fn(),
   getDayConsumption: vi.fn(),
 }));
-vi.mock('../api/shopping', () => ({ getShoppingList: vi.fn() }));
+vi.mock('../api/shopping', () => ({
+  getShoppingList: vi.fn(),
+  listExpiringSoonPantryItems: vi.fn(),
+}));
 vi.mock('../api/profile', () => ({ getProfile: vi.fn() }));
 vi.mock('../api/insights', () => ({ getWeeklyInsights: vi.fn() }));
 
@@ -39,6 +42,7 @@ const trainingMock = vi.mocked(getTrainingWeek);
 const nutritionMock = vi.mocked(getNutritionDayByDate);
 const consumptionMock = vi.mocked(getDayConsumption);
 const shoppingMock = vi.mocked(getShoppingList);
+const expiringMock = vi.mocked(listExpiringSoonPantryItems);
 const profileMock = vi.mocked(getProfile);
 const insightsMock = vi.mocked(getWeeklyInsights);
 
@@ -175,6 +179,8 @@ describe('DashboardPage', () => {
     consumptionMock.mockReset();
     consumptionMock.mockResolvedValue(dayConsumption);
     shoppingMock.mockReset();
+    expiringMock.mockReset();
+    expiringMock.mockResolvedValue([]);
     profileMock.mockReset();
     insightsMock.mockReset();
     insightsMock.mockResolvedValue(weeklyInsights);
@@ -385,6 +391,32 @@ describe('DashboardPage', () => {
     expect(await screen.findByRole('img', { name: /444 de 2300 kcal\./ })).toBeInTheDocument();
     expect(screen.getByText('15.6 / 160 g')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('No se pudo cargar tu menú de hoy');
+  });
+
+  it('shows pantry stock expiring the day after tomorrow inside the shopping widget (#326)', async () => {
+    mockAllSuccess();
+    expiringMock.mockResolvedValue([
+      {
+        id: 'pan-yogurt',
+        foodId: 'yogurt',
+        foodName: 'Yogur natural',
+        grams: 300,
+        addedOn: '2026-08-03',
+        expiresOn: '2026-08-10',
+        expired: false,
+        expiringSoon: true,
+        daysUntilExpiry: 2,
+        source: 'AUTO',
+        shelfLifeDays: 7,
+        nonPerishable: false,
+      },
+    ]);
+
+    const { container } = renderDashboard();
+
+    expect(await screen.findByText(/Caduca pronto:/)).toBeInTheDocument();
+    expect(screen.getByText(/Yogur natural \(lunes\)/)).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
   });
 
   it('has no accessibility violations once the widgets have settled (FOR-114)', async () => {

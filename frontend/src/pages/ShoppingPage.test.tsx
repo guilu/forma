@@ -1457,6 +1457,8 @@ describe('ShoppingPage pantry, covered items and dual budget (#307)', () => {
       addedOn: '2026-07-13',
       expiresOn: null,
       expired: false,
+      expiringSoon: false,
+      daysUntilExpiry: null,
       source: 'AUTO',
       shelfLifeDays: null,
       nonPerishable: true,
@@ -1597,6 +1599,90 @@ describe('ShoppingPage pantry, covered items and dual budget (#307)', () => {
       within(pantrySection).getByRole('button', { name: 'Quitar Whey proteína de la despensa' }),
     );
     await waitFor(() => expect(deletePantryMock).toHaveBeenCalledWith('whey-protein'));
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('highlights expiring-soon pantry items, shows expired items as not deducted with Quitar button, and keeps non-perishable calm (#326)', async () => {
+    const pantry: PantryItem[] = [
+      {
+        id: 'pan-yogurt',
+        foodId: 'yogurt',
+        foodName: 'Yogur natural',
+        grams: 300,
+        addedOn: '2026-07-09',
+        expiresOn: '2026-07-16',
+        expired: false,
+        expiringSoon: true,
+        daysUntilExpiry: 2,
+        source: 'AUTO',
+        shelfLifeDays: 7,
+        nonPerishable: false,
+      },
+      {
+        id: 'pan-salad',
+        foodId: 'salad',
+        foodName: 'Ensalada preparada',
+        grams: 100,
+        addedOn: '2026-07-08',
+        expiresOn: '2026-07-13',
+        expired: true,
+        expiringSoon: false,
+        daysUntilExpiry: -1,
+        source: 'MANUAL',
+        shelfLifeDays: 5,
+        nonPerishable: false,
+      },
+      {
+        id: 'pan-oats',
+        foodId: 'oats',
+        foodName: 'Copos de avena',
+        grams: 600,
+        addedOn: '2026-07-10',
+        expiresOn: null,
+        expired: false,
+        expiringSoon: false,
+        daysUntilExpiry: null,
+        source: 'MANUAL',
+        shelfLifeDays: null,
+        nonPerishable: true,
+      },
+    ];
+    listPantryMock.mockResolvedValue(pantry);
+    deletePantryMock.mockResolvedValue(undefined);
+    getListMock.mockResolvedValue(list);
+
+    const user = userEvent.setup();
+    const { container } = renderPage();
+
+    const pantrySection = (
+      await screen.findByRole('heading', { name: 'Despensa', level: 2 })
+    ).closest('section') as HTMLElement;
+
+    const yogurtRow = (await within(pantrySection).findByText('Yogur natural')).closest(
+      'li',
+    ) as HTMLElement;
+    expect(yogurtRow).toHaveAttribute('data-expiry-status', 'expiring-soon');
+    expect(within(yogurtRow).getByText('Caduca pronto')).toBeInTheDocument();
+    expect(within(yogurtRow).getByText(/Caduca el jueves/)).toBeInTheDocument();
+
+    const saladRow = within(pantrySection)
+      .getByText('Ensalada preparada')
+      .closest('li') as HTMLElement;
+    expect(saladRow).toHaveAttribute('data-expiry-status', 'expired');
+    expect(within(saladRow).getByText('Caducado')).toBeInTheDocument();
+    expect(within(saladRow).getByText(/Caducado, ya no se descuenta/)).toBeInTheDocument();
+    const removeExpiredBtn = within(saladRow).getByRole('button', {
+      name: 'Quitar Ensalada preparada de la despensa',
+    });
+    expect(removeExpiredBtn).toHaveTextContent('Quitar');
+    await user.click(removeExpiredBtn);
+    await waitFor(() => expect(deletePantryMock).toHaveBeenCalledWith('salad'));
+
+    const oatsRow = within(pantrySection).getByText('Copos de avena').closest('li') as HTMLElement;
+    expect(oatsRow).not.toHaveAttribute('data-expiry-status');
+    expect(within(oatsRow).queryByText('Caduca pronto')).not.toBeInTheDocument();
+    expect(within(oatsRow).getByText('Sin caducidad')).toBeInTheDocument();
 
     expect(await axe(container)).toHaveNoViolations();
   });

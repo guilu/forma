@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import dev.diegobarrioh.forma.application.NotFoundException;
 import dev.diegobarrioh.forma.application.PantryItemView;
 import dev.diegobarrioh.forma.application.PantryService;
+import dev.diegobarrioh.forma.application.ValidationException;
 import dev.diegobarrioh.forma.domain.PantryItemSource;
 import dev.diegobarrioh.forma.support.WebMvcAuthTestConfig;
 import java.math.BigDecimal;
@@ -50,6 +51,8 @@ class PantryControllerTest {
                     LocalDate.of(2026, 7, 6),
                     null,
                     false,
+                    false,
+                    null,
                     PantryItemSource.AUTO,
                     null,
                     true)));
@@ -64,10 +67,53 @@ class PantryControllerTest {
         .andExpect(jsonPath("$[0].addedOn").value("2026-07-06"))
         .andExpect(jsonPath("$[0].expiresOn").value(nullValue()))
         .andExpect(jsonPath("$[0].expired").value(false))
+        .andExpect(jsonPath("$[0].expiringSoon").value(false))
+        .andExpect(jsonPath("$[0].daysUntilExpiry").value(nullValue()))
         .andExpect(jsonPath("$[0].source").value("AUTO"))
         .andExpect(jsonPath("$[0].nonPerishable").value(true))
         .andExpect(content().string(containsString("\"expiresOn\":null")))
+        .andExpect(content().string(containsString("\"daysUntilExpiry\":null")))
         .andExpect(content().string(containsString("\"shelfLifeDays\":null")));
+  }
+
+  @Test
+  void listsExpiringSoonWithDefaultAndCustomWindowAndValidatesRange() throws Exception {
+    PantryItemView yogurt =
+        new PantryItemView(
+            "p3",
+            "yogurt",
+            "Yogur natural",
+            new BigDecimal("300.0"),
+            LocalDate.of(2026, 7, 8),
+            LocalDate.of(2026, 7, 15),
+            false,
+            true,
+            2,
+            PantryItemSource.AUTO,
+            7,
+            false);
+    when(service.listExpiringSoon(3)).thenReturn(List.of(yogurt));
+    when(service.listExpiringSoon(5)).thenReturn(List.of(yogurt));
+    when(service.listExpiringSoon(-1))
+        .thenThrow(new ValidationException("El margen de días debe estar entre 0 y 365."));
+
+    mockMvc
+        .perform(get("/api/v1/shopping/pantry/expiring-soon"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].foodId").value("yogurt"))
+        .andExpect(jsonPath("$[0].expiresOn").value("2026-07-15"))
+        .andExpect(jsonPath("$[0].expiringSoon").value(true))
+        .andExpect(jsonPath("$[0].daysUntilExpiry").value(2));
+
+    mockMvc
+        .perform(get("/api/v1/shopping/pantry/expiring-soon").param("days", "5"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].foodId").value("yogurt"));
+
+    mockMvc
+        .perform(get("/api/v1/shopping/pantry/expiring-soon").param("days", "-1"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
   }
 
   @Test
@@ -82,6 +128,8 @@ class PantryControllerTest {
                 LocalDate.of(2026, 7, 13),
                 null,
                 false,
+                false,
+                null,
                 PantryItemSource.MANUAL,
                 null,
                 true));

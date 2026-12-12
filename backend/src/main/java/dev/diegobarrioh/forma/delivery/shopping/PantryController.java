@@ -11,12 +11,14 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Per-user pantry endpoints (issue #307) under {@link ApiPaths#V1}{@code /shopping/pantry}: list
- * current stock (with expiry status), manually add/correct grams for a food, and remove entries.
+ * Per-user pantry endpoints (issues #307, #326) under {@link ApiPaths#V1}{@code /shopping/pantry}:
+ * list current stock (with expiry status), list items expiring soon, manually add/correct grams for
+ * a food, and remove entries.
  *
  * <p>Thin controller (ADR-001, ADR-005): delegates all validation and owner-scoping to {@link
  * PantryService}.
@@ -35,6 +37,15 @@ public class PantryController {
   @GetMapping
   public List<PantryItemResponse> list() {
     return service.listCurrent().stream().map(PantryItemResponse::from).toList();
+  }
+
+  /**
+   * Lists the caller's non-expired pantry entries expiring within the next {@code days} days
+   * (default 3), ordered by expiry date ascending (issue #326).
+   */
+  @GetMapping("/expiring-soon")
+  public List<PantryItemResponse> listExpiringSoon(@RequestParam(defaultValue = "3") int days) {
+    return service.listExpiringSoon(days).stream().map(PantryItemResponse::from).toList();
   }
 
   /** Adds or manually adjusts the caller's pantry stock for {@code foodId}. */

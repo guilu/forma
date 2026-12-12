@@ -245,10 +245,14 @@ const ROUTES: readonly Route[] = [
       expect(Array.isArray(body), 'listPantryItems() expects an array').toBe(true);
       const entries = body as unknown[];
       expect(entries.length, 'pantry fixture must not be empty').toBeGreaterThan(0);
+      let expiringSoonCount = 0;
+      let expiredCount = 0;
+      let nonPerishableCount = 0;
       for (const entry of entries) {
         expect(isRecord(entry), 'each pantry entry must be an object').toBe(true);
+        const record = entry as Record<string, unknown>;
         expectFields(
-          entry as Record<string, unknown>,
+          record,
           [
             'id',
             'foodId',
@@ -257,12 +261,62 @@ const ROUTES: readonly Route[] = [
             'addedOn',
             'expiresOn',
             'expired',
+            'expiringSoon',
+            'daysUntilExpiry',
             'source',
             'shelfLifeDays',
             'nonPerishable',
           ],
           'PantryItem',
         );
+        expect(typeof record.expiringSoon, 'PantryItem.expiringSoon must be a boolean').toBe(
+          'boolean',
+        );
+        if (record.expiringSoon === true) expiringSoonCount += 1;
+        if (record.expired === true) expiredCount += 1;
+        if (record.expiresOn === null) nonPerishableCount += 1;
+      }
+      expect(
+        expiringSoonCount,
+        'pantry fixture must include at least one expiring-soon item (#326)',
+      ).toBeGreaterThan(0);
+      expect(
+        expiredCount,
+        'pantry fixture must include at least one expired item (#326)',
+      ).toBeGreaterThan(0);
+      expect(
+        nonPerishableCount,
+        'pantry fixture must include at least one non-perishable item (#326)',
+      ).toBeGreaterThan(0);
+    },
+  },
+  {
+    path: '/api/v1/shopping/pantry/expiring-soon',
+    assert(body) {
+      expect(Array.isArray(body), 'listExpiringSoonPantryItems() expects an array').toBe(true);
+      const entries = body as unknown[];
+      expect(entries.length, 'expiring-soon fixture must not be empty (#326)').toBeGreaterThan(0);
+      let previousExpiry = '';
+      for (const entry of entries) {
+        expect(isRecord(entry), 'each expiring-soon entry must be an object').toBe(true);
+        const record = entry as Record<string, unknown>;
+        expectFields(
+          record,
+          ['id', 'foodId', 'foodName', 'expiresOn', 'expired', 'expiringSoon', 'daysUntilExpiry'],
+          'ExpiringPantryItem',
+        );
+        expect(record.expired, 'expiring-soon must exclude expired items').toBe(false);
+        expect(record.expiringSoon, 'expiring-soon items must carry expiringSoon=true').toBe(true);
+        expect(typeof record.expiresOn, 'expiring-soon must exclude items without expiry').toBe(
+          'string',
+        );
+        const expiry = record.expiresOn as string;
+        if (previousExpiry) {
+          expect(expiry >= previousExpiry, 'expiring-soon must be ordered by expiresOn asc').toBe(
+            true,
+          );
+        }
+        previousExpiry = expiry;
       }
     },
   },

@@ -3,7 +3,9 @@ package dev.diegobarrioh.forma.domain;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
+import java.util.OptionalInt;
 
 /**
  * Existencia en despensa de un alimento para un usuario (issue #307), expresada en gramos.
@@ -19,6 +21,9 @@ public record PantryItem(
     LocalDate addedOn,
     LocalDate expiresOn,
     PantryItemSource source) {
+
+  /** Ventana por defecto en días para avisar de existencias próximas a caducar (issue #326). */
+  public static final int DEFAULT_EXPIRING_SOON_DAYS = 3;
 
   public PantryItem {
     if (foodId == null || foodId.isBlank()) {
@@ -42,6 +47,35 @@ public record PantryItem(
   public boolean isExpiredOn(LocalDate referenceDate) {
     Objects.requireNonNull(referenceDate, "referenceDate must not be null");
     return expiresOn != null && expiresOn.isBefore(referenceDate);
+  }
+
+  /**
+   * Días completos hasta {@code expiresOn} respecto a {@code referenceDate} ({@code 0} si caduca
+   * hoy, negativo si ya caducó), o vacío si la existencia no tiene caducidad.
+   */
+  public OptionalInt daysUntilExpiryOn(LocalDate referenceDate) {
+    Objects.requireNonNull(referenceDate, "referenceDate must not be null");
+    if (expiresOn == null) {
+      return OptionalInt.empty();
+    }
+    return OptionalInt.of(Math.toIntExact(ChronoUnit.DAYS.between(referenceDate, expiresOn)));
+  }
+
+  /**
+   * Indica si la existencia tiene caducidad, todavía no está caducada en {@code referenceDate} y
+   * vence dentro de los próximos {@code withinDays} días (inclusive: {@code 0 <= días <=
+   * withinDays}). Una existencia sin caducidad nunca devuelve {@code true}.
+   */
+  public boolean isExpiringSoonOn(LocalDate referenceDate, int withinDays) {
+    Objects.requireNonNull(referenceDate, "referenceDate must not be null");
+    if (withinDays < 0) {
+      throw new IllegalArgumentException("withinDays must be >= 0, was: " + withinDays);
+    }
+    if (expiresOn == null) {
+      return false;
+    }
+    return !expiresOn.isBefore(referenceDate)
+        && !expiresOn.isAfter(referenceDate.plusDays(withinDays));
   }
 
   /** Gramos utilizables en {@code referenceDate}: cero si está caducada, {@code grams} si no. */

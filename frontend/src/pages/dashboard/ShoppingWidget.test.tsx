@@ -2,11 +2,20 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ShoppingWidget } from './ShoppingWidget';
-import { getShoppingList, type ShoppingList } from '../../api/shopping';
+import {
+  getShoppingList,
+  listExpiringSoonPantryItems,
+  type PantryItem,
+  type ShoppingList,
+} from '../../api/shopping';
 
-vi.mock('../../api/shopping', () => ({ getShoppingList: vi.fn() }));
+vi.mock('../../api/shopping', () => ({
+  getShoppingList: vi.fn(),
+  listExpiringSoonPantryItems: vi.fn(),
+}));
 
 const shoppingMock = vi.mocked(getShoppingList);
+const expiringMock = vi.mocked(listExpiringSoonPantryItems);
 
 function renderWidget() {
   return render(
@@ -44,6 +53,8 @@ const list: ShoppingList = {
 describe('ShoppingWidget (Lista de compra)', () => {
   beforeEach(() => {
     shoppingMock.mockReset();
+    expiringMock.mockReset();
+    expiringMock.mockResolvedValue([]);
   });
 
   it('shows a loading state while the request resolves', () => {
@@ -114,5 +125,62 @@ describe('ShoppingWidget (Lista de compra)', () => {
       'href',
       '/app/shopping-list',
     );
+  });
+
+  it('shows expiring-soon pantry stock and hides the banner when there is none (#326)', async () => {
+    const expiring: PantryItem[] = [
+      {
+        id: 'pan-chicken',
+        foodId: 'chicken',
+        foodName: 'Pollo',
+        grams: 400,
+        addedOn: '2026-07-12',
+        expiresOn: '2026-07-15',
+        expired: false,
+        expiringSoon: true,
+        daysUntilExpiry: 1,
+        source: 'AUTO',
+        shelfLifeDays: 3,
+        nonPerishable: false,
+      },
+      {
+        id: 'pan-yogurt',
+        foodId: 'yogurt',
+        foodName: 'Yogur',
+        grams: 300,
+        addedOn: '2026-07-09',
+        expiresOn: '2026-07-16',
+        expired: false,
+        expiringSoon: true,
+        daysUntilExpiry: 2,
+        source: 'AUTO',
+        shelfLifeDays: 7,
+        nonPerishable: false,
+      },
+    ];
+    shoppingMock.mockResolvedValue(list);
+    expiringMock.mockResolvedValue(expiring);
+
+    const { unmount } = renderWidget();
+
+    expect(await screen.findByText(/Caduca pronto:/)).toBeInTheDocument();
+    expect(screen.getByText(/Pollo \(mañana\), Yogur \(jueves\)/)).toBeInTheDocument();
+
+    unmount();
+    expiringMock.mockResolvedValue([]);
+    renderWidget();
+
+    expect(await screen.findByText('Avena')).toBeInTheDocument();
+    expect(screen.queryByText(/Caduca pronto:/)).not.toBeInTheDocument();
+  });
+
+  it('still renders the shopping list preview if the expiring-soon lookup fails (#326)', async () => {
+    shoppingMock.mockResolvedValue(list);
+    expiringMock.mockRejectedValue(new Error('pantry unavailable'));
+
+    renderWidget();
+
+    expect(await screen.findByText('Avena')).toBeInTheDocument();
+    expect(screen.queryByText(/Caduca pronto:/)).not.toBeInTheDocument();
   });
 });

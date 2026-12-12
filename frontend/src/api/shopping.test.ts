@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   deletePantryItem,
   getShoppingList,
+  listExpiringSoonPantryItems,
   listPantryItems,
   listShoppingProducts,
   regenerateShoppingList,
@@ -106,6 +107,8 @@ describe('shopping API', () => {
       addedOn: '2026-07-06',
       expiresOn: null,
       expired: false,
+      expiringSoon: false,
+      daysUntilExpiry: null,
       source: 'MANUAL',
       shelfLifeDays: null,
       nonPerishable: true,
@@ -113,12 +116,20 @@ describe('shopping API', () => {
     const request = vi
       .fn()
       .mockResolvedValueOnce([entry])
+      .mockResolvedValueOnce([entry])
+      .mockResolvedValueOnce([entry])
       .mockResolvedValueOnce(entry)
       .mockResolvedValueOnce(undefined);
     const client: ApiClient = { baseUrl: 'http://test', request, requestBlob: vi.fn() };
 
     expect(await listPantryItems(client)).toEqual([entry]);
     expect(request).toHaveBeenCalledWith('/api/v1/shopping/pantry');
+
+    expect(await listExpiringSoonPantryItems(undefined, client)).toEqual([entry]);
+    expect(request).toHaveBeenCalledWith('/api/v1/shopping/pantry/expiring-soon');
+
+    expect(await listExpiringSoonPantryItems(5, client)).toEqual([entry]);
+    expect(request).toHaveBeenCalledWith('/api/v1/shopping/pantry/expiring-soon?days=5');
 
     expect(await upsertPantryItem('whey-protein', 810, undefined, client)).toEqual(entry);
     expect(request).toHaveBeenCalledWith('/api/v1/shopping/pantry/whey-protein', {

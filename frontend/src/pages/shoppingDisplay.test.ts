@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatConsumptionUnit,
+  formatExpiringSoonList,
+  formatExpiringSoonWhen,
   formatItemUseSlot,
   formatPantryDeduction,
   formatPantryExpiry,
@@ -201,11 +203,46 @@ describe('pantry and dual budget display helpers (#307)', () => {
       'Sin caducidad definida',
     );
     expect(
-      formatPantryExpiry({ expiresOn: '2026-07-16', expired: false, nonPerishable: false }),
+      formatPantryExpiry({
+        expiresOn: '2026-07-16',
+        expired: false,
+        expiringSoon: false,
+        daysUntilExpiry: 5,
+        nonPerishable: false,
+      }),
     ).toMatch(/^Caduca el /);
     expect(
+      formatPantryExpiry({
+        expiresOn: '2026-07-14',
+        expired: false,
+        expiringSoon: true,
+        daysUntilExpiry: 1,
+        nonPerishable: false,
+      }),
+    ).toMatch(/^Caduca mañana \(/);
+    expect(
+      formatPantryExpiry({
+        expiresOn: '2026-07-16',
+        expired: false,
+        expiringSoon: true,
+        daysUntilExpiry: 2,
+        nonPerishable: false,
+      }),
+    ).toMatch(/^Caduca el jueves \(/);
+    expect(
       formatPantryExpiry({ expiresOn: '2026-07-11', expired: true, nonPerishable: false }),
-    ).toMatch(/^Caducada \(/);
+    ).toMatch(/^Caducado, ya no se descuenta \(/);
+
+    expect(formatExpiringSoonWhen({ expiresOn: null, daysUntilExpiry: null })).toBeNull();
+    expect(formatExpiringSoonWhen({ expiresOn: '2026-07-13', daysUntilExpiry: 0 })).toBe('hoy');
+    expect(formatExpiringSoonWhen({ expiresOn: '2026-07-14', daysUntilExpiry: 1 })).toBe('mañana');
+    expect(formatExpiringSoonWhen({ expiresOn: '2026-07-16', daysUntilExpiry: 2 })).toBe('jueves');
+    expect(
+      formatExpiringSoonList([
+        { foodName: 'Pollo', expiresOn: '2026-07-14', daysUntilExpiry: 1 },
+        { foodName: 'Yogur', expiresOn: '2026-07-16', daysUntilExpiry: 2 },
+      ]),
+    ).toBe('Pollo (mañana), Yogur (jueves)');
 
     expect(formatConsumptionUnit(0)).toBe('coste real del plan semanal');
     expect(formatConsumptionUnit(1)).toBe('coste del plan · omite 1 sin dato');

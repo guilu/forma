@@ -99,7 +99,7 @@ export interface ShoppingBudget {
 /** Origen de una existencia en despensa (#307). */
 export type PantryItemSource = 'AUTO' | 'MANUAL';
 
-/** Existencia de un alimento en la despensa del usuario (#307). */
+/** Existencia de un alimento en la despensa del usuario (#307, #326). */
 export interface PantryItem {
   readonly id: string;
   readonly foodId: string;
@@ -108,6 +108,8 @@ export interface PantryItem {
   readonly addedOn: string;
   readonly expiresOn: string | null;
   readonly expired: boolean;
+  readonly expiringSoon: boolean;
+  readonly daysUntilExpiry: number | null;
   readonly source: PantryItemSource;
   readonly shelfLifeDays: number | null;
   readonly nonPerishable: boolean;
@@ -256,6 +258,21 @@ export function deleteShoppingItem(itemId: string, client: ApiClient = apiClient
 /** Lists the caller's current pantry entries (#307). */
 export function listPantryItems(client: ApiClient = apiClient): Promise<PantryItem[]> {
   return client.request<PantryItem[]>('/api/v1/shopping/pantry');
+}
+
+/**
+ * Lists the caller's non-expired pantry entries expiring soon (#326), ordered by expiry date.
+ * When {@code days} is omitted the backend applies its default window (3 days).
+ */
+export function listExpiringSoonPantryItems(
+  days?: number,
+  client: ApiClient = apiClient,
+): Promise<PantryItem[]> {
+  const path =
+    days === undefined
+      ? '/api/v1/shopping/pantry/expiring-soon'
+      : `/api/v1/shopping/pantry/expiring-soon?days=${encodeURIComponent(days)}`;
+  return client.request<PantryItem[]>(path);
 }
 
 /** Adds or manually corrects a food's grams in the caller's pantry (#307). */

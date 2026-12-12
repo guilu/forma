@@ -35,6 +35,9 @@ class PantryServiceTest {
         Map.of(
             "whey-protein", food("whey-protein", "Whey proteína", null, true),
             "salad", food("salad", "Ensalada preparada", 5, false),
+            "chicken", food("chicken", "Pechuga de pollo", 3, false),
+            "yogurt", food("yogurt", "Yogur natural", 7, false),
+            "cheese", food("cheese", "Queso fresco", 10, false),
             "mystery", food("mystery", "Alimento sin duración", null, false));
     FoodCatalogRepository foodRepo =
         new FoodCatalogRepository() {
@@ -70,17 +73,23 @@ class PantryServiceTest {
     assertThat(whey.addedOn()).isEqualTo(LocalDate.of(2026, 7, 13));
     assertThat(whey.expiresOn()).isNull();
     assertThat(whey.expired()).isFalse();
+    assertThat(whey.expiringSoon()).isFalse();
+    assertThat(whey.daysUntilExpiry()).isNull();
     assertThat(whey.nonPerishable()).isTrue();
 
     PantryItemView salad =
         service.upsertManual("salad", new BigDecimal("200"), LocalDate.of(2026, 7, 6));
     assertThat(salad.expiresOn()).isEqualTo(LocalDate.of(2026, 7, 11));
     assertThat(salad.expired()).isTrue();
+    assertThat(salad.expiringSoon()).isFalse();
+    assertThat(salad.daysUntilExpiry()).isEqualTo(-2);
     assertThat(salad.shelfLifeDays()).isEqualTo(5);
 
     PantryItemView mystery = service.upsertManual("mystery", new BigDecimal("300"), null);
     assertThat(mystery.expiresOn()).isNull();
     assertThat(mystery.expired()).isFalse();
+    assertThat(mystery.expiringSoon()).isFalse();
+    assertThat(mystery.daysUntilExpiry()).isNull();
     assertThat(mystery.nonPerishable()).isFalse();
     assertThat(mystery.shelfLifeDays()).isNull();
 
@@ -90,12 +99,54 @@ class PantryServiceTest {
   }
 
   @Test
-  void validatesUnknownFoodNonPositiveGramsAndMissingDelete() {
+  void listsExpiringSoonOrderedByDateAndExcludesExpiredAndNonPerishable() {
+    // Clock is fixed at 2026-07-13 (Monday).
+    service.upsertManual("whey-protein", new BigDecimal("800"), LocalDate.of(2026, 7, 1));
+    service.upsertManual("mystery", new BigDecimal("300"), LocalDate.of(2026, 7, 1));
+    // Already expired (2026-07-11)
+    service.upsertManual("salad", new BigDecimal("150"), LocalDate.of(2026, 7, 6));
+    // Expires day after tomorrow (2026-07-15 -> +2 days)
+    service.upsertManual("yogurt", new BigDecimal("300"), LocalDate.of(2026, 7, 8));
+    // Expires tomorrow (2026-07-14 -> +1 day)
+    service.upsertManual("chicken", new BigDecimal("400"), LocalDate.of(2026, 7, 11));
+    // Expires in 5 days (2026-07-18 -> outside default 3-day window)
+    service.upsertManual("cheese", new BigDecimal("250"), LocalDate.of(2026, 7, 8));
+
+    List<PantryItemView> expiringSoon = service.listExpiringSoon();
+    assertThat(expiringSoon)
+        .extracting(
+            PantryItemView::foodId, PantryItemView::daysUntilExpiry, PantryItemView::expiringSoon)
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple("chicken", 1, true),
+            org.assertj.core.groups.Tuple.tuple("yogurt", 2, true));
+
+    // Expanding the window to 5 days brings cheese in, still ordered by expiry date.
+    assertThat(service.listExpiringSoon(5))
+        .extracting(PantryItemView::foodId)
+        .containsExactly("chicken", "yogurt", "cheese");
+
+    // listCurrent marks the same items with expiringSoon for the default 3-day window.
+    Map<String, PantryItemView> byId =
+        service.listCurrent().stream()
+            .collect(java.util.stream.Collectors.toMap(PantryItemView::foodId, v -> v));
+    assertThat(byId.get("chicken").expiringSoon()).isTrue();
+    assertThat(byId.get("yogurt").expiringSoon()).isTrue();
+    assertThat(byId.get("cheese").expiringSoon()).isFalse();
+    assertThat(byId.get("salad").expiringSoon()).isFalse();
+    assertThat(byId.get("salad").expired()).isTrue();
+    assertThat(byId.get("whey-protein").expiringSoon()).isFalse();
+    assertThat(byId.get("mystery").expiringSoon()).isFalse();
+  }
+
+  @Test
+  void validatesUnknownFoodNonPositiveGramsMissingDeleteAndExpiringWindow() {
     assertThatThrownBy(() -> service.upsertManual("nope", new BigDecimal("100"), null))
         .isInstanceOf(NotFoundException.class);
     assertThatThrownBy(() -> service.upsertManual("whey-protein", BigDecimal.ZERO, null))
         .isInstanceOf(ValidationException.class);
     assertThatThrownBy(() -> service.delete("whey-protein")).isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> service.listExpiringSoon(-1)).isInstanceOf(ValidationException.class);
+    assertThatThrownBy(() -> service.listExpiringSoon(366)).isInstanceOf(ValidationException.class);
   }
 
   private static CatalogFood food(

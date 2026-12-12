@@ -25,6 +25,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class PantryService {
 
+  private static final int MAX_EXPIRING_SOON_DAYS = 365;
+
   private final PantryRepository pantryRepository;
   private final FoodCatalogRepository foodCatalogRepository;
   private final CurrentUserProvider currentUserProvider;
@@ -45,13 +47,50 @@ public class PantryService {
   public List<PantryItemView> listCurrent() {
     UUID userId = currentUserProvider.currentUserId();
     LocalDate today = LocalDate.now(clock);
-    Map<String, CatalogFood> foodsById =
-        foodCatalogRepository.findAll().stream()
-            .collect(Collectors.toMap(CatalogFood::id, food -> food));
+    Map<String, CatalogFood> foodsById = catalogFoodsById();
 
     return pantryRepository.findAllByOwner(userId).stream()
-        .map(stored -> toView(stored, foodsById.get(stored.item().foodId()), today))
+        .map(
+            stored ->
+                toView(
+                    stored,
+                    foodsById.get(stored.item().foodId()),
+                    today,
+                    PantryItem.DEFAULT_EXPIRING_SOON_DAYS))
         .sorted(Comparator.comparing(view -> view.foodName().toLowerCase(Locale.ROOT)))
+        .toList();
+  }
+
+  /**
+   * Lists the caller's non-expired pantry entries expiring within the next {@value
+   * PantryItem#DEFAULT_EXPIRING_SOON_DAYS} days, ordered by expiry date ascending.
+   */
+  public List<PantryItemView> listExpiringSoon() {
+    return listExpiringSoon(PantryItem.DEFAULT_EXPIRING_SOON_DAYS);
+  }
+
+  /**
+   * Lists the caller's non-expired pantry entries expiring within the next {@code withinDays} days
+   * (issue #326), ordered by expiry date ascending and then food name. Entries without an expiry
+   * date or already expired are never returned.
+   *
+   * @throws ValidationException when {@code withinDays} is negative or exceeds 365
+   */
+  public List<PantryItemView> listExpiringSoon(int withinDays) {
+    if (withinDays < 0 || withinDays > MAX_EXPIRING_SOON_DAYS) {
+      throw new ValidationException(
+          "El margen de días debe estar entre 0 y " + MAX_EXPIRING_SOON_DAYS + ".");
+    }
+    UUID userId = currentUserProvider.currentUserId();
+    LocalDate today = LocalDate.now(clock);
+    Map<String, CatalogFood> foodsById = catalogFoodsById();
+
+    return pantryRepository.findAllByOwner(userId).stream()
+        .filter(stored -> stored.item().isExpiringSoonOn(today, withinDays))
+        .map(stored -> toView(stored, foodsById.get(stored.item().foodId()), today, withinDays))
+        .sorted(
+            Comparator.comparing(PantryItemView::expiresOn)
+                .thenComparing(view -> view.foodName().toLowerCase(Locale.ROOT)))
         .toList();
   }
 
@@ -79,7 +118,7 @@ public class PantryService {
         new PantryItem(food.id(), grams, effectiveAddedOn, expiresOn, PantryItemSource.MANUAL);
     StoredPantryItem saved =
         pantryRepository.upsert(currentUserProvider.currentUserId(), item, now);
-    return toView(saved, food, today);
+    return toView(saved, food, today, PantryItem.DEFAULT_EXPIRING_SOON_DAYS);
   }
 
   /**
@@ -93,12 +132,18 @@ public class PantryService {
     }
   }
 
+  private Map<String, CatalogFood> catalogFoodsById() {
+    return foodCatalogRepository.findAll().stream()
+        .collect(Collectors.toMap(CatalogFood::id, food -> food));
+  }
+
   private static PantryItemView toView(
-      StoredPantryItem stored, CatalogFood food, LocalDate referenceDate) {
+      StoredPantryItem stored, CatalogFood food, LocalDate referenceDate, int expiringSoonDays) {
     PantryItem item = stored.item();
     String foodName = food == null ? item.foodId() : food.name();
     Integer shelfLifeDays = food == null ? null : food.shelfLifeDays();
     boolean nonPerishable = food != null && food.nonPerishable();
+    var daysUntilExpiry = item.daysUntilExpiryOn(referenceDate);
     return new PantryItemView(
         stored.id(),
         item.foodId(),
@@ -107,6 +152,8 @@ public class PantryService {
         item.addedOn(),
         item.expiresOn(),
         item.isExpiredOn(referenceDate),
+        item.isExpiringSoonOn(referenceDate, expiringSoonDays),
+        daysUntilExpiry.isPresent() ? daysUntilExpiry.getAsInt() : null,
         item.source(),
         shelfLifeDays,
         nonPerishable);

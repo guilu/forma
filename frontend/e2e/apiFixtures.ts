@@ -435,56 +435,71 @@ const FRUIT_MEALS: ReadonlyArray<readonly [string, string, string]> = [
   ['SUNDAY', 'MID_MORNING', 'Media mañana'],
 ];
 
+const isoDateOffset = (daysFromToday: number): string => {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + daysFromToday);
+  return date.toISOString().slice(0, 10);
+};
+
+const pantryEntry = (
+  id: string,
+  foodId: string,
+  foodName: string,
+  grams: number,
+  source: 'AUTO' | 'MANUAL',
+  opts: {
+    readonly addedOffset: number;
+    readonly expiresOffset?: number | null;
+    readonly shelfLifeDays?: number | null;
+    readonly nonPerishable?: boolean;
+  },
+) => {
+  const daysUntilExpiry = opts.expiresOffset ?? null;
+  return {
+    id,
+    foodId,
+    foodName,
+    grams,
+    addedOn: isoDateOffset(opts.addedOffset),
+    expiresOn: daysUntilExpiry === null ? null : isoDateOffset(daysUntilExpiry),
+    expired: daysUntilExpiry !== null && daysUntilExpiry < 0,
+    expiringSoon: daysUntilExpiry !== null && daysUntilExpiry >= 0 && daysUntilExpiry <= 3,
+    daysUntilExpiry,
+    source,
+    shelfLifeDays: opts.shelfLifeDays ?? null,
+    nonPerishable: opts.nonPerishable ?? false,
+  };
+};
+
 const PANTRY_ITEMS = [
-  {
-    id: 'pan-1',
-    foodId: 'whey-protein',
-    foodName: 'Whey proteína',
-    grams: 810,
-    addedOn: '2026-07-13',
-    expiresOn: null,
-    expired: false,
-    source: 'AUTO',
-    shelfLifeDays: null,
+  pantryEntry('pan-1', 'whey-protein', 'Whey proteína', 810, 'AUTO', {
+    addedOffset: -7,
     nonPerishable: true,
-  },
-  {
-    id: 'pan-2',
-    foodId: 'oats',
-    foodName: 'Copos de avena',
-    grams: 600,
-    addedOn: '2026-07-19',
-    expiresOn: null,
-    expired: false,
-    source: 'MANUAL',
-    shelfLifeDays: null,
+  }),
+  pantryEntry('pan-2', 'oats', 'Copos de avena', 600, 'MANUAL', {
+    addedOffset: -3,
     nonPerishable: true,
-  },
-  {
-    id: 'pan-3',
-    foodId: 'fresh-cheese',
-    foodName: 'Queso fresco batido 0%',
-    grams: 300,
-    addedOn: '2026-07-13',
-    expiresOn: '2026-07-23',
-    expired: false,
-    source: 'AUTO',
+  }),
+  pantryEntry('pan-3', 'chicken-breast', 'Pechuga de pollo', 400, 'AUTO', {
+    addedOffset: -2,
+    expiresOffset: 1,
+    shelfLifeDays: 3,
+  }),
+  pantryEntry('pan-4', 'fresh-cheese', 'Queso fresco batido 0%', 300, 'AUTO', {
+    addedOffset: -8,
+    expiresOffset: 2,
     shelfLifeDays: 10,
-    nonPerishable: false,
-  },
-  {
-    id: 'pan-4',
-    foodId: 'salad',
-    foodName: 'Ensalada preparada',
-    grams: 100,
-    addedOn: '2026-07-10',
-    expiresOn: '2026-07-15',
-    expired: true,
-    source: 'MANUAL',
+  }),
+  pantryEntry('pan-5', 'salad', 'Ensalada preparada', 100, 'MANUAL', {
+    addedOffset: -7,
+    expiresOffset: -2,
     shelfLifeDays: 5,
-    nonPerishable: false,
-  },
+  }),
 ];
+
+const PANTRY_EXPIRING_SOON = PANTRY_ITEMS.filter((entry) => entry.expiringSoon).sort(
+  (a, b) => (a.daysUntilExpiry ?? 0) - (b.daysUntilExpiry ?? 0),
+);
 
 const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
   ['/api/v1/auth/me', { id: 'e2e-user', email: 'e2e@forma.test' }],
@@ -775,6 +790,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
   ['/api/v1/stores', STORES],
   ['/api/v1/store-products', STORE_PRODUCTS],
   ['/api/v1/shopping/pantry', PANTRY_ITEMS],
+  ['/api/v1/shopping/pantry/expiring-soon', PANTRY_EXPIRING_SOON],
   [
     '/api/v1/shopping/list',
     {
@@ -1511,9 +1527,11 @@ export function fixtureFor(pathname: string, method = 'GET'): FixtureResponse {
           foodId,
           foodName: foodId,
           grams: 500,
-          addedOn: '2026-07-20',
+          addedOn: isoDateOffset(0),
           expiresOn: null,
           expired: false,
+          expiringSoon: false,
+          daysUntilExpiry: null,
           source: 'MANUAL',
           shelfLifeDays: null,
           nonPerishable: false,
