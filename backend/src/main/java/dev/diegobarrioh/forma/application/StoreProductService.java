@@ -67,11 +67,7 @@ public class StoreProductService {
     Set<String> supportedStores =
         sources.stream().map(StoreCatalogSource::store).collect(Collectors.toSet());
     return repository.findAll(null).stream()
-        .filter(
-            product ->
-                product.externalId() != null
-                    && !product.externalId().isBlank()
-                    && supportedStores.contains(product.store()))
+        .filter(product -> product.hasStoreOrigin() && supportedStores.contains(product.store()))
         .sorted(
             Comparator.comparing(
                     CatalogStoreProduct::lastSyncedAt,
@@ -121,11 +117,61 @@ public class StoreProductService {
     if (currentExternalId != null && !currentExternalId.isBlank()) {
       return currentExternalId;
     }
+    String fromUrl = shopIdFromUrl(store, url);
+    return fromUrl != null ? fromUrl : currentExternalId;
+  }
+
+  /** The shop's product id written in a product link, when we know how that chain writes it. */
+  private static String shopIdFromUrl(String store, String url) {
     if (!"MERCADONA".equals(store) || url == null) {
-      return currentExternalId;
+      return null;
     }
     var matcher = MERCADONA_PRODUCT_URL.matcher(url.trim());
-    return matcher.find() ? matcher.group(1) : currentExternalId;
+    return matcher.find() ? matcher.group(1) : null;
+  }
+
+  /**
+   * Refuses a product that another row of the same chain already holds (issue #338).
+   *
+   * <p>"The same" means the same link, or the same shop product id — given as {@code externalId} or
+   * read off the link. A second row for one shop product is how a hand-typed price that never
+   * refreshes ended up beating the synced one in the list. The answer is a 409 naming the row that
+   * already exists, rather than quietly editing that row instead: the admin is looking at a form
+   * for a product they think is new, and the right move — edit the existing one, or drop the link —
+   * is theirs to make.
+   */
+  private void requireUniqueShopProduct(String id, String store, String url, String externalId) {
+    String link = url == null || url.isBlank() ? null : url.trim();
+    String shopId =
+        externalId != null && !externalId.isBlank() ? externalId : shopIdFromUrl(store, link);
+    if (link == null && shopId == null) {
+      return;
+    }
+    repository.findAll(store).stream()
+        .filter(other -> !other.id().equals(id))
+        .filter(other -> sameShopProduct(other, link, shopId))
+        .findFirst()
+        .ifPresent(
+            other -> {
+              throw new ConflictException(
+                  "Ese producto de la tienda ya está en el catálogo como «"
+                      + other.name()
+                      + "» ("
+                      + other.id()
+                      + "). Edita ese en lugar de crear otro.");
+            });
+  }
+
+  private static boolean sameShopProduct(CatalogStoreProduct other, String link, String shopId) {
+    String otherLink = other.url() == null ? null : other.url().trim();
+    if (link != null && link.equals(otherLink)) {
+      return true;
+    }
+    if (shopId == null) {
+      return false;
+    }
+    return shopId.equals(other.externalId())
+        || shopId.equals(shopIdFromUrl(other.store(), otherLink));
   }
 
   private void requireKnownStore(String store) {
@@ -145,7 +191,8 @@ public class StoreProductService {
    * Adds a product to the shared catalog (admin only).
    *
    * @throws ConflictException when the id is already taken — it is the catalog's stable handle, so
-   *     it is never reassigned to a different product
+   *     it is never reassigned to a different product — or when another product of the same chain
+   *     already has this link or shop product id (issue #338)
    */
   public CatalogStoreProduct create(CatalogStoreProduct product) {
     return create(product, null);
@@ -164,6 +211,7 @@ public class StoreProductService {
     }
     requireKnownStore(product.store());
     validatePackage(product.packageAmount(), product.packageUnit());
+    requireUniqueShopProduct(product.id(), product.store(), product.url(), product.externalId());
     String normalizedUnit = PackageSizeParser.normalizeUnit(product.packageUnit());
     CatalogStoreProduct stored =
         new CatalogStoreProduct(
@@ -201,6 +249,8 @@ public class StoreProductService {
    * alone. The image is the opposite — it is on the form, so the body owns it, blank included.
    *
    * @throws NotFoundException when no product has that id
+   * @throws ConflictException when another product of the same chain already has this link or shop
+   *     product id (issue #338)
    */
   public CatalogStoreProduct update(String id, CatalogStoreProduct product) {
     CatalogStoreProduct current = getById(id);
@@ -208,6 +258,7 @@ public class StoreProductService {
     validatePackage(product.packageAmount(), product.packageUnit());
     String normalizedUnit = PackageSizeParser.normalizeUnit(product.packageUnit());
     String externalId = resolveExternalId(product.store(), current.externalId(), product.url());
+    requireUniqueShopProduct(id, product.store(), product.url(), externalId);
     CatalogStoreProduct stored =
         new CatalogStoreProduct(
             id,

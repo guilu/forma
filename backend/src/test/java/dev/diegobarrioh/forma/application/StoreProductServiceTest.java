@@ -192,6 +192,109 @@ class StoreProductServiceTest {
     assertThat(service.findAll(null)).hasSize(2);
   }
 
+  private static final String BANANA_LINK =
+      "https://tienda.mercadona.es/product/3819/platano-canarias-igp-pieza";
+
+  /** A product with a given link and shop id, the two things #338 compares. */
+  private static CatalogStoreProduct linked(
+      String id, String store, String url, String externalId) {
+    return new CatalogStoreProduct(
+        id,
+        store,
+        "Plátano de Canarias IGP",
+        "banana",
+        "Pieza",
+        new BigDecimal("0.44"),
+        url,
+        ShoppingCategory.FRUTAS_Y_VERDURAS,
+        null,
+        externalId,
+        null,
+        null,
+        null,
+        null,
+        null,
+        true,
+        null,
+        null);
+  }
+
+  /**
+   * Issue #338: a product typed by hand with the link of one imported from the same shop would be a
+   * second row for one shop product, whose price never refreshes. It is refused, naming the row.
+   */
+  @Test
+  void refusesToCreateAHandTypedCopyOfAnImportedProduct() {
+    service.create(linked("mercadona-banana", "MERCADONA", BANANA_LINK, "3819"));
+
+    assertThatThrownBy(
+            () -> service.create(linked("mercadona-3819", "MERCADONA", " " + BANANA_LINK, null)))
+        .isInstanceOf(ConflictException.class)
+        .hasMessageContaining("mercadona-banana");
+    assertThat(service.findAll("MERCADONA"))
+        .extracting(CatalogStoreProduct::id)
+        .containsExactly("mercadona-banana");
+  }
+
+  /** The link need not match letter for letter: the shop id written in it is enough. */
+  @Test
+  void refusesAProductWhoseLinkCarriesAShopIdAlreadyInTheCatalog() {
+    service.create(linked("mercadona-banana", "MERCADONA", BANANA_LINK, "3819"));
+
+    assertThatThrownBy(
+            () ->
+                service.create(
+                    linked(
+                        "mercadona-3819",
+                        "MERCADONA",
+                        "https://tienda.mercadona.es/product/3819",
+                        null)))
+        .isInstanceOf(ConflictException.class);
+  }
+
+  /** Importing again a product somebody already typed by hand is the same duplicate, reversed. */
+  @Test
+  void refusesToImportAProductAlreadyTypedByHand() {
+    service.create(linked("mercadona-3819", "MERCADONA", BANANA_LINK, null));
+
+    assertThatThrownBy(
+            () ->
+                service.create(
+                    linked(
+                        "mercadona-banana",
+                        "MERCADONA",
+                        "https://tienda.mercadona.es/product/3819",
+                        "3819")))
+        .isInstanceOf(ConflictException.class)
+        .hasMessageContaining("mercadona-3819");
+  }
+
+  /** An edit cannot point a product at a shop product another row already holds. */
+  @Test
+  void refusesAnEditThatWouldDuplicateAnotherProduct() {
+    service.create(linked("mercadona-banana", "MERCADONA", BANANA_LINK, "3819"));
+    service.create(linked("mercadona-manual", "MERCADONA", null, null));
+
+    assertThatThrownBy(
+            () ->
+                service.update(
+                    "mercadona-manual", linked("mercadona-manual", "MERCADONA", BANANA_LINK, null)))
+        .isInstanceOf(ConflictException.class)
+        .hasMessageContaining("mercadona-banana");
+    assertThat(service.getById("mercadona-manual").url()).isNull();
+  }
+
+  /** A product's own link is not a duplicate of itself, and two chains may share a link. */
+  @Test
+  void allowsEditingAProductKeepingItsLinkAndTheSameLinkInAnotherChain() {
+    service.create(linked("mercadona-banana", "MERCADONA", BANANA_LINK, "3819"));
+
+    service.update("mercadona-banana", linked("mercadona-banana", "MERCADONA", BANANA_LINK, null));
+    service.create(linked("carrefour-banana", "CARREFOUR", BANANA_LINK, null));
+
+    assertThat(service.findAll(null)).hasSize(2);
+  }
+
   private static final class InMemoryRepository implements StoreProductRepository {
     private final Map<String, CatalogStoreProduct> rows = new LinkedHashMap<>();
 
