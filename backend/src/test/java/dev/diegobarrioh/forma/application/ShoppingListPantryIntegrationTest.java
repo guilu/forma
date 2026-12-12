@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -275,6 +276,51 @@ class ShoppingListPantryIntegrationTest {
     assertThat(byFoodId(afterGap).get("whey-protein").coveredByPantry()).isTrue();
   }
 
+  @Test
+  void midWeekManualCorrectionOnThursdayOnlyDeductsThursdayThroughSundayAndIsIdempotent() {
+    // Plan de 190 g/semana de whey repartidos de lunes a domingo:
+    // L (30) + M (25) + X (25) = 80 g; J (30) + V (30) + S (25) + D (25) = 110 g.
+    NutritionPlan plan = createDailyWheyPlan(new double[] {30, 25, 25, 30, 30, 25, 25});
+    activationService.activate(OWNER, plan.id());
+
+    // Lunes semana 1 (2026-07-06): genera la lista y marca comprado el bote de 1 kg.
+    ShoppingListView week1 = shoppingListService.regenerate();
+    shoppingListService.setChecked(byFoodId(week1).get("whey-protein").id(), true);
+
+    // Jueves semana 1 (2026-07-09): el usuario corrige manualmente la despensa a 800 g.
+    clock.setInstant(Instant.parse("2026-07-09T18:00:00Z"));
+    pantryService.upsertManual("whey-protein", new BigDecimal("800.0"), null);
+
+    // Lunes semana 2 (2026-07-13): al cerrar semana 1 solo se resta J-D (110 g) y no se suma otra
+    // vez el bote comprado esa semana -> 800 - 110 = 690 g (AUTO).
+    clock.setInstant(Instant.parse("2026-07-13T08:00:00Z"));
+    ShoppingListView week2First = shoppingListService.regenerate();
+    PantryItemView week2Pantry = pantryByFoodId().get("whey-protein");
+    assertThat(week2Pantry.grams()).isEqualByComparingTo("690.0");
+    assertThat(week2Pantry.source()).isEqualTo(PantryItemSource.AUTO);
+    ShoppingListView.Entry week2Whey = byFoodId(week2First).get("whey-protein");
+    assertThat(week2Whey.coveredByPantry()).isTrue();
+    assertThat(week2Whey.pantryDeductedGrams()).isEqualByComparingTo("190.0");
+
+    // Idempotencia: regenerar dos veces la misma semana deja exactamente los mismos 690 g.
+    ShoppingListView week2Second = shoppingListService.regenerate();
+    assertThat(pantryByFoodId().get("whey-protein").grams()).isEqualByComparingTo("690.0");
+    assertThat(byFoodId(week2Second).get("whey-protein").coveredByPantry()).isTrue();
+
+    // Lunes semana 3 (2026-07-20): sin corrección manual en semana 2, resta toda la semana (190 g).
+    clock.setInstant(Instant.parse("2026-07-20T08:00:00Z"));
+    shoppingListService.regenerate();
+    assertThat(pantryByFoodId().get("whey-protein").grams()).isEqualByComparingTo("500.0");
+  }
+
+  private NutritionPlan createDailyWheyPlan(double[] dailyGrams) {
+    return createPlanByDay(
+        "Plan whey diario #323",
+        day ->
+            List.of(
+                new PlanItem(null, "whey-protein", null, null, dailyGrams[day - 1], null, false)));
+  }
+
   private NutritionPlan createWeeklyPlan() {
     return createPlan(
         "Plan despensa #307",
@@ -288,9 +334,13 @@ class ShoppingListPantryIntegrationTest {
 
   /** Plan de una semana con {@code mondayItems} en el desayuno del lunes y el resto vacío. */
   private NutritionPlan createPlan(String name, List<PlanItem> mondayItems) {
+    return createPlanByDay(name, day -> day == 1 ? mondayItems : List.of());
+  }
+
+  private NutritionPlan createPlanByDay(String name, IntFunction<List<PlanItem>> itemsForDay) {
     List<PlanDay> days = new ArrayList<>();
     for (int d = 1; d <= 7; d++) {
-      List<PlanItem> items = d == 1 ? mondayItems : List.of();
+      List<PlanItem> items = itemsForDay.apply(d);
       List<PlanMeal> meals =
           items.isEmpty()
               ? List.of()
