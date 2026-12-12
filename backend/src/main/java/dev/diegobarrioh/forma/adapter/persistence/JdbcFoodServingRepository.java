@@ -2,8 +2,14 @@ package dev.diegobarrioh.forma.adapter.persistence;
 
 import dev.diegobarrioh.forma.application.FoodServing;
 import dev.diegobarrioh.forma.application.FoodServingRepository;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -65,6 +71,31 @@ public class JdbcFoodServingRepository implements FoodServingRepository {
         .query("SELECT " + COLUMNS + " FROM food_serving WHERE id = ?", ROW_MAPPER, id)
         .stream()
         .findFirst();
+  }
+
+  @Override
+  public Map<String, FoodServing> findAllById(Collection<String> ids) {
+    if (ids == null || ids.isEmpty()) {
+      return Map.of();
+    }
+    Set<String> unique = new LinkedHashSet<>();
+    for (String id : ids) {
+      if (id != null) {
+        unique.add(id);
+      }
+    }
+    if (unique.isEmpty()) {
+      return Map.of();
+    }
+    String placeholders = String.join(", ", Collections.nCopies(unique.size(), "?"));
+    Map<String, FoodServing> byId = new HashMap<>();
+    jdbcTemplate
+        .query(
+            "SELECT " + COLUMNS + " FROM food_serving WHERE id IN (" + placeholders + ")",
+            ROW_MAPPER,
+            unique.toArray())
+        .forEach(serving -> byId.put(serving.id(), serving));
+    return byId;
   }
 
   @Override

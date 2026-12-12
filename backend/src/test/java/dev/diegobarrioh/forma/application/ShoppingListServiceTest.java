@@ -334,6 +334,7 @@ class ShoppingListServiceTest {
     private ShoppingListSource source = ShoppingListSource.CATALOG;
     private UUID sourcePlanId = null;
     private List<ShoppingListUncoveredItem> uncovered = List.of();
+    private String catalogFingerprint = null;
 
     // Mutable "persisted" items, keyed by id, so regenerate/updateQuantity/setChecked/findItem all
     // behave like a real store (subsequent findActive()/findItem() reflect prior writes), mirroring
@@ -386,7 +387,8 @@ class ShoppingListServiceTest {
               generatedAt,
               source,
               sourcePlanId,
-              uncovered));
+              uncovered,
+              catalogFingerprint));
     }
 
     @Override
@@ -417,7 +419,8 @@ class ShoppingListServiceTest {
         Instant newGeneratedAt,
         ShoppingListSource newSource,
         UUID newSourcePlanId,
-        List<ShoppingListUncoveredItem> newUncovered) {
+        List<ShoppingListUncoveredItem> newUncovered,
+        String newCatalogFingerprint) {
       // Regenerar CREA la lista cuando no hay ninguna, igual que el adaptador JDBC: era la única
       // puerta a la primera lista y estaba cerrada por dentro.
       this.hasActiveList = true;
@@ -432,6 +435,7 @@ class ShoppingListServiceTest {
       this.source = newSource;
       this.sourcePlanId = newSourcePlanId;
       this.uncovered = newUncovered == null ? List.of() : List.copyOf(newUncovered);
+      this.catalogFingerprint = newCatalogFingerprint;
       return findActive(userId);
     }
 
@@ -1568,6 +1572,21 @@ class ShoppingListServiceTest {
                             "Comida libre"))))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("uncovered");
+    assertThatThrownBy(
+            () ->
+                new ActiveShoppingList(
+                    "list1",
+                    LocalDate.of(2026, 7, 6),
+                    ShoppingListStatus.ACTIVE,
+                    null,
+                    List.of(),
+                    GENERATED_AT,
+                    ShoppingListSource.CATALOG,
+                    null,
+                    List.of(),
+                    "a".repeat(64)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("catalogFingerprint");
   }
 
   @Test

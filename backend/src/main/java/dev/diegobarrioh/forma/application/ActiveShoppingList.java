@@ -24,6 +24,9 @@ import java.util.UUID;
  *     be null if that plan was later deleted (ON DELETE SET NULL) or when {@code source == CATALOG}
  * @param uncovered planned meals and unresolved lines not covered by this list (issue #305); always
  *     empty when {@code source == CATALOG}
+ * @param catalogFingerprint SHA-256 hex digest of the plan demand and catalog/package inputs used
+ *     to build this list (issue #322); {@code null} for legacy lists predating V78 and always
+ *     {@code null} when {@code source == CATALOG}
  */
 public record ActiveShoppingList(
     String id,
@@ -34,16 +37,23 @@ public record ActiveShoppingList(
     Instant generatedAt,
     ShoppingListSource source,
     UUID sourcePlanId,
-    List<ShoppingListUncoveredItem> uncovered) {
+    List<ShoppingListUncoveredItem> uncovered,
+    String catalogFingerprint) {
 
   public ActiveShoppingList {
     Objects.requireNonNull(source, "source must not be null");
     uncovered = uncovered == null ? List.of() : List.copyOf(uncovered);
+    if (catalogFingerprint != null && catalogFingerprint.isBlank()) {
+      catalogFingerprint = null;
+    }
     if (source == ShoppingListSource.CATALOG && sourcePlanId != null) {
       throw new IllegalArgumentException("sourcePlanId must be null when source is CATALOG");
     }
     if (source == ShoppingListSource.CATALOG && !uncovered.isEmpty()) {
       throw new IllegalArgumentException("uncovered must be empty when source is CATALOG");
+    }
+    if (source == ShoppingListSource.CATALOG && catalogFingerprint != null) {
+      throw new IllegalArgumentException("catalogFingerprint must be null when source is CATALOG");
     }
   }
 
@@ -55,8 +65,41 @@ public record ActiveShoppingList(
       List<StoredShoppingListItem> items,
       Instant generatedAt,
       ShoppingListSource source,
+      UUID sourcePlanId,
+      List<ShoppingListUncoveredItem> uncovered) {
+    this(
+        id,
+        weekStartDate,
+        status,
+        notes,
+        items,
+        generatedAt,
+        source,
+        sourcePlanId,
+        uncovered,
+        null);
+  }
+
+  public ActiveShoppingList(
+      String id,
+      LocalDate weekStartDate,
+      ShoppingListStatus status,
+      String notes,
+      List<StoredShoppingListItem> items,
+      Instant generatedAt,
+      ShoppingListSource source,
       UUID sourcePlanId) {
-    this(id, weekStartDate, status, notes, items, generatedAt, source, sourcePlanId, List.of());
+    this(
+        id,
+        weekStartDate,
+        status,
+        notes,
+        items,
+        generatedAt,
+        source,
+        sourcePlanId,
+        List.of(),
+        null);
   }
 
   public ActiveShoppingList(
@@ -75,7 +118,8 @@ public record ActiveShoppingList(
         generatedAt,
         ShoppingListSource.CATALOG,
         null,
-        List.of());
+        List.of(),
+        null);
   }
 
   /** The domain {@link ShoppingList} (drops item ids), for budgeting and rules. */

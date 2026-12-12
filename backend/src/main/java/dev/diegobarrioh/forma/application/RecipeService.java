@@ -1,6 +1,7 @@
 package dev.diegobarrioh.forma.application;
 
 import dev.diegobarrioh.forma.domain.FoodItem;
+import dev.diegobarrioh.forma.domain.FoodLookup;
 import dev.diegobarrioh.forma.domain.MealItem;
 import dev.diegobarrioh.forma.domain.NutritionCalculator;
 import dev.diegobarrioh.forma.domain.NutritionTotals;
@@ -58,7 +59,17 @@ public class RecipeService {
   public ResolvedRecipe findById(String id) {
     return resolve(
         repository.find(id).orElseThrow(() -> new NotFoundException("No existe la receta: " + id)),
-        loadPricePerGram());
+        loadPricePerGram(),
+        foods);
+  }
+
+  /**
+   * Resuelve una receta para un plan nutricional usando un {@link FoodLookup} ya precargado y sin
+   * calcular costes de tienda (que {@link NutritionPlanReader} no usa), evitando escanear {@code
+   * store_product} por cada receta de la semana (issue #322).
+   */
+  Optional<ResolvedRecipe> findOptionalForPlan(String id, FoodLookup foodLookup) {
+    return repository.find(id).map(recipe -> resolve(recipe, Map.of(), foodLookup));
   }
 
   /**
@@ -121,12 +132,17 @@ public class RecipeService {
    * should still render the rest instead of disappearing.
    */
   private ResolvedRecipe resolve(Recipe recipe, Map<String, Double> pricePerGram) {
+    return resolve(recipe, pricePerGram, foods);
+  }
+
+  private ResolvedRecipe resolve(
+      Recipe recipe, Map<String, Double> pricePerGram, FoodLookup foodLookup) {
     List<MealItem> items = new ArrayList<>();
     List<String> unknown = new ArrayList<>();
     double estimatedCost = 0.0;
     boolean hasPricedIngredient = false;
     for (RecipeIngredient ingredient : recipe.ingredients()) {
-      Optional<FoodItem> food = foods.findById(ingredient.foodId());
+      Optional<FoodItem> food = foodLookup.findById(ingredient.foodId());
       if (food.isEmpty()) {
         unknown.add(ingredient.foodId());
         continue;
@@ -144,7 +160,7 @@ public class RecipeService {
         hasPricedIngredient = true;
       }
     }
-    NutritionTotals total = totalsOf(items);
+    NutritionTotals total = totalsOf(items, foodLookup);
     Double totalCostEur = hasPricedIngredient ? round2(estimatedCost) : null;
     Double perServingCostEur =
         hasPricedIngredient ? round2(estimatedCost / recipe.servings()) : null;
@@ -193,7 +209,7 @@ public class RecipeService {
     return Math.round(value * 100.0) / 100.0;
   }
 
-  private NutritionTotals totalsOf(List<MealItem> items) {
+  private NutritionTotals totalsOf(List<MealItem> items, FoodLookup foodLookup) {
     int calories = 0;
     double protein = 0;
     double carbs = 0;
@@ -201,7 +217,7 @@ public class RecipeService {
     for (MealItem item : items) {
       // One item at a time through the same calculator a logged meal uses, so a dish and a meal
       // built from the same foods agree to the gram.
-      NutritionTotals one = NutritionCalculator.itemTotals(item, foods);
+      NutritionTotals one = NutritionCalculator.itemTotals(item, foodLookup);
       calories += one.calories();
       protein += one.proteinG();
       carbs += one.carbsG();

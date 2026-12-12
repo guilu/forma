@@ -115,7 +115,8 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
       Instant generatedAt,
       ShoppingListSource source,
       UUID sourcePlanId,
-      List<ShoppingListUncoveredItem> uncovered) {
+      List<ShoppingListUncoveredItem> uncovered,
+      String catalogFingerprint) {
     // Sin lista activa se crea una, y ese es el arreglo. Antes se devolvía vacío, que el servicio
     // convertía en un 404: la cuenta no tenía lista, regenerar era la única forma de tenerla, y
     // regenerar exigía tener una. V23 borró las listas sembradas y nadie dejó una puerta para la
@@ -124,7 +125,14 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
         findActiveListRow(userId)
             .map(list -> UUID.fromString(list.id()))
             .orElseGet(
-                () -> createActiveList(userId, weekStartDate, generatedAt, source, sourcePlanId));
+                () ->
+                    createActiveList(
+                        userId,
+                        weekStartDate,
+                        generatedAt,
+                        source,
+                        sourcePlanId,
+                        catalogFingerprint));
     jdbcTemplate.update("DELETE FROM shopping_list_items WHERE shopping_list_id = ?", listId);
     jdbcTemplate.update("DELETE FROM shopping_list_uncovered WHERE shopping_list_id = ?", listId);
     for (ShoppingListItem item : items) {
@@ -150,11 +158,12 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
     insertUncovered(listId, uncovered == null ? List.of() : uncovered);
     jdbcTemplate.update(
         "UPDATE shopping_lists SET week_start_date = ?, generated_at = ?, source = ?,"
-            + " source_plan_id = ? WHERE id = ?",
+            + " source_plan_id = ?, catalog_fingerprint = ? WHERE id = ?",
         weekStartDate,
         toOffsetDateTime(generatedAt),
         source.name(),
         sourcePlanId,
+        catalogFingerprint,
         listId);
     return findActive(userId);
   }
@@ -206,25 +215,29 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
       LocalDate weekStartDate,
       Instant generatedAt,
       ShoppingListSource source,
-      UUID sourcePlanId) {
+      UUID sourcePlanId,
+      String catalogFingerprint) {
     UUID listId = UUID.randomUUID();
     jdbcTemplate.update(
         "INSERT INTO shopping_lists"
-            + " (id, user_id, week_start_date, status, generated_at, source, source_plan_id)"
-            + " VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?)",
+            + " (id, user_id, week_start_date, status, generated_at, source, source_plan_id,"
+            + " catalog_fingerprint)"
+            + " VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?, ?)",
         listId,
         userId,
         weekStartDate,
         toOffsetDateTime(generatedAt),
         source.name(),
-        sourcePlanId);
+        sourcePlanId,
+        catalogFingerprint);
     return listId;
   }
 
   private Optional<ActiveList> findActiveListRow(UUID userId) {
     List<ActiveList> lists =
         jdbcTemplate.query(
-            "SELECT id, week_start_date, status, notes, generated_at, source, source_plan_id"
+            "SELECT id, week_start_date, status, notes, generated_at, source, source_plan_id,"
+                + " catalog_fingerprint"
                 + " FROM shopping_lists"
                 + " WHERE status = 'ACTIVE' AND user_id = ? ORDER BY week_start_date DESC",
             (rs, rowNum) ->
@@ -235,7 +248,8 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
                     rs.getString("notes"),
                     rs.getObject("generated_at", OffsetDateTime.class),
                     ShoppingListSource.valueOf(rs.getString("source")),
-                    readNullableUuid(rs, "source_plan_id")),
+                    readNullableUuid(rs, "source_plan_id"),
+                    rs.getString("catalog_fingerprint")),
             userId);
     return lists.isEmpty() ? Optional.empty() : Optional.of(lists.get(0));
   }
@@ -266,7 +280,8 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
         list.generatedAt().toInstant(),
         list.source(),
         list.sourcePlanId(),
-        uncovered);
+        uncovered,
+        list.catalogFingerprint());
   }
 
   private Optional<StoredShoppingListItem> findItemRow(UUID userId, UUID itemUuid) {
@@ -419,5 +434,6 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
       String notes,
       OffsetDateTime generatedAt,
       ShoppingListSource source,
-      UUID sourcePlanId) {}
+      UUID sourcePlanId,
+      String catalogFingerprint) {}
 }

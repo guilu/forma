@@ -517,4 +517,49 @@ class JdbcShoppingListRepositoryTest {
     assertThat(edited.item().quantity()).isEqualTo(3);
     assertThat(edited.item().quantityCalculated()).isTrue();
   }
+
+  @Test
+  void persistsCatalogFingerprintForPlanListsAndClearsItForCatalogLists() {
+    LocalDate weekStart = LocalDate.of(2026, 7, 27);
+    Instant generatedAt = Instant.parse("2026-07-27T09:00:00Z");
+    String fingerprint = "a".repeat(64);
+
+    // Lista previa sin huella (migración V78 deja NULL en filas existentes).
+    assertThat(repository.findActive(OWNER).orElseThrow().catalogFingerprint()).isNull();
+
+    ActiveShoppingList planList =
+        repository
+            .regenerate(
+                OWNER,
+                List.of(
+                    new ShoppingListItem(
+                        "p1", 1, new BigDecimal("2.50"), false, ShoppingUnit.UD, 1)),
+                weekStart,
+                generatedAt,
+                ShoppingListSource.PLAN,
+                null,
+                List.of(),
+                fingerprint)
+            .orElseThrow();
+    assertThat(planList.catalogFingerprint()).isEqualTo(fingerprint);
+    assertThat(repository.findActive(OWNER).orElseThrow().catalogFingerprint())
+        .isEqualTo(fingerprint);
+
+    ActiveShoppingList catalogList =
+        repository
+            .regenerate(
+                OWNER,
+                List.of(
+                    new ShoppingListItem(
+                        "p1", 1, new BigDecimal("2.50"), false, ShoppingUnit.UD, null)),
+                weekStart,
+                generatedAt.plusSeconds(60),
+                ShoppingListSource.CATALOG,
+                null,
+                List.of(),
+                null)
+            .orElseThrow();
+    assertThat(catalogList.catalogFingerprint()).isNull();
+    assertThat(repository.findActive(OWNER).orElseThrow().catalogFingerprint()).isNull();
+  }
 }

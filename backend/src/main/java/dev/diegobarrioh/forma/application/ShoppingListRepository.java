@@ -34,8 +34,8 @@ public interface ShoppingListRepository {
 
   /**
    * Replaces {@code userId}'s active list's items and uncovered plan entries, sets {@code
-   * week_start_date}, {@code generated_at}, {@code source} and {@code source_plan_id}, creating the
-   * first active list if that owner has none yet.
+   * week_start_date}, {@code generated_at}, {@code source}, {@code source_plan_id} and {@code
+   * catalog_fingerprint}, creating the first active list if that owner has none yet.
    *
    * <p>{@code weekStartDate} is computed once by the caller from its {@code Clock} so it always
    * matches the date used to select the active nutrition plan's week.
@@ -47,7 +47,21 @@ public interface ShoppingListRepository {
       Instant generatedAt,
       ShoppingListSource source,
       UUID sourcePlanId,
-      List<ShoppingListUncoveredItem> uncovered);
+      List<ShoppingListUncoveredItem> uncovered,
+      String catalogFingerprint);
+
+  /** Convenience overload when no catalog fingerprint is provided (e.g. legacy tests). */
+  default Optional<ActiveShoppingList> regenerate(
+      UUID userId,
+      List<ShoppingListItem> items,
+      LocalDate weekStartDate,
+      Instant generatedAt,
+      ShoppingListSource source,
+      UUID sourcePlanId,
+      List<ShoppingListUncoveredItem> uncovered) {
+    return regenerate(
+        userId, items, weekStartDate, generatedAt, source, sourcePlanId, uncovered, null);
+  }
 
   /** Convenience overload when no uncovered plan entries exist (e.g. catalog lists and tests). */
   default Optional<ActiveShoppingList> regenerate(
@@ -57,7 +71,8 @@ public interface ShoppingListRepository {
       Instant generatedAt,
       ShoppingListSource source,
       UUID sourcePlanId) {
-    return regenerate(userId, items, weekStartDate, generatedAt, source, sourcePlanId, List.of());
+    return regenerate(
+        userId, items, weekStartDate, generatedAt, source, sourcePlanId, List.of(), null);
   }
 
   /**
