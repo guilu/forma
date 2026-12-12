@@ -8,9 +8,9 @@ import dev.diegobarrioh.forma.domain.PantryItemSource;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -18,16 +18,19 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
  * Cierra la semana anterior de una lista de plan y actualiza la despensa con los sobrantes (issues
- * #307 y #321).
+ * #307, #321 y #323).
  *
  * <p>Orquesta la persistencia sobre {@link PantryRepository} delegando las reglas puras de arrastre
  * y caducidad en {@link PantryCalculator}. Solo actúa cuando la lista anterior proviene de un plan
  * y pertenece a una semana estrictamente anterior a {@code nextWeekStartDate}, manteniendo la
- * idempotencia al regenerar dentro de la misma semana.
+ * idempotencia al regenerar dentro de la misma semana. Para existencias {@link
+ * PantryItemSource#MANUAL}, interpreta {@code pantry_item.updated_at} en la zona horaria del {@link
+ * Clock} de la aplicación como la fecha en que el usuario contó lo que había.
  */
 @Component
 public class PantryWeekCloser {
@@ -48,10 +51,17 @@ public class PantryWeekCloser {
   }
 
   private final PantryRepository pantryRepository;
+  private final Clock clock;
 
-  public PantryWeekCloser(PantryRepository pantryRepository) {
+  @Autowired
+  public PantryWeekCloser(PantryRepository pantryRepository, Clock clock) {
     this.pantryRepository =
         Objects.requireNonNull(pantryRepository, "pantryRepository must not be null");
+    this.clock = Objects.requireNonNull(clock, "clock must not be null");
+  }
+
+  public PantryWeekCloser(PantryRepository pantryRepository) {
+    this(pantryRepository, Clock.systemDefaultZone());
   }
 
   /**
@@ -70,11 +80,7 @@ public class PantryWeekCloser {
       return;
     }
     Catalog resolvedCatalog = catalog == null ? Catalog.EMPTY : catalog;
-    // Si se saltó alguna semana sin regenerar, también se comió en ellas: se resta el consumo de
-    // cada semana transcurrida, de modo que la despensa se queda corta antes que larga.
-    long weeksElapsed =
-        Math.max(1, ChronoUnit.WEEKS.between(previous.weekStartDate(), nextWeekStartDate));
-    Map<String, PantryItem> existingPantry = pantryByFood(userId);
+    Map<String, StoredPantryItem> existingPantry = pantryByFood(userId);
     Set<String> processedFoods = new HashSet<>();
 
     for (StoredShoppingListItem stored : previous.items()) {
@@ -82,7 +88,6 @@ public class PantryWeekCloser {
           closeItem(
               userId,
               stored.item(),
-              weeksElapsed,
               previous.weekStartDate(),
               nextWeekStartDate,
               now,
@@ -99,11 +104,10 @@ public class PantryWeekCloser {
   private String closeItem(
       UUID userId,
       ShoppingListItem item,
-      long weeksElapsed,
       LocalDate closedWeekStartDate,
       LocalDate nextWeekStartDate,
       Instant now,
-      Map<String, PantryItem> existingPantry,
+      Map<String, StoredPantryItem> existingPantry,
       Catalog catalog) {
     BigDecimal requiredGrams = item.requiredGrams();
     if (requiredGrams == null || requiredGrams.signum() <= 0) {
@@ -127,18 +131,30 @@ public class PantryWeekCloser {
             : GroceryQuantityCalculator.packageGrams(
                 sp.packageAmount(), sp.packageUnit(), unitWeight);
     FoodShelfLife shelfLife = food == null ? FoodShelfLife.unknown() : food.shelfLife();
-    PantryItem existing = existingPantry.get(foodId);
+    StoredPantryItem existingStored = existingPantry.get(foodId);
+    PantryItem existing = existingStored == null ? null : existingStored.item();
+    LocalDate manualCountedOn =
+        existing != null && existing.source() == PantryItemSource.MANUAL
+            ? LocalDate.ofInstant(existingStored.updatedAt(), clock.getZone())
+            : null;
+    if (manualCountedOn != null && !manualCountedOn.isBefore(nextWeekStartDate)) {
+      // Corrección manual hecha ya en la semana nueva (o después): no pertenece a la semana que
+      // se cierra y se conserva intacta, incluida su fecha de recuento.
+      return foodId;
+    }
 
     Optional<PantryItem> next =
         PantryCalculator.carryoverOnWeekClose(
             new PantryCalculator.WeekItemClosure(
                 foodId,
-                requiredGrams.multiply(BigDecimal.valueOf(weeksElapsed)),
+                requiredGrams,
+                item.uses(),
                 item.quantity(),
                 item.checked(),
                 item.quantityCalculated(),
                 packageGrams,
                 existing,
+                manualCountedOn,
                 shelfLife,
                 closedWeekStartDate,
                 nextWeekStartDate));
@@ -156,22 +172,23 @@ public class PantryWeekCloser {
    */
   private void deleteExpiredUnprocessed(
       UUID userId,
-      Map<String, PantryItem> existingPantry,
+      Map<String, StoredPantryItem> existingPantry,
       Set<String> processedFoods,
       LocalDate nextWeekStartDate) {
-    for (Map.Entry<String, PantryItem> entry : existingPantry.entrySet()) {
+    for (Map.Entry<String, StoredPantryItem> entry : existingPantry.entrySet()) {
+      PantryItem item = entry.getValue().item();
       if (!processedFoods.contains(entry.getKey())
-          && entry.getValue().source() == PantryItemSource.AUTO
-          && entry.getValue().isExpiredOn(nextWeekStartDate)) {
+          && item.source() == PantryItemSource.AUTO
+          && item.isExpiredOn(nextWeekStartDate)) {
         pantryRepository.deleteByOwnerAndFood(userId, entry.getKey());
       }
     }
   }
 
-  private Map<String, PantryItem> pantryByFood(UUID userId) {
-    Map<String, PantryItem> byFood = new HashMap<>();
+  private Map<String, StoredPantryItem> pantryByFood(UUID userId) {
+    Map<String, StoredPantryItem> byFood = new HashMap<>();
     for (StoredPantryItem stored : pantryRepository.findAllByOwner(userId)) {
-      byFood.put(stored.item().foodId(), stored.item());
+      byFood.put(stored.item().foodId(), stored);
     }
     return byFood;
   }

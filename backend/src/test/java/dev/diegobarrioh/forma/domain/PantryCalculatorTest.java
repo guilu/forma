@@ -8,6 +8,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -284,6 +285,184 @@ class PantryCalculatorTest {
     assertThat(
             PantryCalculator.deduct(new BigDecimal("400"), uses, lasting, WEEK_2).isFullyCovered())
         .isTrue();
+  }
+
+  @Test
+  void manualCorrectionOnThursdayDeductsOnlyThursdayThroughSundayAndDoesNotReAddWeekPurchase() {
+    List<ShoppingListItemUse> dailyWhey = weeklyWheyUses();
+    LocalDate thursday = WEEK_1.plusDays(3);
+    PantryItem counted =
+        new PantryItem(
+            "whey-protein", new BigDecimal("800"), thursday, null, PantryItemSource.MANUAL);
+
+    // Sin compra marcada en la semana: 800 - (30 + 30 + 25 + 25) = 690 g.
+    PantryItem withoutPurchase =
+        PantryCalculator.carryoverOnWeekClose(
+                wheyClosure(dailyWhey, 0, false, counted, thursday, WEEK_1, WEEK_2))
+            .orElseThrow();
+    assertThat(withoutPurchase.grams()).isEqualByComparingTo("690.0");
+    assertThat(withoutPurchase.source()).isEqualTo(PantryItemSource.AUTO);
+
+    // Con compra de 1 kg marcada en la misma semana: se supone ya contada dentro de los 800 g.
+    PantryItem withCheckedPurchase =
+        PantryCalculator.carryoverOnWeekClose(
+                wheyClosure(dailyWhey, 1, true, counted, thursday, WEEK_1, WEEK_2))
+            .orElseThrow();
+    assertThat(withCheckedPurchase.grams()).isEqualByComparingTo("690.0");
+    assertThat(withCheckedPurchase.source()).isEqualTo(PantryItemSource.AUTO);
+  }
+
+  @Test
+  void manualCorrectionBoundariesBeforeOnStartAndInNextWeekBehaveConsistently() {
+    List<ShoppingListItemUse> dailyWhey = weeklyWheyUses();
+
+    // Corrección hecha ANTES de la semana cerrada (viernes anterior): la compra de WEEK_1 sí cuenta
+    // y se descuenta toda WEEK_1 -> 1000 + 100 - 190 = 910 g.
+    LocalDate previousFriday = WEEK_1.minusDays(3);
+    PantryItem preWeek =
+        new PantryItem(
+            "whey-protein", new BigDecimal("100"), previousFriday, null, PantryItemSource.MANUAL);
+    PantryItem fromPreWeek =
+        PantryCalculator.carryoverOnWeekClose(
+                wheyClosure(dailyWhey, 1, true, preWeek, previousFriday, WEEK_1, WEEK_2))
+            .orElseThrow();
+    assertThat(fromPreWeek.grams()).isEqualByComparingTo("910.0");
+
+    // Corrección hecha el lunes de WEEK_1: total físico del lunes, descuenta lunes..domingo (190).
+    PantryItem mondayCount =
+        new PantryItem(
+            "whey-protein", new BigDecimal("800"), WEEK_1, null, PantryItemSource.MANUAL);
+    PantryItem fromMonday =
+        PantryCalculator.carryoverOnWeekClose(
+                wheyClosure(dailyWhey, 1, true, mondayCount, WEEK_1, WEEK_1, WEEK_2))
+            .orElseThrow();
+    assertThat(fromMonday.grams()).isEqualByComparingTo("610.0");
+
+    // Corrección hecha ya el lunes de WEEK_2 (o después) antes de cerrar WEEK_1: intacta (MANUAL).
+    PantryItem nextWeekCount =
+        new PantryItem(
+            "whey-protein", new BigDecimal("800"), WEEK_2, null, PantryItemSource.MANUAL);
+    PantryItem untouched =
+        PantryCalculator.carryoverOnWeekClose(
+                wheyClosure(dailyWhey, 1, true, nextWeekCount, WEEK_2, WEEK_1, WEEK_2))
+            .orElseThrow();
+    assertThat(untouched).isEqualTo(nextWeekCount);
+  }
+
+  @Test
+  void manualCorrectionAcrossSkippedWeeksDeductsPartialCorrectionWeekPlusFullLaterWeeks() {
+    List<ShoppingListItemUse> dailyWhey = weeklyWheyUses();
+    LocalDate week4 = WEEK_1.plusWeeks(3);
+
+    // Corregido el jueves de WEEK_1 -> jueves..domingo de W1 (110) + W2 (190) + W3 (190) = 490 g.
+    LocalDate thursdayW1 = WEEK_1.plusDays(3);
+    PantryItem countW1 =
+        new PantryItem(
+            "whey-protein", new BigDecimal("800"), thursdayW1, null, PantryItemSource.MANUAL);
+    PantryItem afterW1Count =
+        PantryCalculator.carryoverOnWeekClose(
+                wheyClosure(dailyWhey, 1, true, countW1, thursdayW1, WEEK_1, week4))
+            .orElseThrow();
+    assertThat(afterW1Count.grams()).isEqualByComparingTo("310.0");
+
+    // Corregido el jueves de WEEK_2 -> ignora W1, resta jueves..domingo de W2 (110) + W3 (190) =
+    // 300.
+    LocalDate thursdayW2 = WEEK_2.plusDays(3);
+    PantryItem countW2 =
+        new PantryItem(
+            "whey-protein", new BigDecimal("800"), thursdayW2, null, PantryItemSource.MANUAL);
+    PantryItem afterW2Count =
+        PantryCalculator.carryoverOnWeekClose(
+                wheyClosure(dailyWhey, 1, true, countW2, thursdayW2, WEEK_1, week4))
+            .orElseThrow();
+    assertThat(afterW2Count.grams()).isEqualByComparingTo("500.0");
+  }
+
+  @Test
+  void manualCorrectionPreservesOriginalAddedOnExpiryAndFallsBackWithoutUses() {
+    LocalDate thursday = WEEK_1.plusDays(3);
+    PantryItem cheese =
+        new PantryItem(
+            "fresh-cheese",
+            new BigDecimal("400"),
+            WEEK_1,
+            LocalDate.of(2026, 7, 16),
+            PantryItemSource.MANUAL);
+    List<ShoppingListItemUse> uses =
+        List.of(use(DayOfWeek.MONDAY, "100"), use(DayOfWeek.FRIDAY, "100"));
+
+    // Conserva addedOn/expiresOn originales (6 jul -> 16 jul) y solo descuenta el viernes (100 g).
+    PantryItem carried =
+        PantryCalculator.carryoverOnWeekClose(cheeseClosure(uses, 1, true, cheese, thursday))
+            .orElseThrow();
+    assertThat(carried.grams()).isEqualByComparingTo("300.0");
+    assertThat(carried.addedOn()).isEqualTo(WEEK_1);
+    assertThat(carried.expiresOn()).isEqualTo(LocalDate.of(2026, 7, 16));
+
+    // Sin usos detallados por día, cae de forma conservadora al consumo semanal completo (200 g).
+    PantryItem conservativeFallback =
+        PantryCalculator.carryoverOnWeekClose(cheeseClosure(List.of(), 0, false, cheese, thursday))
+            .orElseThrow();
+    assertThat(conservativeFallback.grams()).isEqualByComparingTo("200.0");
+  }
+
+  /**
+   * 190 g/semana repartidos de lunes a domingo: L-X = 80 g (30+25+25), J-D = 110 g (30+30+25+25).
+   */
+  private static List<ShoppingListItemUse> weeklyWheyUses() {
+    int[] gramsByDay = {30, 25, 25, 30, 30, 25, 25};
+    return IntStream.range(0, gramsByDay.length)
+        .mapToObj(i -> use(DayOfWeek.of(i + 1), Integer.toString(gramsByDay[i])))
+        .toList();
+  }
+
+  private static PantryCalculator.WeekItemClosure cheeseClosure(
+      List<ShoppingListItemUse> uses,
+      int quantity,
+      boolean checked,
+      PantryItem cheese,
+      LocalDate manualCountedOn) {
+    return new PantryCalculator.WeekItemClosure(
+        "fresh-cheese",
+        new BigDecimal("200"),
+        uses,
+        quantity,
+        checked,
+        true,
+        Optional.of(new BigDecimal("500")),
+        cheese,
+        manualCountedOn,
+        FoodShelfLife.ofDays(10),
+        WEEK_1,
+        WEEK_2);
+  }
+
+  private static PantryCalculator.WeekItemClosure wheyClosure(
+      List<ShoppingListItemUse> uses,
+      int quantity,
+      boolean checked,
+      PantryItem existing,
+      LocalDate manualCountedOn,
+      LocalDate closedWeek,
+      LocalDate nextWeek) {
+    return new PantryCalculator.WeekItemClosure(
+        "whey-protein",
+        new BigDecimal("190.0"),
+        uses,
+        quantity,
+        checked,
+        true,
+        Optional.of(new BigDecimal("1000")),
+        existing,
+        manualCountedOn,
+        FoodShelfLife.indefinite(),
+        closedWeek,
+        nextWeek);
+  }
+
+  private static ShoppingListItemUse use(DayOfWeek day, String grams) {
+    return new ShoppingListItemUse(
+        day, MealType.POST_WORKOUT, "Post-entreno", null, new BigDecimal(grams));
   }
 
   private static ShoppingListItemUse yogurtUse(DayOfWeek day) {

@@ -125,7 +125,7 @@ final class ShoppingListServiceTestBuilder {
             ? budgetService
             : new ShoppingBudgetService(productRepository, currentUserProvider);
     PantryWeekCloser resolvedCloser =
-        pantryWeekCloser != null ? pantryWeekCloser : new PantryWeekCloser(pantryRepository);
+        pantryWeekCloser != null ? pantryWeekCloser : new PantryWeekCloser(pantryRepository, clock);
     return new ShoppingListService(
         listRepository,
         productRepository,

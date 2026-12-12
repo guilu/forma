@@ -15,14 +15,18 @@ import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
 import dev.diegobarrioh.forma.domain.ShoppingUnit;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /** Pruebas unitarias puras (sin Spring) de {@link PantryWeekCloser} (issue #321). */
@@ -35,7 +39,8 @@ class PantryWeekCloserTest {
   private static final Instant NOW = Instant.parse("2026-07-13T08:00:00Z");
 
   private final InMemoryPantryRepository pantry = new InMemoryPantryRepository();
-  private final PantryWeekCloser closer = new PantryWeekCloser(pantry);
+  private final PantryWeekCloser closer =
+      new PantryWeekCloser(pantry, Clock.fixed(NOW, ZoneOffset.UTC));
 
   @Test
   void doesNothingForNullCatalogOrSameWeekList() {
@@ -135,6 +140,85 @@ class PantryWeekCloserTest {
     closer.closeIfNeeded(USER_ID, week1, WEEK_1.plusWeeks(3), NOW, catalog);
 
     assertThat(pantry.itemsByFood().get("whey").grams()).isEqualByComparingTo("430.0");
+  }
+
+  @Test
+  void midWeekManualCorrectionResolvesUpdatedAtInClockZoneAndDeductsOnlyRemainingDays() {
+    // 2026-07-08T22:30:00Z es ya jueves 2026-07-09 00:30 en Europe/Madrid.
+    PantryWeekCloser madridCloser =
+        new PantryWeekCloser(pantry, Clock.fixed(NOW, ZoneId.of("Europe/Madrid")));
+    pantry.upsert(
+        USER_ID,
+        new PantryItem(
+            "whey",
+            new BigDecimal("800.0"),
+            LocalDate.of(2026, 7, 9),
+            null,
+            PantryItemSource.MANUAL),
+        Instant.parse("2026-07-08T22:30:00Z"));
+
+    List<ShoppingListItemUse> dailyUses = dailyUses(30, 25, 25, 30, 30, 25, 25);
+    ActiveShoppingList week1 =
+        planList(WEEK_1, List.of(checkedItemWithUses("whey", "sp-whey", 1, dailyUses)));
+
+    madridCloser.closeIfNeeded(USER_ID, week1, WEEK_2, NOW, wheyCatalog());
+
+    PantryItem carried = pantry.itemsByFood().get("whey");
+    assertThat(carried.grams()).isEqualByComparingTo("690.0");
+    assertThat(carried.source()).isEqualTo(PantryItemSource.AUTO);
+  }
+
+  @Test
+  void manualCorrectionMadeInNewWeekBeforeClosingIsLeftUntouched() {
+    Instant mondayMorning = Instant.parse("2026-07-13T07:30:00Z");
+    PantryItem freshManual =
+        new PantryItem("whey", new BigDecimal("800.0"), WEEK_2, null, PantryItemSource.MANUAL);
+    pantry.upsert(USER_ID, freshManual, mondayMorning);
+
+    ActiveShoppingList week1 =
+        planList(WEEK_1, List.of(checkedItem("whey", "sp-whey", 1, "190.0", true)));
+    closer.closeIfNeeded(USER_ID, week1, WEEK_2, NOW, wheyCatalog());
+
+    StoredPantryItem stored = pantry.findByOwnerAndFood(USER_ID, "whey").orElseThrow();
+    assertThat(stored.item()).isEqualTo(freshManual);
+    assertThat(stored.updatedAt()).isEqualTo(mondayMorning);
+  }
+
+  private static Catalog wheyCatalog() {
+    return new Catalog(
+        Map.of("whey", catalogFood("whey", null, null, true)),
+        Map.of(),
+        Map.of("sp-whey", storeProduct("sp-whey", "whey", "1", "KG", "10.00", true)));
+  }
+
+  private static List<ShoppingListItemUse> dailyUses(int... gramsByDay) {
+    return IntStream.range(0, gramsByDay.length)
+        .mapToObj(
+            i ->
+                new ShoppingListItemUse(
+                    DayOfWeek.of(i + 1),
+                    MealType.POST_WORKOUT,
+                    "Post-entreno",
+                    null,
+                    BigDecimal.valueOf(gramsByDay[i])))
+        .toList();
+  }
+
+  private static StoredShoppingListItem checkedItemWithUses(
+      String foodId, String productId, int qty, List<ShoppingListItemUse> uses) {
+    return new StoredShoppingListItem(
+        "item-" + foodId,
+        new ShoppingListItem(
+            productId,
+            qty,
+            BigDecimal.TEN,
+            qty > 0,
+            ShoppingUnit.UD,
+            uses.size(),
+            uses,
+            true,
+            foodId,
+            BigDecimal.ZERO));
   }
 
   private static ActiveShoppingList planList(
