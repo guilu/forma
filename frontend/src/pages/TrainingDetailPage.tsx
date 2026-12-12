@@ -395,12 +395,11 @@ function TrainingDetailContent({
                 Pulsa un ejercicio para registrar sus series
               </span>
             </header>
-            <ol className={styles.exerciseGrid}>
+            <ol className={styles.exerciseList}>
               {items.map((item, index) => (
-                <ExerciseTile
+                <ExerciseRow
                   key={item.exerciseId}
                   item={item}
-                  total={items.length}
                   entries={setEntries}
                   current={item.exerciseId === currentExercise}
                   onOpen={() => setOpenExercise(index)}
@@ -619,46 +618,51 @@ function Metric({
   );
 }
 
-function ExerciseTile({
+/** What a row says about its sets, short enough to sit beside the dots. */
+function rowStatus(done: number, sets: number, current: boolean): string {
+  if (done === sets) return 'Completado';
+  if (current) return 'Ahora';
+  return done > 0 ? `${done}/${sets}` : 'Pendiente';
+}
+
+function ExerciseRow({
   item,
-  total,
   entries,
   current,
   onOpen,
 }: {
   readonly item: WorkoutItem;
-  readonly total: number;
   readonly entries: SetEntries;
   readonly current: boolean;
   readonly onOpen: () => void;
 }) {
-  const done = Array.from({ length: item.sets }, (_, index) => index + 1).filter(
-    (setNumber) => entries[setKey(item.exerciseId, setNumber)].done,
-  ).length;
+  const setDone = Array.from({ length: item.sets }, (_, index) =>
+    Boolean(entries[setKey(item.exerciseId, index + 1)]?.done),
+  );
+  const done = setDone.filter(Boolean).length;
   const finished = done === item.sets;
   return (
-    <li className={styles.exerciseTile} data-current={current} data-finished={finished}>
-      <ExerciseImage exerciseId={item.exerciseId} className={styles.tileImage} />
-      <span className={styles.tileOrder}>{current ? 'Ahora' : `${item.order} / ${total}`}</span>
-      <div className={styles.tileBody}>
-        <div className={styles.tileCopy}>
-          <h3>{item.exerciseName}</h3>
-          <p>{prescriptionSummary(item)}</p>
+    <li className={styles.exerciseRow} data-current={current} data-finished={finished}>
+      <span className={styles.rowOrder}>{item.order}</span>
+      <ExerciseImage exerciseId={item.exerciseId} className={styles.rowImage} />
+      <div className={styles.rowCopy}>
+        <h3>{item.exerciseName}</h3>
+        <p>{prescriptionSummary(item)}</p>
+        <div className={styles.rowProgress}>
+          <span className={styles.rowDots} role="img" aria-label={`${done} de ${item.sets} series`}>
+            {setDone.map((isDone, index) => (
+              <span key={index} data-done={isDone} />
+            ))}
+          </span>
+          <span className={styles.rowStatus}>{rowStatus(done, item.sets, current)}</span>
         </div>
-        <ProgressRing
-          value={done}
-          max={item.sets}
-          size={52}
-          label={`${done} de ${item.sets} series`}
-        >
-          <span className={styles.tileCount}>{finished ? '✓' : `${done}/${item.sets}`}</span>
-        </ProgressRing>
       </div>
-      {/* One button stretched over the whole card: the card is the target, and
+      <Icon name="chevron" size={18} className={styles.rowChevron} />
+      {/* One button stretched over the whole row: the row is the target, and
           a heading cannot live inside a button. */}
       <button
         type="button"
-        className={styles.tileButton}
+        className={styles.rowButton}
         aria-label={`Registrar series de ${item.exerciseName}`}
         onClick={onOpen}
       />

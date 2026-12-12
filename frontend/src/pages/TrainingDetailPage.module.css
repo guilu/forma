@@ -191,88 +191,109 @@
   font-size: var(--font-size-xs);
 }
 /*
- * The session as a grid of exercise cards (proposal B of the redesign). Each
- * card is a picture, the prescription and a ring of sets done; the sets
- * themselves are logged in a dialog, one at a time, instead of every
- * exercise printing its whole table here.
+ * The session as a list of exercise rows (page of proposal A): picture, name,
+ * prescription and one dot per set. The sets themselves are logged in a
+ * dialog, one at a time, instead of every exercise printing its whole table.
  */
-.exerciseGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: var(--space-4);
+.exerciseList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   margin: var(--space-4) 0;
   padding: 0;
   list-style: none;
 }
-.exerciseTile {
+.exerciseRow {
   position: relative;
   display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--color-card);
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   transition:
     border-color 0.15s ease,
-    box-shadow 0.15s ease;
+    background-color 0.15s ease;
 }
-.exerciseTile:hover,
-.exerciseTile:focus-within {
+.exerciseRow:hover,
+.exerciseRow:focus-within {
   border-color: var(--color-accent-strong);
 }
-.exerciseTile[data-current='true'] {
+.exerciseRow[data-current='true'] {
+  background: var(--color-accent-surface);
   border-color: var(--color-accent-strong);
-  box-shadow: 0 0 0 1px var(--color-accent-strong);
 }
-.exerciseTile[data-finished='true'] .tileImage {
-  opacity: 0.6;
-}
-.tileImage {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-}
-.tileOrder {
-  position: absolute;
-  top: var(--space-3);
-  left: var(--space-3);
-  padding: 2px var(--space-2);
-  color: var(--color-text);
-  background: var(--color-card);
-  border-radius: var(--radius-full);
+.rowOrder {
+  display: grid;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  color: var(--color-accent-strong);
+  background: var(--color-accent-surface);
+  border-radius: 50%;
   font-size: var(--font-size-xs);
   font-weight: 700;
 }
-.exerciseTile[data-current='true'] .tileOrder {
-  color: var(--color-accent-contrast);
-  background: var(--color-accent);
+.rowImage {
+  flex: 0 0 auto;
+  width: 104px;
+  height: 70px;
+  border-radius: var(--radius-md);
 }
-.tileBody {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4) var(--space-4);
+.exerciseRow[data-finished='true'] .rowImage {
+  opacity: 0.55;
 }
-.tileCopy {
+.rowCopy {
   flex: 1;
   min-width: 0;
 }
-.tileCopy h3 {
+.rowCopy h3 {
   margin: 0;
   font-size: var(--font-size-base);
   font-weight: 700;
 }
-.tileCopy p {
+.rowCopy p {
   margin: var(--space-1) 0 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
 }
-.tileCount {
-  font-size: var(--font-size-xs);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+.rowProgress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
 }
-/* Stretched over the card so the whole card opens the dialog. */
-.tileButton {
+.rowDots {
+  display: inline-flex;
+  gap: 5px;
+}
+.rowDots span {
+  width: 9px;
+  height: 9px;
+  /* Muted text, not a surface tier: it has to stay visible on the tinted
+     background of the current row as well as on the plain card. */
+  background: color-mix(in srgb, var(--color-text-muted) 45%, transparent);
+  border-radius: 50%;
+}
+.rowDots span[data-done='true'] {
+  background: var(--color-accent-strong);
+}
+.rowStatus {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+.exerciseRow[data-current='true'] .rowStatus,
+.exerciseRow[data-finished='true'] .rowStatus {
+  color: var(--color-accent-strong);
+}
+.rowChevron {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+}
+/* Stretched over the row so the whole row opens the dialog. */
+.rowButton {
   position: absolute;
   inset: 0;
   padding: 0;
@@ -280,7 +301,7 @@
   border: 0;
   border-radius: inherit;
 }
-.tileButton:focus-visible {
+.rowButton:focus-visible {
   outline-offset: -3px;
 }
 .exerciseActions {
@@ -417,10 +438,6 @@
   .metrics {
     grid-template-columns: 1fr;
   }
-  .exerciseGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3);
-  }
   .sectionHint {
     display: none;
   }
@@ -456,21 +473,22 @@
   .exercises {
     padding: var(--space-3);
   }
-  .tileBody {
-    padding: var(--space-2) var(--space-3) var(--space-3);
+  .exerciseRow {
+    gap: var(--space-3);
+    padding: var(--space-2);
   }
-  .tileCopy p {
+  .rowOrder {
     display: none;
   }
-  /* Two narrow columns leave no room beside the name: the ring moves onto the
-     picture's corner, where the mockup puts the set count. */
-  .tileBody > :last-child {
-    position: absolute;
-    top: var(--space-2);
-    right: var(--space-2);
+  .rowImage {
+    width: 72px;
+    height: 72px;
   }
-  .tileCopy h3 {
+  .rowCopy h3 {
     font-size: var(--font-size-sm);
+  }
+  .rowCopy p {
+    display: none;
   }
   .exerciseActions {
     align-items: stretch;

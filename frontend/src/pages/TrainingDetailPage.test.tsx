@@ -157,7 +157,7 @@ describe('TrainingDetailPage', () => {
     vi.useRealTimers();
   });
 
-  it('renders the selected real workout prescription as a grid of exercise cards', async () => {
+  it('renders the selected real workout prescription as a list of exercise rows', async () => {
     renderPage();
 
     expect(
@@ -211,10 +211,12 @@ describe('TrainingDetailPage', () => {
     renderPage();
     await screen.findByRole('heading', { name: 'Pierna y core', level: 1 });
 
+    const goblet = screen.getByRole('heading', { name: 'Sentadilla goblet' }).closest('li')!;
     const deadBug = screen.getByRole('heading', { name: 'Dead bug' }).closest('li')!;
     expect(deadBug).toHaveAttribute('data-current', 'true');
     expect(within(deadBug).getByText('Ahora')).toBeInTheDocument();
-    expect(screen.getByText('1 / 2')).toBeInTheDocument();
+    expect(goblet).toHaveAttribute('data-current', 'false');
+    expect(within(goblet).getByText('Completado')).toBeInTheDocument();
   });
 
   it('opens one exercise at a time and asks for its next set, in kilograms', async () => {
