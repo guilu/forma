@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  addManualShoppingItem,
   deletePantryItem,
   getShoppingList,
   listExpiringSoonPantryItems,
@@ -81,6 +82,29 @@ describe('shopping API', () => {
 
     expect(request).toHaveBeenCalledWith('/api/v1/shopping/list/regenerate', { method: 'POST' });
     expect(result).toBe(rebuilt);
+  });
+
+  it('POSTs a manual item to the active list and returns the updated list (#324)', async () => {
+    const updatedList = { items: [], budget: {}, uncovered: [] };
+    const request = vi.fn().mockResolvedValue(updatedList);
+    const client: ApiClient = { baseUrl: 'http://test', request, requestBlob: vi.fn() };
+
+    const result = await addManualShoppingItem(
+      { name: 'Fruta', quantity: 7, unit: 'UD', uncoveredText: 'Con una pieza de fruta.' },
+      client,
+    );
+
+    expect(request).toHaveBeenCalledWith('/api/v1/shopping/list/items', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Fruta',
+        quantity: 7,
+        unit: 'UD',
+        uncoveredText: 'Con una pieza de fruta.',
+      }),
+    });
+    expect(result).toBe(updatedList);
   });
 
   it('PATCHes an item quantity and returns the recalculated result (FOR-109/FOR-118)', async () => {

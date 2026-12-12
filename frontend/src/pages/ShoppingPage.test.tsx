@@ -8,6 +8,7 @@ import { formatGeneratedAt, totalServings, unitLabel } from './shoppingDisplay';
 import { NotificationProvider } from '../components/NotificationProvider';
 import { ApiRequestError } from '../api/client';
 import {
+  addManualShoppingItem,
   deletePantryItem,
   deleteShoppingItem,
   getShoppingList,
@@ -26,6 +27,7 @@ import {
   type ShoppingUncoveredReason,
 } from '../api/shopping';
 import { listFoods } from '../api/foods';
+import { listStoreProducts } from '../api/storeProducts';
 import { axe } from '../test/axe';
 
 /**
@@ -50,6 +52,7 @@ vi.mock('../api/shopping', () => ({
   regenerateShoppingList: vi.fn(),
   updateItemQuantity: vi.fn(),
   deleteShoppingItem: vi.fn(),
+  addManualShoppingItem: vi.fn(),
   listPantryItems: vi.fn().mockResolvedValue([]),
   upsertPantryItem: vi.fn(),
   deletePantryItem: vi.fn(),
@@ -59,6 +62,10 @@ vi.mock('../api/foods', () => ({
   listFoods: vi.fn().mockResolvedValue([]),
 }));
 
+vi.mock('../api/storeProducts', () => ({
+  listStoreProducts: vi.fn().mockResolvedValue([]),
+}));
+
 const getListMock = vi.mocked(getShoppingList);
 const setCheckedMock = vi.mocked(setItemChecked);
 const listProductsMock = vi.mocked(listShoppingProducts);
@@ -66,10 +73,12 @@ const updateProductMock = vi.mocked(updateShoppingProduct);
 const regenerateListMock = vi.mocked(regenerateShoppingList);
 const updateQuantityMock = vi.mocked(updateItemQuantity);
 const deleteItemMock = vi.mocked(deleteShoppingItem);
+const addManualItemMock = vi.mocked(addManualShoppingItem);
 const listPantryMock = vi.mocked(listPantryItems);
 const upsertPantryMock = vi.mocked(upsertPantryItem);
 const deletePantryMock = vi.mocked(deletePantryItem);
 const listFoodsMock = vi.mocked(listFoods);
+const listStoreProductsMock = vi.mocked(listStoreProducts);
 
 /**
  * Fixture spans four categories (>= three required by tests.md), one `OTROS`
@@ -189,12 +198,15 @@ describe('ShoppingPage', () => {
     regenerateListMock.mockReset();
     updateQuantityMock.mockReset();
     deleteItemMock.mockReset();
+    addManualItemMock.mockReset();
     listPantryMock.mockReset();
     listPantryMock.mockResolvedValue([]);
     upsertPantryMock.mockReset();
     deletePantryMock.mockReset();
     listFoodsMock.mockReset();
     listFoodsMock.mockResolvedValue([]);
+    listStoreProductsMock.mockReset();
+    listStoreProductsMock.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -1749,5 +1761,157 @@ describe('ShoppingPage price staleness and unavailable products (#318)', () => {
     expect(within(unavailableRow).getByText('Precio sin sincronizar')).toBeInTheDocument();
 
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('ShoppingPage manual items and uncovered shortcut (#324)', () => {
+  const fruitDays = [
+    ['MONDAY', 'SNACK', 'Merienda'],
+    ['TUESDAY', 'MID_MORNING', 'Media mañana'],
+    ['WEDNESDAY', 'SNACK', 'Merienda'],
+    ['THURSDAY', 'SNACK', 'Merienda'],
+    ['FRIDAY', 'BREAKFAST', 'Desayuno'],
+    ['SATURDAY', 'SNACK', 'Merienda'],
+    ['SUNDAY', 'MID_MORNING', 'Media mañana'],
+  ] as const;
+
+  const fruitUncovered = (coveredManually: boolean): ShoppingUncoveredItem[] =>
+    fruitDays.map(([dayOfWeek, mealType, mealName]) => ({
+      dayOfWeek,
+      mealType,
+      mealName,
+      reason: 'INSTRUCTIONS_WITH_ITEMS',
+      text: 'Con una pieza de fruta. El Excel no dice cuál.',
+      coveredManually,
+    }));
+
+  it('adds Fruta ×7 from the uncovered notice and marks those meals as añadido a mano', async () => {
+    const user = userEvent.setup();
+    const initialList: ShoppingList = {
+      ...list,
+      uncovered: fruitUncovered(false),
+    };
+    const afterAdd: ShoppingList = {
+      ...list,
+      items: [
+        ...list.items,
+        {
+          id: 'm-fruit',
+          productId: null,
+          productName: 'Fruta',
+          category: 'OTROS',
+          quantity: 7,
+          unit: 'UD',
+          servings: null,
+          estimatedCostEur: null,
+          catalogued: false,
+          checked: false,
+          origin: 'MANUAL',
+        },
+      ],
+      uncovered: fruitUncovered(true),
+    };
+    getListMock.mockResolvedValue(initialList);
+    addManualItemMock.mockResolvedValue(afterAdd);
+
+    const { container } = renderPage();
+
+    const addShortcut = await screen.findByRole('button', { name: 'Añadir a la lista' });
+    await user.click(addShortcut);
+
+    const dialog = screen.getByRole('dialog', { name: 'Añadir artículo' });
+    const nameInput = within(dialog).getByLabelText('Artículo');
+    const qtyInput = within(dialog).getByLabelText('Cantidad');
+    expect(nameInput).toHaveValue('Con una pieza de fruta');
+    expect(qtyInput).toHaveValue(7);
+
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Fruta');
+    await user.click(within(dialog).getByRole('button', { name: 'Añadir a la lista' }));
+
+    await waitFor(() =>
+      expect(addManualItemMock).toHaveBeenCalledWith({
+        name: 'Fruta',
+        quantity: 7,
+        unit: 'UD',
+        uncoveredText: 'Con una pieza de fruta. El Excel no dice cuál.',
+      }),
+    );
+
+    const fruitRow = (await screen.findByRole('checkbox', { name: 'Fruta' })).closest(
+      'li',
+    ) as HTMLElement;
+    expect(within(fruitRow).getByText('Manual')).toBeInTheDocument();
+    expect(within(fruitRow).getByText('Sin precio')).toBeInTheDocument();
+    expect(
+      within(fruitRow).getByRole('button', { name: 'Aumentar cantidad de Fruta' }),
+    ).toBeInTheDocument();
+    expect(
+      within(fruitRow).queryByRole('button', { name: 'Editar producto Fruta' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Añadido a mano')).toBeInTheDocument();
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('searches catalog store products and submits storeProductId with quantity', async () => {
+    const user = userEvent.setup();
+    listStoreProductsMock.mockResolvedValue([
+      {
+        id: 'mercadona-4740',
+        store: 'MERCADONA',
+        name: 'Aceite de oliva virgen extra Hacendado',
+        packageSize: 'Botella 1 L',
+        priceEur: 4.8,
+        category: 'GRASAS_Y_ACEITES',
+        available: true,
+      },
+    ]);
+    getListMock.mockResolvedValue(list);
+    addManualItemMock.mockResolvedValue({
+      ...list,
+      items: [
+        ...list.items,
+        {
+          id: 'm-oil',
+          productId: 'p-oil',
+          productName: 'Aceite de oliva virgen extra Hacendado',
+          category: 'GRASAS_Y_ACEITES',
+          quantity: 2,
+          unit: 'UD',
+          servings: null,
+          estimatedCostEur: 9.6,
+          catalogued: true,
+          checked: false,
+          origin: 'MANUAL',
+        },
+      ],
+      budget: { weeklyEur: 34.2, monthlyEur: 148.09 },
+    });
+
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Añadir artículo' }));
+    const dialog = screen.getByRole('dialog', { name: 'Añadir artículo' });
+
+    const option = await within(dialog).findByRole('option', {
+      name: /Aceite de oliva virgen extra Hacendado/,
+    });
+    await user.click(option);
+    const qtyInput = within(dialog).getByLabelText('Cantidad (envases)');
+    await user.clear(qtyInput);
+    await user.type(qtyInput, '2');
+    await user.click(within(dialog).getByRole('button', { name: 'Añadir a la lista' }));
+
+    await waitFor(() =>
+      expect(addManualItemMock).toHaveBeenCalledWith({
+        storeProductId: 'mercadona-4740',
+        quantity: 2,
+        unit: 'UD',
+      }),
+    );
+    expect(
+      await screen.findByRole('checkbox', { name: 'Aceite de oliva virgen extra Hacendado' }),
+    ).toBeInTheDocument();
   });
 });
