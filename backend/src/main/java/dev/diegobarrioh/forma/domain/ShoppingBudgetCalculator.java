@@ -73,12 +73,16 @@ public final class ShoppingBudgetCalculator {
     int omittedPlanItems = 0;
 
     for (ShoppingListItem item : list.items()) {
-      ProductPricing pricing = pricingById.get(item.productId());
+      ProductPricing pricing = item.productId() == null ? null : pricingById.get(item.productId());
       BigDecimal unitPrice =
           Optional.ofNullable(pricing).map(ProductPricing::unitPriceEur).orElse(null);
 
       if (unitPrice != null && item.quantity() > 0) {
         weekly = weekly.add(unitPrice.multiply(BigDecimal.valueOf(item.quantity())));
+      }
+
+      if (item.isManual()) {
+        continue;
       }
 
       BigDecimal requiredGrams = item.requiredGrams();

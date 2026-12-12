@@ -30,9 +30,17 @@ import java.util.List;
  *     false} means {@code quantity} is only a provisional placeholder and must be flagged in the UI
  *     (issue #306)
  * @param foodId optional id of the {@code food_catalog} entry when generated from a nutrition plan
- *     (issue #307); {@code null} for catalog-fallback or legacy items
+ *     or added manually from the food catalog (issues #307, #324); {@code null} for
+ *     catalog-fallback or free-text manual items
  * @param pantryDeductedGrams grams deducted from non-expired pantry stock at generation time (issue
  *     #307); {@code 0} when nothing was deducted
+ * @param origin whether this item came from plan/catalog generation ({@link
+ *     ShoppingListItemOrigin#PLAN}) or was added manually ({@link ShoppingListItemOrigin#MANUAL},
+ *     issue #324)
+ * @param customName free-text display name when {@code origin == MANUAL} and {@code productId ==
+ *     null} (issue #324); {@code null} otherwise
+ * @param uncoveredText optional text of the uncovered plan notice (#305) that this manual item
+ *     covers (issue #324); always {@code null} when {@code origin == PLAN}
  */
 public record ShoppingListItem(
     String productId,
@@ -44,14 +52,44 @@ public record ShoppingListItem(
     List<ShoppingListItemUse> uses,
     boolean quantityCalculated,
     String foodId,
-    BigDecimal pantryDeductedGrams) {
+    BigDecimal pantryDeductedGrams,
+    ShoppingListItemOrigin origin,
+    String customName,
+    String uncoveredText) {
 
+  public static final int MAX_CUSTOM_NAME_LENGTH = 200;
   private static final BigDecimal ZERO_GRAMS = BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP);
 
   public ShoppingListItem {
-    if (productId == null || productId.isBlank()) {
-      throw new IllegalArgumentException("productId must not be blank");
+    origin = origin == null ? ShoppingListItemOrigin.PLAN : origin;
+    productId = productId == null || productId.isBlank() ? null : productId.trim();
+    customName = customName == null || customName.isBlank() ? null : customName.trim();
+    uncoveredText = uncoveredText == null || uncoveredText.isBlank() ? null : uncoveredText.trim();
+
+    if (origin == ShoppingListItemOrigin.PLAN) {
+      if (productId == null) {
+        throw new IllegalArgumentException("productId must not be blank");
+      }
+      if (customName != null) {
+        throw new IllegalArgumentException("customName is only allowed for MANUAL items");
+      }
+      if (uncoveredText != null) {
+        throw new IllegalArgumentException("uncoveredText is only allowed for MANUAL items");
+      }
+    } else {
+      if (productId == null && customName == null) {
+        throw new IllegalArgumentException("manual item requires productId or customName");
+      }
+      if (productId != null && customName != null) {
+        throw new IllegalArgumentException(
+            "manual item cannot carry both productId and customName");
+      }
+      if (customName != null && customName.length() > MAX_CUSTOM_NAME_LENGTH) {
+        throw new IllegalArgumentException(
+            "customName must be at most " + MAX_CUSTOM_NAME_LENGTH + " characters");
+      }
     }
+
     pantryDeductedGrams =
         pantryDeductedGrams == null
             ? ZERO_GRAMS
@@ -59,6 +97,9 @@ public record ShoppingListItem(
     if (pantryDeductedGrams.signum() < 0) {
       throw new IllegalArgumentException(
           "pantryDeductedGrams must be >= 0, was: " + pantryDeductedGrams);
+    }
+    if (origin == ShoppingListItemOrigin.MANUAL && quantity < 1) {
+      throw new IllegalArgumentException("quantity must be >= 1, was: " + quantity);
     }
     if (quantity < 0 || (quantity == 0 && pantryDeductedGrams.signum() == 0)) {
       throw new IllegalArgumentException("quantity must be >= 1, was: " + quantity);
@@ -79,6 +120,36 @@ public record ShoppingListItem(
       foodId = null;
     }
     uses = uses == null ? List.of() : List.copyOf(uses);
+    if (origin == ShoppingListItemOrigin.MANUAL && !uses.isEmpty()) {
+      throw new IllegalArgumentException("manual items must not carry plan uses");
+    }
+  }
+
+  public ShoppingListItem(
+      String productId,
+      int quantity,
+      BigDecimal estimatedCostEur,
+      boolean checked,
+      ShoppingUnit unit,
+      Integer servings,
+      List<ShoppingListItemUse> uses,
+      boolean quantityCalculated,
+      String foodId,
+      BigDecimal pantryDeductedGrams) {
+    this(
+        productId,
+        quantity,
+        estimatedCostEur,
+        checked,
+        unit,
+        servings,
+        uses,
+        quantityCalculated,
+        foodId,
+        pantryDeductedGrams,
+        ShoppingListItemOrigin.PLAN,
+        null,
+        null);
   }
 
   public ShoppingListItem(
@@ -124,6 +195,49 @@ public record ShoppingListItem(
     this(productId, quantity, estimatedCostEur, checked, unit, servings, List.of(), true);
   }
 
+  /** Creates a manual item backed by a catalog product or food (issue #324). */
+  public static ShoppingListItem manualProduct(
+      String productId,
+      String foodId,
+      int quantity,
+      BigDecimal estimatedCostEur,
+      ShoppingUnit unit,
+      String uncoveredText) {
+    return new ShoppingListItem(
+        productId,
+        quantity,
+        estimatedCostEur,
+        false,
+        unit,
+        null,
+        List.of(),
+        true,
+        foodId,
+        ZERO_GRAMS,
+        ShoppingListItemOrigin.MANUAL,
+        null,
+        uncoveredText);
+  }
+
+  /** Creates a free-text manual item with no catalog product and no price (issue #324). */
+  public static ShoppingListItem manualText(
+      String customName, int quantity, ShoppingUnit unit, String uncoveredText) {
+    return new ShoppingListItem(
+        null,
+        quantity,
+        null,
+        false,
+        unit,
+        null,
+        List.of(),
+        true,
+        null,
+        ZERO_GRAMS,
+        ShoppingListItemOrigin.MANUAL,
+        customName,
+        uncoveredText);
+  }
+
   /** Returns a copy of this item with the given checked state. */
   public ShoppingListItem withChecked(boolean value) {
     return new ShoppingListItem(
@@ -136,7 +250,15 @@ public record ShoppingListItem(
         uses,
         quantityCalculated,
         foodId,
-        pantryDeductedGrams);
+        pantryDeductedGrams,
+        origin,
+        customName,
+        uncoveredText);
+  }
+
+  /** Returns whether this item was added manually by the user (issue #324). */
+  public boolean isManual() {
+    return origin == ShoppingListItemOrigin.MANUAL;
   }
 
   /** Indica si la necesidad semanal de este alimento queda cubierta por completo con despensa. */

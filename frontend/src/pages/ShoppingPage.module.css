@@ -36,6 +36,13 @@
   gap: var(--space-3);
 }
 
+.headerButtons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
 .weekSelector {
   display: flex;
   align-items: center;
@@ -191,7 +198,9 @@
    regardless of CSS module bundle order (docs/ui-guidelines.md). */
 .uncalculatedBadge.uncalculatedBadge,
 .pantryBadge.pantryBadge,
-.unavailableBadge.unavailableBadge {
+.unavailableBadge.unavailableBadge,
+.manualBadge.manualBadge,
+.coveredManualBadge.coveredManualBadge {
   padding: 2px var(--space-2);
   font-size: var(--font-size-xs);
   font-weight: 600;
@@ -607,6 +616,35 @@
   min-width: 0;
 }
 
+.uncoveredRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.uncoveredContent {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.uncoveredAction {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+/* Doubled selector so compact padding beats Button.module.css regardless of bundle order. */
+.uncoveredAddButton.uncoveredAddButton {
+  min-height: 0;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-size-xs);
+}
+
 .uncoveredItemUnresolved {
   padding-left: var(--space-2);
   border-left: 2px solid var(--color-danger);
@@ -670,6 +708,21 @@
    on the first row, with quantity/unit/price wrapping onto a second row —
    avoids horizontal scroll (ui-guidelines: shopping checklist is mobile-first). */
 @media (max-width: 600px) {
+  .headerActions {
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .headerButtons {
+    justify-content: flex-start;
+  }
+
+  .uncoveredRow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+
   .columns {
     display: none;
   }

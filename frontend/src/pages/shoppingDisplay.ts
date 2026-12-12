@@ -340,6 +340,7 @@ export interface UncoveredGroup {
   readonly text: string;
   readonly entries: readonly ShoppingUncoveredItem[];
   readonly slots: readonly string[];
+  readonly coveredManually: boolean;
 }
 
 export function groupUncoveredItems(
@@ -352,6 +353,7 @@ export function groupUncoveredItems(
       readonly text: string;
       readonly entries: ShoppingUncoveredItem[];
       readonly slots: string[];
+      coveredManually: boolean;
     }
   >();
 
@@ -360,15 +362,18 @@ export function groupUncoveredItems(
     const key = `${item.reason}::${text}`;
     const existing = groups.get(key);
     const slot = formatUncoveredSlot(item);
+    const covered = item.coveredManually === true;
     if (existing) {
       existing.entries.push(item);
       existing.slots.push(slot);
+      existing.coveredManually = existing.coveredManually || covered;
     } else {
       groups.set(key, {
         reason: item.reason,
         text,
         entries: [item],
         slots: [slot],
+        coveredManually: covered,
       });
     }
   }
@@ -379,5 +384,20 @@ export function groupUncoveredItems(
     text: value.text,
     entries: value.entries,
     slots: value.slots,
+    coveredManually: value.coveredManually,
   }));
+}
+
+/**
+ * Propone un nombre editable para el formulario de artículo manual cuando se abre desde un aviso
+ * de comida no cubierta (#324): quita prefijos técnicos y se queda con la primera frase si hay
+ * notas explicativas detrás.
+ */
+export function suggestManualNameFromUncovered(text: string): string {
+  const cleaned = text
+    .trim()
+    .replace(/^(?:Alimento no encontrado|Receta no encontrada)\s*:\s*/i, '');
+  const sentenceBreak = cleaned.indexOf('. ');
+  const firstSentence = sentenceBreak > 0 ? cleaned.slice(0, sentenceBreak) : cleaned;
+  return firstSentence.replace(/\.+$/, '').trim().slice(0, 200);
 }

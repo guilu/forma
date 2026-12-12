@@ -2001,4 +2001,24 @@ for (const viewport of [TINY, PHONE, DESKTOP]) {
       await expectSinglePageScroller(page);
     });
   });
+
+  test.describe(`manual shopping items (#324) at ${viewport.width}px`, () => {
+    test.use({ viewport });
+
+    test('renders manual items, uncovered shortcut and add modal without overflowing', async ({
+      page,
+    }) => {
+      await gotoApp(page, '/app/shopping-list');
+
+      await expect(page.getByRole('button', { name: 'Añadir artículo' })).toBeVisible();
+      await expect(page.getByText('Añadido a mano')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Añadir a la lista' }).first()).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectSinglePageScroller(page);
+
+      await page.getByRole('button', { name: 'Añadir artículo' }).click();
+      await expect(page.getByRole('dialog', { name: 'Añadir artículo' })).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    });
+  });
 }

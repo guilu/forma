@@ -100,6 +100,8 @@ const ROUTES: readonly Route[] = [
       let coveredItems = 0;
       let stalePriceItems = 0;
       let unavailableItems = 0;
+      let manualFreeTextItems = 0;
+      let manualCatalogItems = 0;
       for (const item of items) {
         expect(isRecord(item), 'each shopping item must be an object').toBe(true);
         const record = item as Record<string, unknown>;
@@ -131,6 +133,7 @@ const ROUTES: readonly Route[] = [
             'priceAgeDays',
             'priceStale',
             'productAvailable',
+            'origin',
           ],
           'ShoppingItem',
         );
@@ -153,6 +156,13 @@ const ROUTES: readonly Route[] = [
           typeof record.productAvailable,
           'ShoppingItem.productAvailable must be a boolean',
         ).toBe('boolean');
+        expect(['PLAN', 'MANUAL'], 'ShoppingItem.origin must be PLAN or MANUAL').toContain(
+          record.origin,
+        );
+        if (record.origin === 'MANUAL') {
+          if (record.productId === null) manualFreeTextItems += 1;
+          else manualCatalogItems += 1;
+        }
         if (record.priceStale === true && record.priceAgeDays !== null) {
           stalePriceItems += 1;
         }
@@ -214,6 +224,14 @@ const ROUTES: readonly Route[] = [
         unavailableItems,
         'at least one fixture item must be marked unavailable (#318)',
       ).toBeGreaterThan(0);
+      expect(
+        manualFreeTextItems,
+        'at least one fixture item must be a free-text manual item (#324)',
+      ).toBeGreaterThan(0);
+      expect(
+        manualCatalogItems,
+        'at least one fixture item must be a catalog-backed manual item (#324)',
+      ).toBeGreaterThan(0);
 
       expect(Array.isArray(list.uncovered), 'ShoppingList.uncovered must be an array').toBe(true);
       const uncovered = list.uncovered as unknown[];
@@ -222,14 +240,22 @@ const ROUTES: readonly Route[] = [
         'at least one uncovered meal must be present in the shopping fixture so the notice UI is exercised',
       ).toBeGreaterThan(0);
       const validReasons = new Set(['INSTRUCTIONS_ONLY', 'INSTRUCTIONS_WITH_ITEMS', 'UNRESOLVED']);
+      let coveredManuallyCount = 0;
+      let uncoveredPendingCount = 0;
       for (const entry of uncovered) {
         expect(isRecord(entry), 'each uncovered entry must be an object').toBe(true);
         const record = entry as Record<string, unknown>;
         expectFields(
           record,
-          ['dayOfWeek', 'mealType', 'mealName', 'reason', 'text'],
+          ['dayOfWeek', 'mealType', 'mealName', 'reason', 'text', 'coveredManually'],
           'ShoppingUncoveredItem',
         );
+        expect(
+          typeof record.coveredManually,
+          'ShoppingUncoveredItem.coveredManually must be a boolean',
+        ).toBe('boolean');
+        if (record.coveredManually === true) coveredManuallyCount += 1;
+        else uncoveredPendingCount += 1;
         expect(
           validReasons.has(String(record.reason)),
           `ShoppingUncoveredItem.reason must be known, got ${String(record.reason)}`,
@@ -237,6 +263,14 @@ const ROUTES: readonly Route[] = [
         expect(typeof record.text, 'ShoppingUncoveredItem.text must be a string').toBe('string');
         expect((record.text as string).trim().length).toBeGreaterThan(0);
       }
+      expect(
+        coveredManuallyCount,
+        'at least one uncovered entry must be coveredManually: true (#324)',
+      ).toBeGreaterThan(0);
+      expect(
+        uncoveredPendingCount,
+        'at least one uncovered entry must be coveredManually: false (#324)',
+      ).toBeGreaterThan(0);
     },
   },
   {
@@ -395,4 +429,14 @@ describe('e2e/apiFixtures.ts contract', () => {
       route.assert(response.body);
     },
   );
+  it('POST /api/v1/shopping/list/items returns 201 with the shopping list shape (#324)', () => {
+    const response = fixtureFor('/api/v1/shopping/list/items', 'POST');
+    expect(response.status).toBe(201);
+    expect(isRecord(response.body)).toBe(true);
+    expectFields(
+      response.body as Record<string, unknown>,
+      ['items', 'budget', 'uncovered'],
+      'POST manual item',
+    );
+  });
 });

@@ -45,9 +45,12 @@ import {
   formatPriceStaleness,
   formatWeekRange,
   groupUncoveredItems,
+  suggestManualNameFromUncovered,
   totalServings,
   unitLabel,
+  type UncoveredGroup,
 } from './shoppingDisplay';
+import { AddShoppingItemModal, type AddManualPrefill } from './AddShoppingItemModal';
 import { PantrySection } from './PantrySection';
 import styles from './ShoppingPage.module.css';
 import { euro } from '../format/measures';
@@ -119,6 +122,10 @@ export function ShoppingPage() {
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [pantryRefreshKey, setPantryRefreshKey] = useState(0);
+  const [addModal, setAddModal] = useState<{
+    readonly open: boolean;
+    readonly prefill?: AddManualPrefill;
+  }>({ open: false });
 
   function toggleExpanded(itemId: string) {
     setExpandedIds((current) => {
@@ -281,13 +288,22 @@ export function ShoppingPage() {
             <div className={styles.weekSelector}>
               <span className={styles.weekLabel}>{formatWeekRange(state.list.weekStartDate)}</span>
             </div>
-            <Button
-              variant="secondary"
-              onClick={() => setConfirmRegenerate(true)}
-              disabled={pendingId !== undefined || regenerating}
-            >
-              Generar nueva lista
-            </Button>
+            <div className={styles.headerButtons}>
+              <Button
+                variant="accent"
+                onClick={() => setAddModal({ open: true })}
+                disabled={pendingId !== undefined || regenerating}
+              >
+                Añadir artículo
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmRegenerate(true)}
+                disabled={pendingId !== undefined || regenerating}
+              >
+                Generar nueva lista
+              </Button>
+            </div>
           </div>
         )}
       </header>
@@ -328,6 +344,26 @@ export function ShoppingPage() {
         uncoveredExpanded,
         setUncoveredExpanded,
         pantryRefreshKey,
+        (group) =>
+          setAddModal({
+            open: true,
+            prefill: {
+              uncoveredText: group.text,
+              suggestedName: suggestManualNameFromUncovered(group.text),
+              suggestedQuantity: group.entries.length,
+            },
+          }),
+      )}
+      {addModal.open && (
+        <AddShoppingItemModal
+          prefill={addModal.prefill}
+          onClose={() => setAddModal({ open: false })}
+          onAdded={(updatedList) => {
+            setState({ status: 'ready', list: updatedList });
+            setAddModal({ open: false });
+            notify.success('Artículo añadido a la lista.');
+          }}
+        />
       )}
       {editingItem && (
         <ProductEditModal
@@ -392,6 +428,7 @@ function renderContent(
   uncoveredExpandedOverride: boolean | null,
   onSetUncoveredExpanded: (expanded: boolean) => void,
   pantryRefreshKey: number,
+  onAddFromUncovered: (group: UncoveredGroup) => void,
 ) {
   if (state.status === 'loading') {
     return <LoadingState message="Cargando tu lista de compra…" />;
@@ -511,23 +548,43 @@ function renderContent(
                       : styles.uncoveredItem
                   }
                 >
-                  <div className={styles.uncoveredMainLine}>
-                    <span className={styles.uncoveredSlot}>
-                      {group.entries.length === 1
-                        ? group.slots[0]
-                        : `${group.entries.length} veces`}
-                    </span>
-                    <span className={styles.uncoveredSep} aria-hidden="true">
-                      ·
-                    </span>
-                    <span className={styles.uncoveredText}>{group.text}</span>
-                    {group.reason === 'UNRESOLVED' && (
-                      <span className={styles.uncoveredBadge}>Sin resolver</span>
-                    )}
+                  <div className={styles.uncoveredRow}>
+                    <div className={styles.uncoveredContent}>
+                      <div className={styles.uncoveredMainLine}>
+                        <span className={styles.uncoveredSlot}>
+                          {group.entries.length === 1
+                            ? group.slots[0]
+                            : `${group.entries.length} veces`}
+                        </span>
+                        <span className={styles.uncoveredSep} aria-hidden="true">
+                          ·
+                        </span>
+                        <span className={styles.uncoveredText}>{group.text}</span>
+                        {group.reason === 'UNRESOLVED' && (
+                          <span className={styles.uncoveredBadge}>Sin resolver</span>
+                        )}
+                      </div>
+                      {group.entries.length > 1 && (
+                        <span className={styles.uncoveredSlots}>{group.slots.join(', ')}</span>
+                      )}
+                    </div>
+                    <div className={styles.uncoveredAction}>
+                      {group.coveredManually ? (
+                        <Badge tone="accent" className={styles.coveredManualBadge}>
+                          Añadido a mano
+                        </Badge>
+                      ) : (
+                        <Button
+                          variant="soft"
+                          className={styles.uncoveredAddButton}
+                          disabled={pendingId !== undefined || regenerating}
+                          onClick={() => onAddFromUncovered(group)}
+                        >
+                          Añadir a la lista
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                  {group.entries.length > 1 && (
-                    <span className={styles.uncoveredSlots}>{group.slots.join(', ')}</span>
-                  )}
                 </li>
               ))}
             </ul>
@@ -614,6 +671,8 @@ function renderContent(
                   const hasUses = uses.length > 0;
                   const isUncalculated = item.quantityCalculated === false;
                   const isUnavailable = item.productAvailable === false;
+                  const isManual = item.origin === 'MANUAL';
+                  const canAdjustQuantity = item.catalogued || isManual;
                   const pantryLabel = formatPantryDeduction(item.pantryDeductedGrams);
                   const priceStalenessLabel = formatPriceStaleness(item);
                   const coverageSummary = hasUses ? formatPlanCoverage(item) : null;
@@ -630,6 +689,11 @@ function renderContent(
                             >
                               {item.productName}
                             </span>
+                            {isManual && (
+                              <Badge tone="neutral" className={styles.manualBadge}>
+                                Manual
+                              </Badge>
+                            )}
                             {isUnavailable && (
                               <Badge tone="danger" className={styles.unavailableBadge}>
                                 No disponible
@@ -694,11 +758,10 @@ function renderContent(
                         </span>
                       </span>
 
-                      {/* Quantity +/- controls (FOR-109/FOR-118): only catalog-backed
-                          products can use the quantity endpoint. Editability is explicit
-                          and independent from price availability. */}
+                      {/* Quantity +/- controls (FOR-109/FOR-118, #324): available for
+                          catalog-backed items and manual entries. */}
                       <span className={styles.quantityStepper}>
-                        {item.catalogued && (
+                        {canAdjustQuantity && (
                           <IconButton
                             size="sm"
                             className={styles.stepperButton}
@@ -710,7 +773,7 @@ function renderContent(
                           </IconButton>
                         )}
                         <span className={styles.quantityValue}>{item.quantity}</span>
-                        {item.catalogued && (
+                        {canAdjustQuantity && (
                           <IconButton
                             size="sm"
                             className={styles.stepperButton}

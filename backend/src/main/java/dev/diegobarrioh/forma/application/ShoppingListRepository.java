@@ -90,4 +90,12 @@ public interface ShoppingListRepository {
 
   /** Removes a single item from the caller's shopping list; returns true if deleted. */
   boolean deleteItem(UUID userId, String itemId);
+
+  /**
+   * Adds a single item (e.g. a manual entry, issue #324) to {@code userId}'s active list, creating
+   * the first active list for {@code weekStartDate} ({@link ShoppingListSource#CATALOG}) when that
+   * owner has none yet.
+   */
+  StoredShoppingListItem addItem(
+      UUID userId, ShoppingListItem item, LocalDate weekStartDate, Instant now);
 }

@@ -15,6 +15,7 @@ import {
   shortDayLabel,
   shortUnitLabel,
   splitProductName,
+  suggestManualNameFromUncovered,
   unitLabel,
 } from './shoppingDisplay';
 
@@ -174,9 +175,30 @@ describe('uncovered meals display helpers (#305)', () => {
     expect(groups).toHaveLength(3);
     expect(groups[0]?.entries).toHaveLength(2);
     expect(groups[0]?.slots).toEqual(['Lun · Merienda', 'Mar · Media mañana']);
+    expect(groups[0]?.coveredManually).toBe(false);
     expect(groups[1]?.slots).toEqual(['Dom · Comida']);
     expect(groups[2]?.reason).toBe('UNRESOLVED');
     expect(groups[2]?.slots).toEqual(['Dom · Cena']);
+  });
+
+  it('propagates coveredManually and suggests concise editable names from uncovered text (#324)', () => {
+    const groups = groupUncoveredItems([
+      {
+        dayOfWeek: 'MONDAY',
+        mealType: 'SNACK',
+        mealName: 'Merienda',
+        reason: 'INSTRUCTIONS_WITH_ITEMS',
+        text: 'Con una pieza de fruta. El Excel no dice cuál.',
+        coveredManually: true,
+      },
+    ]);
+    expect(groups[0]?.coveredManually).toBe(true);
+
+    expect(suggestManualNameFromUncovered('Con una pieza de fruta. El Excel no dice cuál.')).toBe(
+      'Con una pieza de fruta',
+    );
+    expect(suggestManualNameFromUncovered('Alimento no encontrado: mango')).toBe('mango');
+    expect(suggestManualNameFromUncovered('Fruta')).toBe('Fruta');
   });
 });
 

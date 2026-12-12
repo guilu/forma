@@ -197,4 +197,46 @@ class ShoppingBudgetCalculatorTest {
     assertThat(budget.weeklyConsumptionEur()).isEqualByComparingTo("4.98");
     assertThat(budget.consumptionOmittedItems()).isEqualTo(1);
   }
+
+  @Test
+  void manualProductAddsToWeeklyPurchaseOnlyAndFreeTextAddsToNeither() {
+    ShoppingListItem planOats =
+        new ShoppingListItem(
+            "p-oats",
+            1,
+            new BigDecimal("1.60"),
+            false,
+            ShoppingUnit.UD,
+            5,
+            List.of(
+                new ShoppingListItemUse(
+                    DayOfWeek.MONDAY, MealType.BREAKFAST, "Desayuno", null, new BigDecimal("400"))),
+            true,
+            "oats",
+            BigDecimal.ZERO);
+    ShoppingListItem manualCoffee =
+        ShoppingListItem.manualProduct(
+            "p-coffee", null, 2, new BigDecimal("7.00"), ShoppingUnit.UD, null);
+    ShoppingListItem manualPaper =
+        ShoppingListItem.manualText("Papel de cocina", 2, ShoppingUnit.UD, null);
+
+    Map<String, ShoppingBudgetCalculator.ProductPricing> pricing =
+        Map.of(
+            "p-oats",
+                new ShoppingBudgetCalculator.ProductPricing(
+                    new BigDecimal("1.60"), new BigDecimal("800")),
+            "p-coffee",
+                new ShoppingBudgetCalculator.ProductPricing(
+                    new BigDecimal("3.50"), new BigDecimal("250")));
+
+    ShoppingBudget budget =
+        ShoppingBudgetCalculator.budgetWithConsumption(
+            list(planOats, manualCoffee, manualPaper), pricing);
+
+    // Compra de esta semana: 1.60 € (plan) + 2 * 3.50 € (manual con precio) + 0 € (texto libre)
+    assertThat(budget.weeklyEur()).isEqualByComparingTo("8.60");
+    // Coste de lo que comes: solo el plan (400/800 * 1.60 = 0.80 €), sin omitir manuales.
+    assertThat(budget.weeklyConsumptionEur()).isEqualByComparingTo("0.80");
+    assertThat(budget.consumptionOmittedItems()).isZero();
+  }
 }

@@ -31,11 +31,44 @@ const daysAgo = (days: number): string => {
   return date.toISOString();
 };
 
-const priceMeta = (ageDays: number | null, stale: boolean, available = true) => ({
+const priceMeta = (
+  ageDays: number | null,
+  stale: boolean,
+  available = true,
+  origin: 'PLAN' | 'MANUAL' = 'PLAN',
+) => ({
   priceSyncedAt: ageDays === null ? null : daysAgo(ageDays),
   priceAgeDays: ageDays,
   priceStale: stale,
   productAvailable: available,
+  origin,
+});
+
+const manualShoppingItem = (
+  id: string,
+  productName: string,
+  quantity: number,
+  extra: Record<string, unknown> = {},
+) => ({
+  id,
+  productId: null,
+  productName,
+  category: 'OTROS',
+  quantity,
+  catalogued: false,
+  unit: 'UD',
+  servings: null,
+  packageSize: null,
+  estimatedCostEur: null,
+  checked: false,
+  requiredGrams: null,
+  quantityCalculated: true,
+  foodId: null,
+  pantryDeductedGrams: 0,
+  coveredByPantry: false,
+  uses: [],
+  ...priceMeta(null, false, true, 'MANUAL'),
+  ...extra,
 });
 
 const STORES = [
@@ -1166,19 +1199,32 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
             },
           ],
         },
+        // Artículos manuales (#324): texto libre sin precio («Fruta ×7», cubre el aviso de fruta)
+        // y producto de tienda con precio (suma a la compra semanal sin tocar «coste de lo que comes»).
+        manualShoppingItem('s10', 'Fruta', 7),
+        manualShoppingItem('s11', 'Aceite de oliva virgen extra Hacendado', 1, {
+          productId: 'p11',
+          category: 'GRASAS_Y_ACEITES',
+          catalogued: true,
+          packageSize: 'Botella 1 L',
+          unitPriceEur: 4.8,
+          estimatedCostEur: 4.8,
+          foodId: 'olive-oil',
+          ...priceMeta(2, false, true, 'MANUAL'),
+        }),
       ],
-      // Compra de esta semana: 24.43 € (whey cubierto aporta 0 €); coste de lo que comes:
-      // suma proporcional por gramo de los 8 artículos convertibles (omite boniato sin envase).
+      // Compra de esta semana: 24.43 € (plan) + 4.80 € (manual con precio) = 29.23 €;
+      // coste de lo que comes: 21.85 € (los manuales no alteran el coste del plan).
       budget: {
-        weeklyEur: 24.43,
-        monthlyEur: 105.78,
+        weeklyEur: 29.23,
+        monthlyEur: 126.57,
         weeklyThresholdEur: 120,
         overThreshold: false,
         weeklyConsumptionEur: 21.85,
         consumptionOmittedItems: 1,
       },
-      // Comidas del plan no cubiertas por la lista (#305): una entrada por comida,
-      // reflejando las 7 piezas de fruta y la comida/cena del domingo del plan activo.
+      // Comidas del plan no cubiertas por la lista (#305, #324): las 7 piezas de fruta aparecen
+      // marcadas como «añadido a mano» por «Fruta ×7»; domingo sigue con el atajo «Añadir a la lista».
       uncovered: [
         ...FRUIT_MEALS.map(([dayOfWeek, mealType, mealName]) => ({
           dayOfWeek,
@@ -1186,6 +1232,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           mealName,
           reason: 'INSTRUCTIONS_WITH_ITEMS',
           text: FRUIT_TEXT,
+          coveredManually: true,
         })),
         {
           dayOfWeek: 'SUNDAY',
@@ -1193,6 +1240,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           mealName: 'Comida',
           reason: 'INSTRUCTIONS_ONLY',
           text: 'Comida libre controlada: una proteína, un carbohidrato y una verdura.',
+          coveredManually: false,
         },
         {
           dayOfWeek: 'SUNDAY',
@@ -1200,6 +1248,7 @@ const FIXTURES: ReadonlyArray<readonly [string, unknown]> = [
           mealName: 'Cena',
           reason: 'INSTRUCTIONS_WITH_ITEMS',
           text: 'Pescado o huevos, a elegir. El Excel ofrece las dos y no elige.',
+          coveredManually: false,
         },
       ],
     },
@@ -1506,6 +1555,11 @@ export function fixtureFor(pathname: string, method = 'GET'): FixtureResponse {
   // A2 (D5): restarting the plan cycle returns 204 No Content.
   if (pathname === '/api/v1/training/plan/restart') {
     return { status: 204, body: {} };
+  }
+
+  if (pathname === '/api/v1/shopping/list/items' && method === 'POST') {
+    const listMatch = FIXTURES.find(([fixturePath]) => fixturePath === '/api/v1/shopping/list');
+    return { status: 201, body: listMatch ? listMatch[1] : {} };
   }
 
   if (/^\/api\/v1\/shopping\/list\/items\/[^/]+$/.test(pathname) && method === 'DELETE') {

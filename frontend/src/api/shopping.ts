@@ -18,20 +18,25 @@ export interface ShoppingItemUse {
 export type ShoppingUncoveredReason =
   'INSTRUCTIONS_ONLY' | 'INSTRUCTIONS_WITH_ITEMS' | 'UNRESOLVED';
 
-/** Una comida o línea del plan que esta lista de la compra no cubre (#305). */
+/** Una comida o línea del plan que esta lista de la compra no cubre (#305, #324). */
 export interface ShoppingUncoveredItem {
   readonly dayOfWeek: string;
   readonly mealType: string;
   readonly mealName: string;
   readonly reason: ShoppingUncoveredReason;
   readonly text: string;
+  /** Verdadero cuando un artículo manual de la lista cubre este aviso (#324). */
+  readonly coveredManually?: boolean;
 }
+
+/** Origen de un artículo en la lista de la compra (#324). */
+export type ShoppingItemOrigin = 'PLAN' | 'MANUAL';
 
 /** One checklist item. */
 export interface ShoppingItem {
   readonly id: string;
-  /** The FOR-36 product id (FOR-106) — resolves product edits by id, not by name. */
-  readonly productId: string;
+  /** The FOR-36 product id (FOR-106), or `null` for free-text manual items (#324). */
+  readonly productId: string | null;
   readonly productName: string;
   /** Resolved product category (FOR-106); `OTROS` when the product has none. */
   readonly category: string;
@@ -82,6 +87,18 @@ export interface ShoppingItem {
   readonly priceStale?: boolean;
   /** Falso cuando el producto del catálogo ya no está disponible en la tienda (#318). */
   readonly productAvailable?: boolean;
+  /** Origen del artículo: generado desde el plan/catálogo (`PLAN`) o añadido a mano (`MANUAL`, #324). */
+  readonly origin?: ShoppingItemOrigin;
+}
+
+/** Payload para añadir un artículo manual a la lista activa (#324). */
+export interface AddManualShoppingItemInput {
+  readonly storeProductId?: string;
+  readonly foodId?: string;
+  readonly name?: string;
+  readonly quantity: number;
+  readonly unit?: string;
+  readonly uncoveredText?: string;
 }
 
 /** Weekly + monthly budget, separating weekly purchase from real weekly plan consumption (#307). */
@@ -212,6 +229,18 @@ export function setItemChecked(
  */
 export function regenerateShoppingList(client: ApiClient = apiClient): Promise<ShoppingList> {
   return client.request<ShoppingList>('/api/v1/shopping/list/regenerate', { method: 'POST' });
+}
+
+/** Adds a manual item (store product, catalog food, or free text) to the active list (#324). */
+export function addManualShoppingItem(
+  input: AddManualShoppingItemInput,
+  client: ApiClient = apiClient,
+): Promise<ShoppingList> {
+  return client.request<ShoppingList>('/api/v1/shopping/list/items', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
 }
 
 /** Edits an item's quantity (FOR-109); the backend recalculates {@link QuantityResult.estimatedCostEur}. */
