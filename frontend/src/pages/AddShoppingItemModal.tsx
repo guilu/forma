@@ -127,7 +127,7 @@ export function AddShoppingItemModal({ prefill, onClose, onAdded }: AddShoppingI
     let active = true;
     setCatalogLoading(true);
     setCatalogError(false);
-    Promise.all([listStoreProducts().catch(() => null), listFoods().catch(() => null)]).then(
+    void Promise.all([listStoreProducts().catch(() => null), listFoods().catch(() => null)]).then(
       ([loadedProducts, loadedFoods]) => {
         if (!active) return;
         if (loadedProducts === null && loadedFoods === null) {
