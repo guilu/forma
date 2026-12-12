@@ -23,6 +23,20 @@ public interface MealLogRepository {
    */
   List<StoredMealLogEntry> findByOwnerAndDate(UUID userId, LocalDate date);
 
+  /**
+   * {@code userId}'s logged entries across {@code [fromInclusive, toExclusive)}, ordered by date
+   * and log order (issue #325). Default iterates day by day over {@link #findByOwnerAndDate} so
+   * test doubles keep working; {@code JdbcMealLogRepository} overrides with a single range query.
+   */
+  default List<StoredMealLogEntry> findByOwnerAndDateRange(
+      UUID userId, LocalDate fromInclusive, LocalDate toExclusive) {
+    List<StoredMealLogEntry> out = new java.util.ArrayList<>();
+    for (LocalDate day = fromInclusive; day.isBefore(toExclusive); day = day.plusDays(1)) {
+      out.addAll(findByOwnerAndDate(userId, day));
+    }
+    return out;
+  }
+
   /** Persists a new entry for {@code userId}, generating and returning its id. */
   StoredMealLogEntry save(UUID userId, MealLogEntry entry);
 

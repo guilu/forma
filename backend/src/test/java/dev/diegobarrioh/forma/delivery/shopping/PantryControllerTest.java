@@ -17,6 +17,7 @@ import dev.diegobarrioh.forma.application.NotFoundException;
 import dev.diegobarrioh.forma.application.PantryItemView;
 import dev.diegobarrioh.forma.application.PantryService;
 import dev.diegobarrioh.forma.application.ValidationException;
+import dev.diegobarrioh.forma.domain.PantryConsumptionSource;
 import dev.diegobarrioh.forma.domain.PantryItemSource;
 import dev.diegobarrioh.forma.support.WebMvcAuthTestConfig;
 import java.math.BigDecimal;
@@ -54,6 +55,7 @@ class PantryControllerTest {
                     false,
                     null,
                     PantryItemSource.AUTO,
+                    PantryConsumptionSource.DIARY,
                     null,
                     true)));
 
@@ -70,6 +72,7 @@ class PantryControllerTest {
         .andExpect(jsonPath("$[0].expiringSoon").value(false))
         .andExpect(jsonPath("$[0].daysUntilExpiry").value(nullValue()))
         .andExpect(jsonPath("$[0].source").value("AUTO"))
+        .andExpect(jsonPath("$[0].consumptionSource").value("DIARY"))
         .andExpect(jsonPath("$[0].nonPerishable").value(true))
         .andExpect(content().string(containsString("\"expiresOn\":null")))
         .andExpect(content().string(containsString("\"daysUntilExpiry\":null")))
@@ -142,7 +145,9 @@ class PantryControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.foodId").value("oats"))
         .andExpect(jsonPath("$.grams").value(600.0))
-        .andExpect(jsonPath("$.source").value("MANUAL"));
+        .andExpect(jsonPath("$.source").value("MANUAL"))
+        .andExpect(jsonPath("$.consumptionSource").value(nullValue()))
+        .andExpect(content().string(containsString("\"consumptionSource\":null")));
 
     mockMvc
         .perform(

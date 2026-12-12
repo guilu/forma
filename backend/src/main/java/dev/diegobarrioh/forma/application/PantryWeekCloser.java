@@ -1,5 +1,6 @@
 package dev.diegobarrioh.forma.application;
 
+import dev.diegobarrioh.forma.domain.DiaryFoodConsumption;
 import dev.diegobarrioh.forma.domain.FoodShelfLife;
 import dev.diegobarrioh.forma.domain.GroceryQuantityCalculator;
 import dev.diegobarrioh.forma.domain.PantryCalculator;
@@ -13,6 +14,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -23,12 +25,13 @@ import org.springframework.stereotype.Component;
 
 /**
  * Cierra la semana anterior de una lista de plan y actualiza la despensa con los sobrantes (issues
- * #307, #321 y #323).
+ * #307, #321, #323 y #325).
  *
- * <p>Orquesta la persistencia sobre {@link PantryRepository} delegando las reglas puras de arrastre
- * y caducidad en {@link PantryCalculator}. Solo actúa cuando la lista anterior proviene de un plan
- * y pertenece a una semana estrictamente anterior a {@code nextWeekStartDate}, manteniendo la
- * idempotencia al regenerar dentro de la misma semana. Para existencias {@link
+ * <p>Orquesta la persistencia sobre {@link PantryRepository} y consulta el consumo real del diario
+ * a través del puerto {@link DiaryFoodConsumptionSource}, delegando las reglas puras de arrastre,
+ * diario/plan y caducidad en {@link PantryCalculator}. Solo actúa cuando la lista anterior proviene
+ * de un plan y pertenece a una semana estrictamente anterior a {@code nextWeekStartDate},
+ * manteniendo la idempotencia al regenerar dentro de la misma semana. Para existencias {@link
  * PantryItemSource#MANUAL}, interpreta {@code pantry_item.updated_at} en la zona horaria del {@link
  * Clock} de la aplicación como la fecha en que el usuario contó lo que había.
  */
@@ -52,16 +55,26 @@ public class PantryWeekCloser {
 
   private final PantryRepository pantryRepository;
   private final Clock clock;
+  private final DiaryFoodConsumptionSource diaryConsumptionSource;
 
   @Autowired
-  public PantryWeekCloser(PantryRepository pantryRepository, Clock clock) {
+  public PantryWeekCloser(
+      PantryRepository pantryRepository,
+      Clock clock,
+      DiaryFoodConsumptionSource diaryConsumptionSource) {
     this.pantryRepository =
         Objects.requireNonNull(pantryRepository, "pantryRepository must not be null");
     this.clock = Objects.requireNonNull(clock, "clock must not be null");
+    this.diaryConsumptionSource =
+        Objects.requireNonNull(diaryConsumptionSource, "diaryConsumptionSource must not be null");
+  }
+
+  public PantryWeekCloser(PantryRepository pantryRepository, Clock clock) {
+    this(pantryRepository, clock, DiaryFoodConsumptionSource.EMPTY);
   }
 
   public PantryWeekCloser(PantryRepository pantryRepository) {
-    this(pantryRepository, Clock.systemDefaultZone());
+    this(pantryRepository, Clock.systemDefaultZone(), DiaryFoodConsumptionSource.EMPTY);
   }
 
   /**
@@ -80,6 +93,9 @@ public class PantryWeekCloser {
       return;
     }
     Catalog resolvedCatalog = catalog == null ? Catalog.EMPTY : catalog;
+    DiaryFoodConsumption diary =
+        diaryConsumptionSource.consumptionBetween(
+            userId, previous.weekStartDate(), nextWeekStartDate);
     Map<String, StoredPantryItem> existingPantry = pantryByFood(userId);
     Set<String> processedFoods = new HashSet<>();
 
@@ -92,11 +108,22 @@ public class PantryWeekCloser {
               nextWeekStartDate,
               now,
               existingPantry,
-              resolvedCatalog);
+              resolvedCatalog,
+              diary);
       if (processed != null) {
         processedFoods.add(processed);
       }
     }
+
+    closeUnlistedPantryConsumedInDiary(
+        userId,
+        previous.weekStartDate(),
+        nextWeekStartDate,
+        now,
+        existingPantry,
+        processedFoods,
+        resolvedCatalog,
+        diary);
 
     deleteExpiredUnprocessed(userId, existingPantry, processedFoods, nextWeekStartDate);
   }
@@ -108,7 +135,8 @@ public class PantryWeekCloser {
       LocalDate nextWeekStartDate,
       Instant now,
       Map<String, StoredPantryItem> existingPantry,
-      Catalog catalog) {
+      Catalog catalog,
+      DiaryFoodConsumption diary) {
     if (item.isManual()) {
       return null;
     }
@@ -136,10 +164,7 @@ public class PantryWeekCloser {
     FoodShelfLife shelfLife = food == null ? FoodShelfLife.unknown() : food.shelfLife();
     StoredPantryItem existingStored = existingPantry.get(foodId);
     PantryItem existing = existingStored == null ? null : existingStored.item();
-    LocalDate manualCountedOn =
-        existing != null && existing.source() == PantryItemSource.MANUAL
-            ? LocalDate.ofInstant(existingStored.updatedAt(), clock.getZone())
-            : null;
+    LocalDate manualCountedOn = manualCountedOn(existingStored);
     if (manualCountedOn != null && !manualCountedOn.isBefore(nextWeekStartDate)) {
       // Corrección manual hecha ya en la semana nueva (o después): no pertenece a la semana que
       // se cierra y se conserva intacta, incluida su fecha de recuento.
@@ -160,14 +185,85 @@ public class PantryWeekCloser {
                 manualCountedOn,
                 shelfLife,
                 closedWeekStartDate,
-                nextWeekStartDate));
+                nextWeekStartDate,
+                diary));
 
+    applyOutcome(userId, foodId, existing, next, now);
+    return foodId;
+  }
+
+  /**
+   * Descuenta el consumo fuera del plan registrado en el diario sobre alimentos que estaban en la
+   * despensa aunque no figuraran en la lista cerrada de la semana anterior (issue #325).
+   */
+  private void closeUnlistedPantryConsumedInDiary(
+      UUID userId,
+      LocalDate closedWeekStartDate,
+      LocalDate nextWeekStartDate,
+      Instant now,
+      Map<String, StoredPantryItem> existingPantry,
+      Set<String> processedFoods,
+      Catalog catalog,
+      DiaryFoodConsumption diary) {
+    if (diary.isEmpty()) {
+      return;
+    }
+    for (Map.Entry<String, StoredPantryItem> entry : existingPantry.entrySet()) {
+      String foodId = entry.getKey();
+      if (processedFoods.contains(foodId)) {
+        continue;
+      }
+      StoredPantryItem stored = entry.getValue();
+      LocalDate manualCountedOn = manualCountedOn(stored);
+      if (manualCountedOn != null && !manualCountedOn.isBefore(nextWeekStartDate)) {
+        continue;
+      }
+      LocalDate effectiveStart =
+          manualCountedOn != null && !manualCountedOn.isBefore(closedWeekStartDate)
+              ? manualCountedOn
+              : closedWeekStartDate;
+      if (!diary.hasConsumptionForFoodBetween(foodId, effectiveStart, nextWeekStartDate)) {
+        continue;
+      }
+
+      CatalogFood food = catalog.foodsById().get(foodId);
+      FoodShelfLife shelfLife = food == null ? FoodShelfLife.unknown() : food.shelfLife();
+      Optional<PantryItem> next =
+          PantryCalculator.carryoverOnWeekClose(
+              new PantryCalculator.WeekItemClosure(
+                  foodId,
+                  BigDecimal.ZERO,
+                  List.of(),
+                  0,
+                  false,
+                  false,
+                  Optional.empty(),
+                  stored.item(),
+                  manualCountedOn,
+                  shelfLife,
+                  closedWeekStartDate,
+                  nextWeekStartDate,
+                  diary));
+
+      applyOutcome(userId, foodId, stored.item(), next, now);
+      processedFoods.add(foodId);
+    }
+  }
+
+  private LocalDate manualCountedOn(StoredPantryItem stored) {
+    if (stored == null || stored.item().source() != PantryItemSource.MANUAL) {
+      return null;
+    }
+    return LocalDate.ofInstant(stored.updatedAt(), clock.getZone());
+  }
+
+  private void applyOutcome(
+      UUID userId, String foodId, PantryItem existing, Optional<PantryItem> next, Instant now) {
     if (next.isPresent()) {
       pantryRepository.upsert(userId, next.get(), now);
     } else if (existing != null) {
       pantryRepository.deleteByOwnerAndFood(userId, foodId);
     }
-    return foodId;
   }
 
   /**

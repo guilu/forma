@@ -20,7 +20,8 @@ public record PantryItem(
     BigDecimal grams,
     LocalDate addedOn,
     LocalDate expiresOn,
-    PantryItemSource source) {
+    PantryItemSource source,
+    PantryConsumptionSource consumptionSource) {
 
   /** Ventana por defecto en días para avisar de existencias próximas a caducar (issue #326). */
   public static final int DEFAULT_EXPIRING_SOON_DAYS = 3;
@@ -41,6 +42,18 @@ public record PantryItem(
           "expiresOn (" + expiresOn + ") must not be before addedOn (" + addedOn + ")");
     }
     Objects.requireNonNull(source, "source must not be null");
+    if (source == PantryItemSource.MANUAL && consumptionSource != null) {
+      throw new IllegalArgumentException("consumptionSource must be null for MANUAL pantry items");
+    }
+  }
+
+  public PantryItem(
+      String foodId,
+      BigDecimal grams,
+      LocalDate addedOn,
+      LocalDate expiresOn,
+      PantryItemSource source) {
+    this(foodId, grams, addedOn, expiresOn, source, null);
   }
 
   /** Indica si la existencia está caducada en {@code referenceDate}. */

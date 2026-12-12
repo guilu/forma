@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.diegobarrioh.forma.application.PantryRepository;
 import dev.diegobarrioh.forma.application.StoredPantryItem;
 import dev.diegobarrioh.forma.bootstrap.LegacyUserBootstrap;
+import dev.diegobarrioh.forma.domain.PantryConsumptionSource;
 import dev.diegobarrioh.forma.domain.PantryItem;
 import dev.diegobarrioh.forma.domain.PantryItemSource;
 import java.math.BigDecimal;
@@ -50,9 +51,11 @@ class JdbcPantryRepositoryTest {
             new BigDecimal("810.0"),
             LocalDate.of(2026, 7, 6),
             null,
-            PantryItemSource.AUTO);
+            PantryItemSource.AUTO,
+            PantryConsumptionSource.DIARY);
     StoredPantryItem inserted = repository.upsert(USER_A, autoWhey, T1);
     assertThat(inserted.item()).isEqualTo(autoWhey);
+    assertThat(inserted.item().consumptionSource()).isEqualTo(PantryConsumptionSource.DIARY);
 
     // El otro usuario no ve la despensa de USER_A y tiene la suya propia.
     assertThat(repository.findAllByOwner(userB)).isEmpty();
@@ -79,6 +82,7 @@ class JdbcPantryRepositoryTest {
     StoredPantryItem updated = repository.upsert(USER_A, manualWhey, T2);
     assertThat(updated.id()).isEqualTo(inserted.id());
     assertThat(updated.item()).isEqualTo(manualWhey);
+    assertThat(updated.item().consumptionSource()).isNull();
 
     // Borrar solo afecta al propietario.
     assertThat(repository.deleteByOwnerAndFood(USER_A, "fresh-cheese")).isFalse();

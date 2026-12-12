@@ -12,6 +12,7 @@ import dev.diegobarrioh.forma.domain.UserProfile;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,7 +38,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class NutritionPlanReader
-    implements PlannedDaySource, PlannedMealOwnership, PlannedWeekSource {
+    implements PlannedDaySource, PlannedMealOwnership, PlannedWeekSource, PlannedMealLookup {
 
   private final NutritionPlanService plans;
   private final FoodCatalogService foods;
@@ -212,6 +213,22 @@ public class NutritionPlanReader
   @Override
   public boolean ownsPlannedMeal(UUID userId, UUID plannedMealId) {
     return plans.ownsPlannedMeal(userId, plannedMealId);
+  }
+
+  @Override
+  public Map<UUID, ResolvedMeal> resolvePlannedMeals(UUID userId, Set<UUID> plannedMealIds) {
+    if (plannedMealIds == null || plannedMealIds.isEmpty()) {
+      return Map.of();
+    }
+    Map<UUID, PlanMeal> mealsById = plans.findMealsByOwnerAndIds(userId, plannedMealIds);
+    if (mealsById.isEmpty()) {
+      return Map.of();
+    }
+    ResolutionContext ctx =
+        ResolutionContext.forMeals(mealsById.values(), foods, servings, recipes, profiles);
+    Map<UUID, ResolvedMeal> resolved = new HashMap<>(mealsById.size());
+    mealsById.forEach((id, meal) -> resolved.put(id, resolve(meal, ctx)));
+    return resolved;
   }
 
   /**
@@ -476,13 +493,21 @@ public class NutritionPlanReader
         FoodServingRepository servingRepository,
         RecipeService recipeService,
         UserProfileService profileService) {
+      List<PlanMeal> meals = days.stream().flatMap(day -> day.meals().stream()).toList();
+      return forMeals(meals, foodService, servingRepository, recipeService, profileService);
+    }
+
+    static ResolutionContext forMeals(
+        Collection<PlanMeal> meals,
+        FoodCatalogService foodService,
+        FoodServingRepository servingRepository,
+        RecipeService recipeService,
+        UserProfileService profileService) {
       Set<String> servingIds = new HashSet<>();
-      for (PlanDay day : days) {
-        for (PlanMeal meal : day.meals()) {
-          for (PlanItem item : meal.items()) {
-            if (!item.isRecipe() && item.servingId() != null) {
-              servingIds.add(item.servingId());
-            }
+      for (PlanMeal meal : meals) {
+        for (PlanItem item : meal.items()) {
+          if (!item.isRecipe() && item.servingId() != null) {
+            servingIds.add(item.servingId());
           }
         }
       }

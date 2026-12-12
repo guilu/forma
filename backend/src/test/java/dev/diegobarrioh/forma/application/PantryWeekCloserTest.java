@@ -6,7 +6,9 @@ import static dev.diegobarrioh.forma.application.ShoppingListServiceTestBuilder.
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.diegobarrioh.forma.application.PantryWeekCloser.Catalog;
+import dev.diegobarrioh.forma.domain.DiaryFoodConsumption;
 import dev.diegobarrioh.forma.domain.MealType;
+import dev.diegobarrioh.forma.domain.PantryConsumptionSource;
 import dev.diegobarrioh.forma.domain.PantryItem;
 import dev.diegobarrioh.forma.domain.PantryItemSource;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
@@ -182,6 +184,61 @@ class PantryWeekCloserTest {
     StoredPantryItem stored = pantry.findByOwnerAndFood(USER_ID, "whey").orElseThrow();
     assertThat(stored.item()).isEqualTo(freshManual);
     assertThat(stored.updatedAt()).isEqualTo(mondayMorning);
+  }
+
+  @Test
+  void usesDiaryConsumptionForLoggedDaysOutOfPlanPantryFoodsAndIgnoresManualShoppingItems() {
+    // Arroz solo en despensa (no en el plan de semana 1): 500 g disponibles.
+    pantry.upsert(
+        USER_ID,
+        new PantryItem(
+            "rice", new BigDecimal("500.0"), WEEK_1.minusWeeks(1), null, PantryItemSource.AUTO),
+        NOW);
+
+    // Pollo en el plan: 150 g lunes + 150 g jueves (envase 500 g, caducidad 10 d).
+    // Artículo MANUAL de pollo en la lista no debe interferir ni contar como consumo.
+    List<ShoppingListItemUse> chickenUses =
+        List.of(
+            new ShoppingListItemUse(
+                DayOfWeek.MONDAY, MealType.LUNCH, "Comida", null, new BigDecimal("150")),
+            new ShoppingListItemUse(
+                DayOfWeek.THURSDAY, MealType.DINNER, "Cena", null, new BigDecimal("150")));
+    StoredShoppingListItem manualChicken =
+        new StoredShoppingListItem(
+            "manual-1",
+            ShoppingListItem.manualProduct(
+                "sp-chicken", "chicken", 2, BigDecimal.TEN, ShoppingUnit.UD, null));
+    ActiveShoppingList week1 =
+        planList(
+            WEEK_1,
+            List.of(checkedItemWithUses("chicken", "sp-chicken", 1, chickenUses), manualChicken));
+
+    Catalog catalog =
+        new Catalog(
+            Map.of(
+                "chicken", catalogFood("chicken", null, 10, false),
+                "rice", catalogFood("rice", null, null, true)),
+            Map.of(),
+            Map.of("sp-chicken", storeProduct("sp-chicken", "chicken", "500", "G", "5.00", true)));
+
+    // Lunes: comió 150 g pollo; miércoles: 200 g arroz fuera del plan; jueves: registrado sin
+    // pollo (cena saltada).
+    DiaryFoodConsumption diary =
+        DiaryFoodConsumption.builder()
+            .addConsumption(WEEK_1, "chicken", new BigDecimal("150"))
+            .addConsumption(WEEK_1.plusDays(2), "rice", new BigDecimal("200"))
+            .recordLoggedDate(WEEK_1.plusDays(3))
+            .build();
+    PantryWeekCloser diaryCloser =
+        new PantryWeekCloser(pantry, Clock.fixed(NOW, ZoneOffset.UTC), (owner, from, to) -> diary);
+
+    diaryCloser.closeIfNeeded(USER_ID, week1, WEEK_2, NOW, catalog);
+
+    Map<String, PantryItem> result = pantry.itemsByFood();
+    assertThat(result.get("chicken").grams()).isEqualByComparingTo("350.0");
+    assertThat(result.get("chicken").consumptionSource()).isEqualTo(PantryConsumptionSource.DIARY);
+    assertThat(result.get("rice").grams()).isEqualByComparingTo("300.0");
+    assertThat(result.get("rice").consumptionSource()).isEqualTo(PantryConsumptionSource.DIARY);
   }
 
   private static Catalog wheyCatalog() {

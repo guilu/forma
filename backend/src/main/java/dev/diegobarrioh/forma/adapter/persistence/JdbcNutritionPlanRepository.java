@@ -29,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -221,6 +222,61 @@ public class JdbcNutritionPlanRepository implements NutritionPlanRepository {
             plannedMealId,
             userId);
     return found != null && found > 0;
+  }
+
+  @Override
+  public Map<UUID, PlanMeal> findMealsByOwnerAndIds(UUID userId, Set<UUID> mealIds) {
+    if (mealIds == null || mealIds.isEmpty()) {
+      return Map.of();
+    }
+    List<UUID> ids = List.copyOf(mealIds);
+    String placeholders = String.join(", ", ids.stream().map(id -> "?").toList());
+    Object[] mealArgs = new Object[ids.size() + 1];
+    mealArgs[0] = userId;
+    for (int i = 0; i < ids.size(); i++) {
+      mealArgs[i + 1] = ids.get(i);
+    }
+
+    List<MealRow> mealRows =
+        jdbcTemplate.query(
+            "SELECT m.id, m.nutrition_plan_day_id, m.meal_type, m.name, m.sort_order,"
+                + " m.scheduled_time, m.target_kcal, m.target_protein_g, m.target_carbs_g,"
+                + " m.target_fat_g, m.instructions, m.optional"
+                + " FROM nutrition_plan_meal m"
+                + " JOIN nutrition_plan_day d ON m.nutrition_plan_day_id = d.id"
+                + " JOIN nutrition_plan p ON d.nutrition_plan_id = p.id"
+                + " WHERE p.user_id = ? AND m.id IN ("
+                + placeholders
+                + ")",
+            (rs, rowNum) -> new MealRow(uuid(rs, "id"), uuid(rs, "nutrition_plan_day_id"), rs),
+            mealArgs);
+    if (mealRows.isEmpty()) {
+      return Map.of();
+    }
+
+    List<UUID> foundIds = mealRows.stream().map(MealRow::id).toList();
+    String foundPlaceholders = String.join(", ", foundIds.stream().map(id -> "?").toList());
+    Map<UUID, List<PlanItem>> itemsByMeal = new LinkedHashMap<>();
+    jdbcTemplate
+        .query(
+            "SELECT i.nutrition_plan_meal_id, i.id, i.food_id, i.recipe_id, i.serving_id,"
+                + " i.amount, i.sort_order, i.preparation_notes, i.optional"
+                + " FROM nutrition_plan_meal_item i WHERE i.nutrition_plan_meal_id IN ("
+                + foundPlaceholders
+                + ") ORDER BY i.sort_order",
+            (rs, rowNum) -> Map.entry(uuid(rs, "nutrition_plan_meal_id"), item(rs)),
+            foundIds.toArray())
+        .forEach(
+            entry ->
+                itemsByMeal
+                    .computeIfAbsent(entry.getKey(), key -> new ArrayList<>())
+                    .add(entry.getValue()));
+
+    Map<UUID, PlanMeal> result = new LinkedHashMap<>(mealRows.size());
+    for (MealRow row : mealRows) {
+      result.put(row.id(), row.toMeal(itemsByMeal.getOrDefault(row.id(), List.of())));
+    }
+    return result;
   }
 
   private void deleteStructure(UUID planId) {

@@ -80,6 +80,24 @@ public class JdbcMealLogRepository implements MealLogRepository {
   }
 
   @Override
+  public List<StoredMealLogEntry> findByOwnerAndDateRange(
+      UUID userId, LocalDate fromInclusive, LocalDate toExclusive) {
+    if (!fromInclusive.isBefore(toExclusive)) {
+      return List.of();
+    }
+    return jdbcTemplate.query(
+        "SELECT id, log_date, meal_type, food_item_id, name, kcal, protein_g, carbs_g, fat_g,"
+            + " fiber_g, sugars_g, sodium_mg, saturated_fat_g, nutrition_plan_meal_id, quantity_g"
+            + " FROM meal_log_entry"
+            + " WHERE user_id = ? AND log_date >= ? AND log_date < ?"
+            + " ORDER BY log_date, logged_at, id",
+        ROW_MAPPER,
+        userId,
+        Date.valueOf(fromInclusive),
+        Date.valueOf(toExclusive));
+  }
+
+  @Override
   public StoredMealLogEntry save(UUID userId, MealLogEntry entry) {
     UUID id = UUID.randomUUID();
     jdbcTemplate.update(

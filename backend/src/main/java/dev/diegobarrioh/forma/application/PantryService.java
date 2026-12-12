@@ -155,6 +155,7 @@ public class PantryService {
         item.isExpiringSoonOn(referenceDate, expiringSoonDays),
         daysUntilExpiry.isPresent() ? daysUntilExpiry.getAsInt() : null,
         item.source(),
+        item.consumptionSource(),
         shelfLifeDays,
         nonPerishable);
   }

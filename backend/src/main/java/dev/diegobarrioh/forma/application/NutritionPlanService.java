@@ -3,7 +3,9 @@ package dev.diegobarrioh.forma.application;
 import dev.diegobarrioh.forma.domain.PlanStatus;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -148,6 +150,11 @@ public class NutritionPlanService {
   /** Whether a planned meal sits under one of this user's plans (V55). */
   public boolean ownsPlannedMeal(UUID userId, UUID plannedMealId) {
     return repository.ownsPlannedMeal(userId, plannedMealId);
+  }
+
+  /** Loads the planned meals owned by {@code userId} matching {@code mealIds} (issue #325). */
+  public Map<UUID, PlanMeal> findMealsByOwnerAndIds(UUID userId, Set<UUID> mealIds) {
+    return repository.findMealsByOwnerAndIds(userId, mealIds);
   }
 
   /**

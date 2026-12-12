@@ -2,6 +2,7 @@ package dev.diegobarrioh.forma.adapter.persistence;
 
 import dev.diegobarrioh.forma.application.PantryRepository;
 import dev.diegobarrioh.forma.application.StoredPantryItem;
+import dev.diegobarrioh.forma.domain.PantryConsumptionSource;
 import dev.diegobarrioh.forma.domain.PantryItem;
 import dev.diegobarrioh.forma.domain.PantryItemSource;
 import java.time.Instant;
@@ -24,19 +25,24 @@ import org.springframework.stereotype.Repository;
 public class JdbcPantryRepository implements PantryRepository {
 
   private static final String COLUMNS =
-      "id, food_id, grams, added_on, expires_on, source, updated_at";
+      "id, food_id, grams, added_on, expires_on, source, consumption_source, updated_at";
 
   private static final RowMapper<StoredPantryItem> ROW_MAPPER =
-      (rs, rowNum) ->
-          new StoredPantryItem(
-              rs.getString("id"),
-              new PantryItem(
-                  rs.getString("food_id"),
-                  rs.getBigDecimal("grams"),
-                  rs.getObject("added_on", LocalDate.class),
-                  rs.getObject("expires_on", LocalDate.class),
-                  PantryItemSource.valueOf(rs.getString("source"))),
-              rs.getObject("updated_at", OffsetDateTime.class).toInstant());
+      (rs, rowNum) -> {
+        String consumptionSource = rs.getString("consumption_source");
+        return new StoredPantryItem(
+            rs.getString("id"),
+            new PantryItem(
+                rs.getString("food_id"),
+                rs.getBigDecimal("grams"),
+                rs.getObject("added_on", LocalDate.class),
+                rs.getObject("expires_on", LocalDate.class),
+                PantryItemSource.valueOf(rs.getString("source")),
+                consumptionSource == null
+                    ? null
+                    : PantryConsumptionSource.valueOf(consumptionSource)),
+            rs.getObject("updated_at", OffsetDateTime.class).toInstant());
+      };
 
   private final JdbcTemplate jdbcTemplate;
 
@@ -66,14 +72,17 @@ public class JdbcPantryRepository implements PantryRepository {
   @Override
   public StoredPantryItem upsert(UUID userId, PantryItem item, Instant updatedAt) {
     OffsetDateTime stamped = OffsetDateTime.ofInstant(updatedAt, ZoneOffset.UTC);
+    String consumptionSource =
+        item.consumptionSource() == null ? null : item.consumptionSource().name();
     int updated =
         jdbcTemplate.update(
             "UPDATE pantry_item SET grams = ?, added_on = ?, expires_on = ?, source = ?,"
-                + " updated_at = ? WHERE user_id = ? AND food_id = ?",
+                + " consumption_source = ?, updated_at = ? WHERE user_id = ? AND food_id = ?",
             item.grams(),
             item.addedOn(),
             item.expiresOn(),
             item.source().name(),
+            consumptionSource,
             stamped,
             userId,
             item.foodId());
@@ -81,8 +90,9 @@ public class JdbcPantryRepository implements PantryRepository {
       UUID id = UUID.randomUUID();
       jdbcTemplate.update(
           "INSERT INTO pantry_item"
-              + " (id, user_id, food_id, grams, added_on, expires_on, source, updated_at)"
-              + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+              + " (id, user_id, food_id, grams, added_on, expires_on, source, consumption_source,"
+              + " updated_at)"
+              + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
           id,
           userId,
           item.foodId(),
@@ -90,6 +100,7 @@ public class JdbcPantryRepository implements PantryRepository {
           item.addedOn(),
           item.expiresOn(),
           item.source().name(),
+          consumptionSource,
           stamped);
       return new StoredPantryItem(id.toString(), item, updatedAt);
     }
