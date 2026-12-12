@@ -1,0 +1,246 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.image {
+  flex: 0 0 auto;
+  width: 88px;
+  height: 66px;
+  border-radius: var(--radius-md);
+}
+
+.meta {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* One bar per set: done, the one on screen, and the ones still to come. */
+.segments {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.segments li {
+  flex: 1;
+  height: 6px;
+  background: var(--color-surface-high);
+  border-radius: var(--radius-full);
+}
+
+.segments li[data-state='done'] {
+  background: var(--color-accent-strong);
+}
+
+.segments li[data-state='current'] {
+  /* Same hue as a done set, half the weight: "this one", not "this one is done". */
+  background: color-mix(in srgb, var(--color-accent) 40%, var(--color-surface-high));
+}
+
+.rest {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-accent-strong);
+  background: var(--color-accent-surface);
+  border-radius: var(--radius-lg);
+  font-weight: 600;
+}
+
+.rest strong {
+  margin-left: auto;
+  font-family: var(--font-heading);
+  font-size: var(--font-size-xl);
+  font-variant-numeric: tabular-nums;
+}
+
+.active {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.active h3 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--font-size-xl);
+}
+
+.target {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.steppers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.stepper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-lg);
+}
+
+.stepperLabel {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.stepperRow {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.stepperRow button {
+  width: 44px;
+  height: 44px;
+  color: var(--color-text);
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.stepperRow button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* The number is the point of the stepper: big, centred and borderless until focused. */
+.stepperRow input {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-1) 0;
+  color: var(--color-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  font-family: var(--font-heading);
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.stepperRow input::-webkit-outer-spin-button,
+.stepperRow input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.stepperRow input:focus-visible {
+  border-color: var(--color-accent-strong);
+  outline: none;
+}
+
+.complete {
+  width: 100%;
+  min-height: 52px;
+}
+
+.finished {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  color: var(--color-accent-strong);
+}
+
+.finished strong {
+  color: var(--color-text);
+  font-size: var(--font-size-lg);
+}
+
+.done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.doneLabel {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.done ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.done button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  color: var(--color-accent-strong);
+  background: var(--color-accent-surface);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 35%, transparent);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.skip {
+  align-self: center;
+  padding: var(--space-2);
+  color: var(--color-text-muted);
+  background: none;
+  border: 0;
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+}
+
+@media (max-width: 480px) {
+  .stepper {
+    padding: var(--space-3) var(--space-2);
+  }
+
+  .stepperRow input {
+    font-size: 1.6rem;
+  }
+}
+
+@media (max-width: 340px) {
+  .steppers {
+    grid-template-columns: 1fr;
+  }
+}

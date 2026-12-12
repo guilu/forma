@@ -186,144 +186,102 @@
   text-transform: uppercase;
   letter-spacing: 0.07em;
 }
-.sectionStatus {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  color: var(--color-accent-strong);
+.sectionHint {
+  color: var(--color-text-muted);
   font-size: var(--font-size-xs);
 }
-.sectionStatus > span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-/* The unfilled half of the legend: same tick, muted, so it reads as the
-   "not yet" state of the Estado column rather than a second success. */
-.sectionStatusPending {
-  color: var(--color-text-muted);
-}
-.exerciseList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+/*
+ * The session as a grid of exercise cards (proposal B of the redesign). Each
+ * card is a picture, the prescription and a ring of sets done; the sets
+ * themselves are logged in a dialog, one at a time, instead of every
+ * exercise printing its whole table here.
+ */
+.exerciseGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-4);
   margin: var(--space-4) 0;
   padding: 0;
   list-style: none;
 }
-.exerciseCard {
-  display: grid;
-  grid-template-columns: auto minmax(11rem, 0.8fr) minmax(18rem, 1.2fr);
-  gap: var(--space-3);
-  align-items: start;
-  padding: var(--space-4);
+.exerciseTile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-card);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
-.exerciseOrder {
-  display: grid;
-  width: 22px;
-  height: 22px;
-  place-items: center;
-  color: var(--color-accent-strong);
-  background: color-mix(in srgb, var(--color-accent) 15%, transparent);
-  border-radius: 50%;
-  font-size: var(--font-size-xs);
-  font-weight: 700;
+.exerciseTile:hover,
+.exerciseTile:focus-within {
+  border-color: var(--color-accent-strong);
 }
-.exerciseIdentity {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
+.exerciseTile[data-current='true'] {
+  border-color: var(--color-accent-strong);
+  box-shadow: 0 0 0 1px var(--color-accent-strong);
 }
-.exerciseIdentity > svg {
-  color: var(--color-accent-strong);
+.exerciseTile[data-finished='true'] .tileImage {
+  opacity: 0.6;
 }
-.exerciseIdentity h3 {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-}
-.exerciseIdentity span,
-.exerciseIdentity small {
-  display: block;
-  margin-top: var(--space-1);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
-}
-/* The exercise's category line. Violet is this screen's tag hue -- the same
-   one the muscle chips and the second donut slice carry. */
-.exerciseTag {
-  color: var(--color-violet-strong);
-  font-weight: 600;
-}
-.exerciseRest {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-.setTable {
-  min-width: 0;
-  font-size: var(--font-size-xs);
-}
-.setHeader,
-.setRow {
-  display: grid;
-  grid-template-columns: 0.6fr 0.8fr 1.4fr 0.6fr;
-  gap: var(--space-2);
-  align-items: center;
-  min-height: 28px;
-  padding: 0 var(--space-2);
-}
-.setHeader {
-  font-size: var(--font-size-xs);
-  font-weight: 700;
-  color: var(--color-text-muted);
-  text-transform: uppercase;
-}
-.setRow {
-  border-top: 1px solid var(--color-border);
-}
-.setRowDone {
-  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-}
-.setRow input {
+.tileImage {
   width: 100%;
-  min-width: 0;
-  padding: 0.35rem 0.45rem;
+  aspect-ratio: 16 / 9;
+}
+.tileOrder {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  padding: 2px var(--space-2);
   color: var(--color-text);
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  font: inherit;
+  background: var(--color-card);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+.exerciseTile[data-current='true'] .tileOrder {
+  color: var(--color-accent-contrast);
+  background: var(--color-accent);
+}
+.tileBody {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+.tileCopy {
+  flex: 1;
+  min-width: 0;
+}
+.tileCopy h3 {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: 700;
+}
+.tileCopy p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+.tileCount {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.setRow input:focus-visible {
-  outline: 2px solid var(--color-accent-strong);
-  outline-offset: 1px;
+/* Stretched over the card so the whole card opens the dialog. */
+.tileButton {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
 }
-/*
- * Icon-only in the mockup: a tick that is grey while the set is open and green
- * once it is logged. The accessible name still says which set it toggles (see
- * the aria-label in the TSX), so dropping the "Done" text costs nothing but the
- * column width the set tables needed back.
- */
-/*
- * Surface and hover come from `IconButton` (ghost, sm). What is left is what
- * makes it a *set* control rather than a generic one: it is round, it is small
- * enough to sit inside the set row, and it lands at the end of its grid cell.
- */
-/* Doubled: this class is handed to a shared control whose own rule declares
-   the same properties at the same (0,1,0) specificity. Without it, the winner
-   is whichever module lands later in the bundle. */
-.doneButton.doneButton {
-  min-width: 1.75rem;
-  min-height: 1.75rem;
-  justify-self: end;
-  border-radius: 50%;
-}
-.doneButton[data-done='true'] {
-  color: var(--color-accent-strong);
+.tileButton:focus-visible {
+  outline-offset: -3px;
 }
 .exerciseActions {
   padding-top: var(--space-3);
@@ -459,11 +417,12 @@
   .metrics {
     grid-template-columns: 1fr;
   }
-  .exerciseCard {
-    grid-template-columns: auto minmax(0, 1fr);
+  .exerciseGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
   }
-  .setTable {
-    grid-column: 1 / -1;
+  .sectionHint {
+    display: none;
   }
   .side {
     grid-template-columns: 1fr;
@@ -497,16 +456,24 @@
   .exercises {
     padding: var(--space-3);
   }
-  .exerciseCard {
-    padding: var(--space-3);
+  .tileBody {
+    padding: var(--space-2) var(--space-3) var(--space-3);
+  }
+  .tileCopy p {
+    display: none;
+  }
+  /* Two narrow columns leave no room beside the name: the ring moves onto the
+     picture's corner, where the mockup puts the set count. */
+  .tileBody > :last-child {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-2);
+  }
+  .tileCopy h3 {
+    font-size: var(--font-size-sm);
   }
   .exerciseActions {
     align-items: stretch;
     flex-direction: column;
-  }
-  .setHeader,
-  .setRow {
-    grid-template-columns: 0.5fr 0.6fr 1.3fr 0.5fr;
-    font-size: var(--font-size-xs);
   }
 }
