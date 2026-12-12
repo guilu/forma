@@ -105,6 +105,9 @@ public class PantryWeekCloser {
       Instant now,
       Map<String, PantryItem> existingPantry,
       Catalog catalog) {
+    if (item.isManual()) {
+      return null;
+    }
     BigDecimal requiredGrams = item.requiredGrams();
     if (requiredGrams == null || requiredGrams.signum() <= 0) {
       return null;

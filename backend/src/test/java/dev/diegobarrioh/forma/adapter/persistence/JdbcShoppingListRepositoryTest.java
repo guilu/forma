@@ -562,4 +562,50 @@ class JdbcShoppingListRepositoryTest {
     assertThat(catalogList.catalogFingerprint()).isNull();
     assertThat(repository.findActive(OWNER).orElseThrow().catalogFingerprint()).isNull();
   }
+
+  @Test
+  void addsAndRoundTripsFreeTextAndCatalogManualItems() {
+    LocalDate weekStart = LocalDate.of(2026, 7, 27);
+    Instant now = Instant.parse("2026-07-27T10:00:00Z");
+
+    StoredShoppingListItem freeText =
+        repository.addItem(
+            OWNER,
+            ShoppingListItem.manualText(
+                "Fruta", 7, ShoppingUnit.UD, "Con una pieza de fruta. El Excel no dice cuál."),
+            weekStart,
+            now);
+    StoredShoppingListItem storeBacked =
+        repository.addItem(
+            OWNER,
+            ShoppingListItem.manualProduct(
+                "p1", "oats", 2, new BigDecimal("3.90"), ShoppingUnit.PAQUETE, null),
+            weekStart,
+            now);
+
+    ActiveShoppingList active = repository.findActive(OWNER).orElseThrow();
+    assertThat(active.items())
+        .anySatisfy(
+            stored -> {
+              assertThat(stored.id()).isEqualTo(freeText.id());
+              assertThat(stored.item().isManual()).isTrue();
+              assertThat(stored.item().productId()).isNull();
+              assertThat(stored.item().customName()).isEqualTo("Fruta");
+              assertThat(stored.item().quantity()).isEqualTo(7);
+              assertThat(stored.item().estimatedCostEur()).isNull();
+              assertThat(stored.item().uncoveredText())
+                  .isEqualTo("Con una pieza de fruta. El Excel no dice cuál.");
+            })
+        .anySatisfy(
+            stored -> {
+              assertThat(stored.id()).isEqualTo(storeBacked.id());
+              assertThat(stored.item().isManual()).isTrue();
+              assertThat(stored.item().productId()).isEqualTo("p1");
+              assertThat(stored.item().foodId()).isEqualTo("oats");
+              assertThat(stored.item().customName()).isNull();
+              assertThat(stored.item().quantity()).isEqualTo(2);
+              assertThat(stored.item().estimatedCostEur()).isEqualByComparingTo("3.90");
+              assertThat(stored.item().unit()).isEqualTo(ShoppingUnit.PAQUETE);
+            });
+  }
 }

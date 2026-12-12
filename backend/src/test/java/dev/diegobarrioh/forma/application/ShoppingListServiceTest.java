@@ -398,15 +398,7 @@ class ShoppingListServiceTest {
       if (item == null) {
         return Optional.empty();
       }
-      ShoppingListItem updated =
-          new ShoppingListItem(
-              item.productId(),
-              item.quantity(),
-              item.estimatedCostEur(),
-              checked,
-              item.unit(),
-              item.servings(),
-              item.uses());
+      ShoppingListItem updated = item.withChecked(checked);
       itemsById.put(itemId, updated);
       return Optional.of(new StoredShoppingListItem(itemId, updated));
     }
@@ -454,7 +446,13 @@ class ShoppingListServiceTest {
               item.checked(),
               item.unit(),
               item.servings(),
-              item.uses());
+              item.uses(),
+              true,
+              item.foodId(),
+              item.pantryDeductedGrams(),
+              item.origin(),
+              item.customName(),
+              item.uncoveredText());
       itemsById.put(itemId, updated);
       return Optional.of(new StoredShoppingListItem(itemId, updated));
     }
@@ -482,6 +480,21 @@ class ShoppingListServiceTest {
     @Override
     public boolean deleteItem(UUID userId, String itemId) {
       return itemsById.remove(itemId) != null;
+    }
+
+    @Override
+    public StoredShoppingListItem addItem(
+        UUID userId, ShoppingListItem item, LocalDate newWeekStartDate, Instant now) {
+      if (!hasActiveList) {
+        this.hasActiveList = true;
+        this.weekStartDate = newWeekStartDate;
+        this.generatedAt = now;
+        this.source = ShoppingListSource.CATALOG;
+        this.sourcePlanId = null;
+      }
+      String id = "manual-" + itemsById.size();
+      itemsById.put(id, item);
+      return new StoredShoppingListItem(id, item);
     }
   }
 

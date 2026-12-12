@@ -18,13 +18,25 @@ import java.util.Objects;
  * @param reason why this meal or line is not covered by the list
  * @param text human-readable text explaining what is missing (the meal's instructions or the
  *     unresolved reference)
+ * @param coveredManually true when the active list contains at least one manual item linked to this
+ *     uncovered notice (issue #324)
  */
 public record ShoppingListUncoveredItem(
     DayOfWeek dayOfWeek,
     MealType mealType,
     String mealName,
     ShoppingListUncoveredReason reason,
-    String text) {
+    String text,
+    boolean coveredManually) {
+
+  public ShoppingListUncoveredItem(
+      DayOfWeek dayOfWeek,
+      MealType mealType,
+      String mealName,
+      ShoppingListUncoveredReason reason,
+      String text) {
+    this(dayOfWeek, mealType, mealName, reason, text, false);
+  }
 
   public ShoppingListUncoveredItem {
     Objects.requireNonNull(dayOfWeek, "dayOfWeek must not be null");
@@ -38,5 +50,10 @@ public record ShoppingListUncoveredItem(
       throw new IllegalArgumentException("text must not be blank");
     }
     text = text.trim();
+  }
+
+  /** Returns a copy of this entry with the given manual-coverage flag. */
+  public ShoppingListUncoveredItem withCoveredManually(boolean value) {
+    return new ShoppingListUncoveredItem(dayOfWeek, mealType, mealName, reason, text, value);
   }
 }

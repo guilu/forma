@@ -5,6 +5,7 @@ import dev.diegobarrioh.forma.application.ShoppingListRepository;
 import dev.diegobarrioh.forma.application.StoredShoppingListItem;
 import dev.diegobarrioh.forma.domain.MealType;
 import dev.diegobarrioh.forma.domain.ShoppingListItem;
+import dev.diegobarrioh.forma.domain.ShoppingListItemOrigin;
 import dev.diegobarrioh.forma.domain.ShoppingListItemUse;
 import dev.diegobarrioh.forma.domain.ShoppingListSource;
 import dev.diegobarrioh.forma.domain.ShoppingListStatus;
@@ -51,7 +52,7 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
 
   private static final String ITEM_COLUMNS =
       "id, product_id, quantity, estimated_cost_eur, checked, unit, servings, quantity_calculated,"
-          + " food_id, pantry_deducted_grams";
+          + " food_id, pantry_deducted_grams, origin, custom_name, uncovered_text";
 
   private static final RowMapper<StoredShoppingListItem> ITEM_MAPPER =
       (rs, rowNum) ->
@@ -67,7 +68,10 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
                   List.of(),
                   rs.getBoolean("quantity_calculated"),
                   rs.getString("food_id"),
-                  rs.getBigDecimal("pantry_deducted_grams")));
+                  rs.getBigDecimal("pantry_deducted_grams"),
+                  ShoppingListItemOrigin.valueOf(rs.getString("origin")),
+                  rs.getString("custom_name"),
+                  rs.getString("uncovered_text")));
 
   private final JdbcTemplate jdbcTemplate;
 
@@ -136,24 +140,7 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
     jdbcTemplate.update("DELETE FROM shopping_list_items WHERE shopping_list_id = ?", listId);
     jdbcTemplate.update("DELETE FROM shopping_list_uncovered WHERE shopping_list_id = ?", listId);
     for (ShoppingListItem item : items) {
-      UUID itemId = UUID.randomUUID();
-      jdbcTemplate.update(
-          "INSERT INTO shopping_list_items"
-              + " (id, shopping_list_id, product_id, quantity, estimated_cost_eur, checked, unit,"
-              + " servings, quantity_calculated, food_id, pantry_deducted_grams)"
-              + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-          itemId,
-          listId,
-          item.productId(),
-          item.quantity(),
-          item.estimatedCostEur(),
-          item.checked(),
-          item.unit().name(),
-          item.servings(),
-          item.quantityCalculated(),
-          item.foodId(),
-          item.pantryDeductedGrams());
-      insertItemUses(itemId, item.uses());
+      insertItem(listId, item);
     }
     insertUncovered(listId, uncovered == null ? List.of() : uncovered);
     jdbcTemplate.update(
@@ -202,6 +189,47 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
             itemUuid,
             userId);
     return deleted > 0;
+  }
+
+  @Override
+  @Transactional
+  public StoredShoppingListItem addItem(
+      UUID userId, ShoppingListItem item, LocalDate weekStartDate, Instant now) {
+    UUID listId =
+        findActiveListRow(userId)
+            .map(list -> UUID.fromString(list.id()))
+            .orElseGet(
+                () ->
+                    createActiveList(
+                        userId, weekStartDate, now, ShoppingListSource.CATALOG, null, null));
+    UUID itemId = insertItem(listId, item);
+    return findItemRow(userId, itemId).orElseThrow();
+  }
+
+  private UUID insertItem(UUID listId, ShoppingListItem item) {
+    UUID itemId = UUID.randomUUID();
+    jdbcTemplate.update(
+        "INSERT INTO shopping_list_items"
+            + " (id, shopping_list_id, product_id, quantity, estimated_cost_eur, checked, unit,"
+            + " servings, quantity_calculated, food_id, pantry_deducted_grams, origin,"
+            + " custom_name, uncovered_text)"
+            + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        itemId,
+        listId,
+        item.productId(),
+        item.quantity(),
+        item.estimatedCostEur(),
+        item.checked(),
+        item.unit().name(),
+        item.servings(),
+        item.quantityCalculated(),
+        item.foodId(),
+        item.pantryDeductedGrams(),
+        item.origin().name(),
+        item.customName(),
+        item.uncoveredText());
+    insertItemUses(itemId, item.uses());
+    return itemId;
   }
 
   /**
@@ -409,7 +437,10 @@ public class JdbcShoppingListRepository implements ShoppingListRepository {
             uses,
             item.quantityCalculated(),
             item.foodId(),
-            item.pantryDeductedGrams()));
+            item.pantryDeductedGrams(),
+            item.origin(),
+            item.customName(),
+            item.uncoveredText()));
   }
 
   private static OffsetDateTime toOffsetDateTime(Instant instant) {

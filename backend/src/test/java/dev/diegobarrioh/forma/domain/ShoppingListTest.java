@@ -311,5 +311,64 @@ class ShoppingListTest {
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("text");
     }
+
+    @Test
+    void manualItemsEnforceIdentityOriginAndQuantityInvariants() {
+      ShoppingListItem freeText =
+          ShoppingListItem.manualText("  Papel de cocina  ", 2, ShoppingUnit.UD, "  Fruta  ");
+      assertThat(freeText.isManual()).isTrue();
+      assertThat(freeText.productId()).isNull();
+      assertThat(freeText.customName()).isEqualTo("Papel de cocina");
+      assertThat(freeText.estimatedCostEur()).isNull();
+      assertThat(freeText.uncoveredText()).isEqualTo("Fruta");
+      assertThat(freeText.withChecked(true).checked()).isTrue();
+      assertThat(freeText.withChecked(true).customName()).isEqualTo("Papel de cocina");
+
+      ShoppingListItem productBacked =
+          ShoppingListItem.manualProduct(
+              "p1", "oats", 3, new BigDecimal("5.85"), ShoppingUnit.UD, null);
+      assertThat(productBacked.isManual()).isTrue();
+      assertThat(productBacked.productId()).isEqualTo("p1");
+      assertThat(productBacked.customName()).isNull();
+
+      assertThatThrownBy(() -> ShoppingListItem.manualText("   ", 1, ShoppingUnit.UD, null))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> ShoppingListItem.manualText("Papel", 0, ShoppingUnit.UD, null))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(
+              () ->
+                  new ShoppingListItem(
+                      "p1",
+                      1,
+                      null,
+                      false,
+                      ShoppingUnit.UD,
+                      null,
+                      List.of(),
+                      true,
+                      null,
+                      BigDecimal.ZERO,
+                      ShoppingListItemOrigin.MANUAL,
+                      "Duplicado",
+                      null))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(
+              () ->
+                  new ShoppingListItem(
+                      "p1",
+                      1,
+                      null,
+                      false,
+                      ShoppingUnit.UD,
+                      null,
+                      List.of(),
+                      true,
+                      null,
+                      BigDecimal.ZERO,
+                      ShoppingListItemOrigin.PLAN,
+                      "No permitido",
+                      null))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
   }
 }
