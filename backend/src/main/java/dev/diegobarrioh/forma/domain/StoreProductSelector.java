@@ -30,6 +30,10 @@ import java.util.function.Function;
  *   <li><strong>Menor precio por unidad comparable</strong> ({@code €/g}, equivalente a {@code
  *       €/kg}, {@code €/L} o {@code €/unidad} con {@code unitWeightGrams}) como desempate cuando el
  *       coste total coincide, usando multiplicación cruzada exacta en {@link BigDecimal}.
+ *   <li><strong>Con origen en tienda</strong> ({@code external_id}): con todo lo anterior empatado,
+ *       gana el producto importado de la tienda sobre uno tecleado a mano. El importado es el que
+ *       se refresca (#318); el tecleado nunca, así que es el que tiene el precio en riesgo de estar
+ *       viejo. Es la red de seguridad de #338 si vuelve a colarse un duplicado.
  *   <li><strong>Menor {@code id}</strong> como último desempate estable entre regeneraciones.
  * </ol>
  */
@@ -49,9 +53,15 @@ public final class StoreProductSelector {
    *     {@code null}
    * @param priceEur precio efectivo del envase en euros (del catálogo o sobrescrito por el usuario
    *     en {@code shopping_products}), o {@code null} si no tiene precio
+   * @param fromStore {@code true} si el producto tiene origen en la tienda ({@code external_id}),
+   *     {@code false} si se tecleó a mano
    */
   public record Candidate(
-      String id, BigDecimal packageAmount, String packageUnit, BigDecimal priceEur) {}
+      String id,
+      BigDecimal packageAmount,
+      String packageUnit,
+      BigDecimal priceEur,
+      boolean fromStore) {}
 
   /**
    * Elige el mejor candidato para cubrir {@code neededGrams} de un alimento con peso por unidad
@@ -98,6 +108,7 @@ public final class StoreProductSelector {
       BigDecimal totalCostEur,
       BigDecimal priceEur,
       BigDecimal packageGrams,
+      boolean fromStore,
       String id) {}
 
   private static Evaluation evaluate(
@@ -132,6 +143,7 @@ public final class StoreProductSelector {
         totalCost,
         priced ? candidate.priceEur() : null,
         packageGrams.orElse(null),
+        candidate.fromStore(),
         candidate.id());
   }
 
@@ -162,6 +174,10 @@ public final class StoreProductSelector {
       return cmp;
     }
     cmp = comparePricePerGram(a, b);
+    if (cmp != 0) {
+      return cmp;
+    }
+    cmp = Boolean.compare(b.fromStore(), a.fromStore());
     if (cmp != 0) {
       return cmp;
     }

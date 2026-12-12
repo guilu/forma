@@ -80,6 +80,14 @@ public record CatalogStoreProduct(
   }
 
   /**
+   * Whether this row came from a shop ({@code externalId} set) rather than being typed by hand —
+   * the rows a refresh can reach (#318), and the ones the selector prefers on a full tie (#338).
+   */
+  public boolean hasStoreOrigin() {
+    return externalId != null && !externalId.isBlank();
+  }
+
+  /**
    * This product with the fields the shop owns taken from {@code fresh} (FOR-195).
    *
    * <p>Name, package, price, link and photo move; the food link, the aisle and the notes do not.

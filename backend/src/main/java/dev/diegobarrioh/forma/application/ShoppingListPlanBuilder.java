@@ -346,7 +346,8 @@ public final class ShoppingListPlanBuilder {
                         sp.id(),
                         sp.packageAmount(),
                         sp.packageUnit(),
-                        effectivePrice(sp, catalog.ownByStoreProduct())),
+                        effectivePrice(sp, catalog.ownByStoreProduct()),
+                        sp.hasStoreOrigin()),
                 gramsToCover,
                 unitWeight)
             .orElse(null);
