@@ -3,13 +3,14 @@ package dev.diegobarrioh.forma.domain;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Reglas puras de despensa (issue #307): descuento al generar la lista de la compra y cálculo del
- * sobrante al cerrar una semana anterior.
+ * Reglas puras de despensa (issues #307 y #323): descuento al generar la lista de la compra y
+ * cálculo del sobrante al cerrar una semana anterior.
  *
  * <p>Sin dependencias de infraestructura (ADR-001).
  *
@@ -20,13 +21,42 @@ import java.util.Optional;
  *       W} y calcula cuánto descontar; nunca modifica la despensa por sí mismo, así que regenerar
  *       varias veces en la misma semana produce exactamente el mismo resultado.
  *   <li>Al pasar a una semana nueva {@code W'} posterior a la de la lista anterior {@code W}, la
- *       semana {@code W} se cierra una sola vez: {@code comprado (solo artículos marcados checked y
- *       con envase convertible y cantidad calculada) + despensa disponible en W − gramos pedidos en
- *       W}. Si sobra algo positivo, el alimento declara duración (o no caduca) y no está ya
- *       caducado al empezar {@code W'}, pasa a la despensa como {@link PantryItemSource#AUTO}.
- *   <li>Cuando no hubo compra nueva en {@code W} (el alimento se cubrió con existencias previas),
- *       el sobrante conserva {@code addedOn} y {@code expiresOn} originales para que un alimento
- *       perecedero nunca alargue su vida útil indefinidamente.
+ *       semana {@code W} se cierra una sola vez. Si se saltaron varias semanas sin regenerar, se
+ *       descuenta el consumo de cada semana transcurrida entre {@code W} y {@code W'} (al menos
+ *       una) para que la despensa quede corta antes que larga.
+ *   <li><strong>Sin corrección manual en el periodo cerrado</strong> (existencia ausente, {@link
+ *       PantryItemSource#AUTO} o {@link PantryItemSource#MANUAL} fechada antes de {@code W}):
+ *       {@code comprado (solo artículos marcados checked, con cantidad calculada y envase
+ *       convertible) + despensa disponible en W − consumo de cada semana transcurrida}. Si sobra
+ *       algo positivo, el alimento declara duración (o no caduca) y no está ya caducado al empezar
+ *       {@code W'}, pasa a la despensa como {@link PantryItemSource#AUTO}.
+ *   <li><strong>Corrección manual durante el periodo cerrado</strong> ({@link
+ *       PantryItemSource#MANUAL} con fecha de recuento {@code countedOn} en {@code [W, W')},
+ *       derivada de {@code pantry_item.updated_at} en la zona horaria del reloj de la aplicación):
+ *       <ul>
+ *         <li>Lo contado a mano se interpreta como el <em>total físico</em> que había en la
+ *             despensa ese día. Por recomendación de #323 (y para no duplicar nunca un envase),
+ *             cualquier compra marcada en la lista de {@code W} se supone ya incluida dentro de ese
+ *             recuento y <strong>no</strong> se vuelve a sumar.
+ *         <li>Solo se descuenta el consumo desde {@code countedOn} hasta {@code W'} (excluido): en
+ *             la semana en que se hizo la corrección se suman únicamente los usos del plan con
+ *             {@code fecha >= countedOn} (los usos tienen granularidad de día, no de hora, así que
+ *             el propio día de la corrección se incluye de forma conservadora: corregir el jueves
+ *             descuenta jueves–domingo y no lunes–miércoles); en cualquier semana completa saltada
+ *             posterior se descuenta el consumo semanal íntegro. Si no hay usos detallados, cae de
+ *             forma conservadora al consumo semanal completo.
+ *         <li>El sobrante resultante pasa a {@code W'} como {@link PantryItemSource#AUTO},
+ *             conservando {@code addedOn} y {@code expiresOn} de la existencia manual si el
+ *             alimento arrastra y no caduca antes de {@code W'}.
+ *       </ul>
+ *   <li><strong>Corrección manual ya en {@code W'} o posterior</strong> ({@code countedOn >= W'}):
+ *       corresponde a un recuento hecho ya en la semana nueva (por ejemplo, antes de pulsar
+ *       «Generar nueva lista» el lunes); cerrar {@code W} no descuenta nada de la semana pasada y
+ *       conserva intacta la existencia manual.
+ *   <li>Cuando no hubo compra nueva contabilizada en {@code W} (alimento cubierto con existencias
+ *       previas o corregido manualmente en el periodo), el sobrante conserva {@code addedOn} y
+ *       {@code expiresOn} originales para que un alimento perecedero nunca alargue su vida útil
+ *       indefinidamente.
  * </ul>
  */
 public final class PantryCalculator {
@@ -42,15 +72,34 @@ public final class PantryCalculator {
     }
   }
 
-  /** Datos de un alimento en la semana que se cierra para calcular su sobrante automático. */
+  /**
+   * Datos de un alimento en la semana que se cierra para calcular su sobrante automático.
+   *
+   * @param foodId identificador del alimento en {@code food_catalog}
+   * @param requiredGrams gramos semanales pedidos por el plan en una semana
+   * @param uses usos semanales fechados por día de la semana (#304); vacíos si no se conocen
+   * @param quantity número de envases en la lista cerrada
+   * @param checked si el artículo se marcó como comprado
+   * @param quantityCalculated si la cantidad se calculó a partir del plan y del envase (#306)
+   * @param packageGrams gramos por envase si es convertible
+   * @param existingPantry existencia previa en despensa, o {@code null} si no hay
+   * @param manualCountedOn fecha local en la que el usuario hizo la corrección manual (solo aplica
+   *     cuando {@code existingPantry != null && existingPantry.source() == MANUAL}; en cualquier
+   *     otro caso se normaliza a {@code null})
+   * @param shelfLife política de duración/caducidad del alimento
+   * @param closedWeekStartDate lunes de la semana cuya lista se cierra
+   * @param nextWeekStartDate lunes de la nueva semana que comienza
+   */
   public record WeekItemClosure(
       String foodId,
       BigDecimal requiredGrams,
+      List<ShoppingListItemUse> uses,
       int quantity,
       boolean checked,
       boolean quantityCalculated,
       Optional<BigDecimal> packageGrams,
       PantryItem existingPantry,
+      LocalDate manualCountedOn,
       FoodShelfLife shelfLife,
       LocalDate closedWeekStartDate,
       LocalDate nextWeekStartDate) {
@@ -63,6 +112,7 @@ public final class PantryCalculator {
       if (requiredGrams.signum() <= 0) {
         throw new IllegalArgumentException("requiredGrams must be > 0");
       }
+      uses = uses == null ? List.of() : List.copyOf(uses);
       if (quantity < 0) {
         throw new IllegalArgumentException("quantity must be >= 0");
       }
@@ -70,6 +120,36 @@ public final class PantryCalculator {
       shelfLife = shelfLife == null ? FoodShelfLife.unknown() : shelfLife;
       Objects.requireNonNull(closedWeekStartDate, "closedWeekStartDate must not be null");
       Objects.requireNonNull(nextWeekStartDate, "nextWeekStartDate must not be null");
+      if (existingPantry == null || existingPantry.source() != PantryItemSource.MANUAL) {
+        manualCountedOn = null;
+      }
+    }
+
+    /** Constructor simplificado sin usos por día ni fecha de corrección manual. */
+    public WeekItemClosure(
+        String foodId,
+        BigDecimal requiredGrams,
+        int quantity,
+        boolean checked,
+        boolean quantityCalculated,
+        Optional<BigDecimal> packageGrams,
+        PantryItem existingPantry,
+        FoodShelfLife shelfLife,
+        LocalDate closedWeekStartDate,
+        LocalDate nextWeekStartDate) {
+      this(
+          foodId,
+          requiredGrams,
+          List.of(),
+          quantity,
+          checked,
+          quantityCalculated,
+          packageGrams,
+          existingPantry,
+          null,
+          shelfLife,
+          closedWeekStartDate,
+          nextWeekStartDate);
     }
   }
 
@@ -128,12 +208,27 @@ public final class PantryCalculator {
    * Calcula la existencia que queda en despensa tras cerrar la semana anterior para un alimento.
    * Devuelve vacío si no sobra nada, si el alimento no tiene caducidad configurada (política
    * conservadora) o si el sobrante ya está caducado en {@code nextWeekStartDate}.
+   *
+   * <p>Si existe una corrección manual fechada en {@code nextWeekStartDate} o después, se devuelve
+   * tal cual porque ya pertenece a la semana nueva. Si está fechada dentro de {@code
+   * [closedWeekStartDate, nextWeekStartDate)}, se toma como el total físico contado ese día (sin
+   * volver a sumar compras marcadas esa semana) y solo se resta el consumo desde {@code
+   * manualCountedOn} (inclusive) hasta {@code nextWeekStartDate} (excluido).
    */
   public static Optional<PantryItem> carryoverOnWeekClose(WeekItemClosure input) {
     Objects.requireNonNull(input, "input must not be null");
 
+    LocalDate countedOn = input.manualCountedOn();
+    if (countedOn != null && !countedOn.isBefore(input.nextWeekStartDate())) {
+      return Optional.of(input.existingPantry());
+    }
+
+    boolean manualCountInClosedPeriod =
+        countedOn != null && !countedOn.isBefore(input.closedWeekStartDate());
+
     BigDecimal boughtGrams = BigDecimal.ZERO;
-    if (input.checked()
+    if (!manualCountInClosedPeriod
+        && input.checked()
         && input.quantity() > 0
         && input.quantityCalculated()
         && input.packageGrams().isPresent()
@@ -141,16 +236,23 @@ public final class PantryCalculator {
       boughtGrams = input.packageGrams().get().multiply(BigDecimal.valueOf(input.quantity()));
     }
 
+    LocalDate availabilityDate =
+        manualCountInClosedPeriod ? countedOn : input.closedWeekStartDate();
     BigDecimal availableBefore =
         input.existingPantry() == null
             ? BigDecimal.ZERO
-            : input.existingPantry().availableGramsOn(input.closedWeekStartDate());
+            : input.existingPantry().availableGramsOn(availabilityDate);
+
+    BigDecimal consumedGrams =
+        consumedGramsInClosedPeriod(
+            input.requiredGrams(),
+            input.uses(),
+            input.closedWeekStartDate(),
+            input.nextWeekStartDate(),
+            manualCountInClosedPeriod ? countedOn : null);
 
     BigDecimal remaining =
-        boughtGrams
-            .add(availableBefore)
-            .subtract(input.requiredGrams())
-            .setScale(1, RoundingMode.HALF_UP);
+        boughtGrams.add(availableBefore).subtract(consumedGrams).setScale(1, RoundingMode.HALF_UP);
 
     if (remaining.signum() <= 0) {
       return Optional.empty();
@@ -179,5 +281,48 @@ public final class PantryCalculator {
       return Optional.empty();
     }
     return Optional.of(candidate);
+  }
+
+  private static BigDecimal consumedGramsInClosedPeriod(
+      BigDecimal weeklyRequiredGrams,
+      List<ShoppingListItemUse> uses,
+      LocalDate closedWeekStartDate,
+      LocalDate nextWeekStartDate,
+      LocalDate countedOn) {
+    long weeksElapsed =
+        Math.max(1L, ChronoUnit.WEEKS.between(closedWeekStartDate, nextWeekStartDate));
+    if (countedOn == null) {
+      return weeklyRequiredGrams.multiply(BigDecimal.valueOf(weeksElapsed));
+    }
+
+    BigDecimal total = BigDecimal.ZERO;
+    for (long week = 0; week < weeksElapsed; week++) {
+      LocalDate weekStart = closedWeekStartDate.plusWeeks(week);
+      LocalDate weekEnd = weekStart.plusDays(6);
+      if (weekEnd.isBefore(countedOn)) {
+        continue;
+      }
+      if (!countedOn.isAfter(weekStart) || uses.isEmpty()) {
+        total = total.add(weeklyRequiredGrams);
+      } else {
+        total = total.add(consumedGramsFrom(uses, weekStart, countedOn, nextWeekStartDate));
+      }
+    }
+    return total;
+  }
+
+  private static BigDecimal consumedGramsFrom(
+      List<ShoppingListItemUse> uses,
+      LocalDate weekStartDate,
+      LocalDate fromDate,
+      LocalDate exclusiveEndDate) {
+    BigDecimal sum = BigDecimal.ZERO;
+    for (ShoppingListItemUse use : uses) {
+      LocalDate useDate = weekStartDate.plusDays(use.dayOfWeek().getValue() - 1L);
+      if (!useDate.isBefore(fromDate) && useDate.isBefore(exclusiveEndDate)) {
+        sum = sum.add(use.grams());
+      }
+    }
+    return sum;
   }
 }
