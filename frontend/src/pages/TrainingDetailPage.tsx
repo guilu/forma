@@ -20,13 +20,15 @@ import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
-import { IconButton } from '../components/IconButton';
 import { LoadingState } from '../components/LoadingState';
 import { ProgressRing } from '../components/ProgressRing';
 import { StatusPill } from '../components/StatusPill';
 import { groupMusclesForDisplay } from './trainingMuscleLabels';
-import { displayTitle, repTarget } from './trainingPrescription';
+import { displayTitle, prescriptionSummary } from './trainingPrescription';
 import { formatShortDate } from './dateLabel';
+import { ExerciseImage } from './training/ExerciseImage';
+import { ExerciseSetModal } from './training/ExerciseSetModal';
+import { setKey, type SetEntries, type SetEntry } from './training/setEntries';
 import styles from './TrainingDetailPage.module.css';
 
 type DetailState =
@@ -41,7 +43,6 @@ type DetailState =
     };
 
 const ESTIMATED_DURATION_MIN = 55;
-const REST_SECONDS = 90;
 const LOAD_WEIGHT = { HIGH: 3, MEDIUM: 2, LOW: 1 } as const;
 
 /**
@@ -61,14 +62,6 @@ const MUSCLE_SLICE_COLORS = [
   'var(--color-info)',
 ] as const;
 
-type SetEntry = {
-  readonly weight: string;
-  readonly reps: string;
-  readonly done: boolean;
-};
-
-type SetEntries = Readonly<Record<string, SetEntry>>;
-
 function workoutDescription(title: string): string {
   return `Entrenamiento enfocado en desarrollar fuerza en ${title.toLocaleLowerCase('es-ES')}. Mantén una técnica controlada y aumenta las cargas de forma progresiva.`;
 }
@@ -77,10 +70,6 @@ function formatTimer(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-}
-
-function setKey(exerciseId: string, setNumber: number): string {
-  return `${exerciseId}:${setNumber}`;
 }
 
 /**
@@ -232,6 +221,10 @@ function TrainingDetailContent({
     buildSetEntries(state.workout, state.sets),
   );
   const [setLogError, setSetLogError] = useState<string>();
+  const [openExercise, setOpenExercise] = useState<number>();
+  // Stable on purpose: Modal re-runs its focus effect whenever onClose changes,
+  // and the rest timer re-renders this page every second.
+  const closeExercise = useCallback(() => setOpenExercise(undefined), []);
   const muscles = groupMusclesForDisplay(state.muscleMap.muscles);
   const muscleTotal = muscles.reduce((total, muscle) => total + LOAD_WEIGHT[muscle.load], 0);
   const muscleSlices = muscles.map((muscle, index) => ({
@@ -319,19 +312,35 @@ function TrainingDetailContent({
     void persistSet(item, setNumber, setEntries[key]);
   }
 
-  function toggleSet(item: WorkoutItem, setNumber: number) {
+  /** Ticks a set with the weight its stepper showed, and starts the exercise's rest. */
+  function completeSet(item: WorkoutItem, setNumber: number, weight: string) {
     const key = setKey(item.exerciseId, setNumber);
-    const willBeDone = !setEntries[key].done;
-    setSetEntries((entries) => ({
-      ...entries,
-      [key]: { ...entries[key], done: willBeDone },
-    }));
-    if (willBeDone) {
-      setRestSeconds(REST_SECONDS);
-      setRestPaused(false);
-    }
-    void persistSet(item, setNumber, { ...setEntries[key], done: willBeDone });
+    const entry: SetEntry = { ...setEntries[key], weight, done: true };
+    setSetEntries((entries) => ({ ...entries, [key]: entry }));
+    setRestSeconds(item.restSeconds);
+    setRestPaused(false);
+    void persistSet(item, setNumber, entry);
   }
+
+  function reopenSet(item: WorkoutItem, setNumber: number) {
+    const key = setKey(item.exerciseId, setNumber);
+    const entry: SetEntry = { ...setEntries[key], done: false };
+    setSetEntries((entries) => ({ ...entries, [key]: entry }));
+    void persistSet(item, setNumber, entry);
+  }
+
+  const items = state.workout.items;
+  const openItem = openExercise === undefined ? undefined : items[openExercise];
+  const nextItem = openExercise === undefined ? undefined : items[openExercise + 1];
+  /* The exercise to do now: the first one with a set still open. None once the
+     session is closed, since there is nothing left to point at. */
+  const currentExercise = completed
+    ? undefined
+    : items.find((item) =>
+        Array.from({ length: item.sets }, (_, index) => index + 1).some(
+          (setNumber) => !setEntries[setKey(item.exerciseId, setNumber)].done,
+        ),
+      )?.exerciseId;
 
   return (
     <div className={styles.page}>
@@ -381,28 +390,19 @@ function TrainingDetailContent({
 
           <section className={styles.exercises} aria-label="Ejercicios del entrenamiento">
             <header className={styles.sectionHeader}>
-              <h2>Ejercicios ({state.workout.items.length})</h2>
-              {/* Legend for the Estado column, which is icon-only in the
-                  mockup: the ticks need something that names them. */}
-              <span className={styles.sectionStatus}>
-                <span>
-                  <Icon name="checkCircle" size={15} /> Completado
-                </span>
-                <span className={styles.sectionStatusPending}>
-                  <Icon name="checkCircle" size={15} /> Pendiente
-                </span>
+              <h2>Ejercicios ({items.length})</h2>
+              <span className={styles.sectionHint}>
+                Pulsa un ejercicio para registrar sus series
               </span>
             </header>
             <ol className={styles.exerciseList}>
-              {state.workout.items.map((item) => (
-                <ExerciseCard
+              {items.map((item, index) => (
+                <ExerciseRow
                   key={item.exerciseId}
                   item={item}
                   entries={setEntries}
-                  disabled={completed}
-                  onChange={updateSet}
-                  onBlur={commitSet}
-                  onToggle={toggleSet}
+                  current={item.exerciseId === currentExercise}
+                  onOpen={() => setOpenExercise(index)}
                 />
               ))}
             </ol>
@@ -502,6 +502,29 @@ function TrainingDetailContent({
         </aside>
       </div>
 
+      {openItem && openExercise !== undefined && (
+        <ExerciseSetModal
+          key={openItem.exerciseId}
+          item={openItem}
+          position={openExercise}
+          total={items.length}
+          entries={setEntries}
+          disabled={completed}
+          restSeconds={restSeconds}
+          onChange={updateSet}
+          onCommit={commitSet}
+          onComplete={completeSet}
+          onReopen={reopenSet}
+          next={
+            nextItem && {
+              name: nextItem.exerciseName,
+              open: () => setOpenExercise(openExercise + 1),
+            }
+          }
+          onClose={closeExercise}
+        />
+      )}
+
       {actionError && (
         <p className={styles.actionError} role="alert">
           {actionError}
@@ -595,95 +618,54 @@ function Metric({
   );
 }
 
-function ExerciseCard({
+/** What a row says about its sets, short enough to sit beside the dots. */
+function rowStatus(done: number, sets: number, current: boolean): string {
+  if (done === sets) return 'Completado';
+  if (current) return 'Ahora';
+  return done > 0 ? `${done}/${sets}` : 'Pendiente';
+}
+
+function ExerciseRow({
   item,
   entries,
-  disabled,
-  onChange,
-  onBlur,
-  onToggle,
+  current,
+  onOpen,
 }: {
   readonly item: WorkoutItem;
   readonly entries: SetEntries;
-  readonly disabled: boolean;
-  readonly onChange: (
-    item: WorkoutItem,
-    setNumber: number,
-    field: 'weight' | 'reps',
-    value: string,
-  ) => void;
-  readonly onBlur: (item: WorkoutItem, setNumber: number) => void;
-  readonly onToggle: (item: WorkoutItem, setNumber: number) => void;
+  readonly current: boolean;
+  readonly onOpen: () => void;
 }) {
+  const setDone = Array.from({ length: item.sets }, (_, index) =>
+    Boolean(entries[setKey(item.exerciseId, index + 1)]?.done),
+  );
+  const done = setDone.filter(Boolean).length;
+  const finished = done === item.sets;
   return (
-    <li className={styles.exerciseCard}>
-      <span className={styles.exerciseOrder}>{item.order}</span>
-      <div className={styles.exerciseIdentity}>
-        <Icon name="training" size={30} />
-        <div>
-          <h3>{item.exerciseName}</h3>
-          <span className={styles.exerciseTag}>Fuerza · RIR {item.rir}</span>
-          <small>Descanso entre series</small>
-          <small className={styles.exerciseRest}>
-            <Icon name="clock" size={13} /> {item.restSeconds} s
-          </small>
+    <li className={styles.exerciseRow} data-current={current} data-finished={finished}>
+      <span className={styles.rowOrder}>{item.order}</span>
+      <ExerciseImage exerciseId={item.exerciseId} className={styles.rowImage} />
+      <div className={styles.rowCopy}>
+        <h3>{item.exerciseName}</h3>
+        <p>{prescriptionSummary(item)}</p>
+        <div className={styles.rowProgress}>
+          <span className={styles.rowDots} role="img" aria-label={`${done} de ${item.sets} series`}>
+            {setDone.map((isDone, index) => (
+              <span key={index} data-done={isDone} />
+            ))}
+          </span>
+          <span className={styles.rowStatus}>{rowStatus(done, item.sets, current)}</span>
         </div>
       </div>
-      <div className={styles.setTable} role="table" aria-label={`Series de ${item.exerciseName}`}>
-        <div className={styles.setHeader} role="row">
-          <span>Serie</span>
-          <span>Peso (kg)</span>
-          <span>Reps</span>
-          <span>Estado</span>
-        </div>
-        {Array.from({ length: item.sets }, (_, index) => {
-          const setNumber = index + 1;
-          const key = setKey(item.exerciseId, setNumber);
-          const entry = entries[key];
-          return (
-            <div
-              key={key}
-              className={`${styles.setRow} ${entry.done ? styles.setRowDone : ''}`}
-              role="row"
-            >
-              <span>{setNumber}</span>
-              <input
-                type="number"
-                min="0"
-                step="0.5"
-                value={entry.weight}
-                placeholder="0"
-                disabled={disabled || entry.done}
-                aria-label={`Peso, ${item.exerciseName}, serie ${setNumber}`}
-                onChange={(event) => onChange(item, setNumber, 'weight', event.target.value)}
-                onBlur={() => onBlur(item, setNumber)}
-              />
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={entry.reps}
-                placeholder={repTarget(item)}
-                disabled={disabled || entry.done}
-                aria-label={`Repeticiones, ${item.exerciseName}, serie ${setNumber}`}
-                onChange={(event) => onChange(item, setNumber, 'reps', event.target.value)}
-                onBlur={() => onBlur(item, setNumber)}
-              />
-              <IconButton
-                variant="ghost"
-                size="sm"
-                className={styles.doneButton}
-                data-done={entry.done}
-                disabled={disabled}
-                label={`${entry.done ? 'Reabrir' : 'Completar'} ${item.exerciseName}, serie ${setNumber}`}
-                onClick={() => onToggle(item, setNumber)}
-              >
-                <Icon name="checkCircle" size={17} />
-              </IconButton>
-            </div>
-          );
-        })}
-      </div>
+      <Icon name="chevron" size={18} className={styles.rowChevron} />
+      {/* One button stretched over the whole row: the row is the target, and
+          a heading cannot live inside a button. */}
+      <button
+        type="button"
+        className={styles.rowButton}
+        aria-label={`Registrar series de ${item.exerciseName}`}
+        onClick={onOpen}
+      />
     </li>
   );
 }

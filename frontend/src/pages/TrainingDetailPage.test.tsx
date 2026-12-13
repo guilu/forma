@@ -62,6 +62,24 @@ function plannedWeekMock() {
   };
 }
 
+/** Opens an exercise's set dialog from its card and returns the dialog. */
+async function openExercise(name: string): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole('button', { name: `Registrar series de ${name}` }));
+  return screen.getByRole('dialog', { name });
+}
+
+function weightInput(dialog: HTMLElement, setNumber: number): HTMLElement {
+  return within(dialog).getByRole('spinbutton', {
+    name: `Peso, Sentadilla goblet, serie ${setNumber}`,
+  });
+}
+
+function repsInput(dialog: HTMLElement, setNumber: number): HTMLElement {
+  return within(dialog).getByRole('spinbutton', {
+    name: `Repeticiones, Sentadilla goblet, serie ${setNumber}`,
+  });
+}
+
 describe('TrainingDetailPage', () => {
   beforeEach(() => {
     weekMock.mockReset();
@@ -139,7 +157,7 @@ describe('TrainingDetailPage', () => {
     vi.useRealTimers();
   });
 
-  it('renders the selected real workout prescription in a dedicated main screen', async () => {
+  it('renders the selected real workout prescription as a list of exercise rows', async () => {
     renderPage();
 
     expect(
@@ -157,14 +175,13 @@ describe('TrainingDetailPage', () => {
       within(exercises).getByRole('heading', { name: 'Sentadilla goblet' }),
     ).toBeInTheDocument();
     expect(within(exercises).getByRole('heading', { name: 'Dead bug' })).toBeInTheDocument();
-    expect(within(exercises).getAllByRole('spinbutton')).toHaveLength(14);
     expect(
-      within(exercises).getByRole('spinbutton', {
-        name: 'Repeticiones, Sentadilla goblet, serie 1',
-      }),
-    ).toHaveValue(10);
-    expect(within(exercises).getAllByText('Descanso entre series')).toHaveLength(2);
-    expect(within(exercises).getByText('90 s')).toBeInTheDocument();
+      within(exercises).getByText('4 series · 10–15 reps · RIR 2 · Desc 90 s'),
+    ).toBeInTheDocument();
+    expect(within(exercises).getByRole('img', { name: '0 de 4 series' })).toBeInTheDocument();
+    // The sets are logged in a dialog now, not in a table per exercise.
+    expect(within(exercises).queryAllByRole('spinbutton')).toHaveLength(0);
+    expect(exercises.querySelector('img[src="/exercises/goblet-squat.webp"]')).not.toBeNull();
     // A completed session with nothing logged is 0 %, not 100 %: the ring counts
     // sets, and marking the session done does not invent the ones never logged.
     const progress = screen
@@ -179,14 +196,47 @@ describe('TrainingDetailPage', () => {
     expect(screen.getAllByText('Cuádriceps')).toHaveLength(2);
   });
 
-  it('labels the set table the way the mockup does, in kilograms', async () => {
+  it('points at the first exercise with sets still open, only while the session is open', async () => {
+    weekMock.mockResolvedValueOnce(plannedWeekMock());
+    setsMock.mockResolvedValueOnce({
+      sessionId: 'SUNDAY:STRENGTH',
+      sets: [1, 2, 3, 4].map((setNumber) => ({
+        exerciseId: 'goblet-squat',
+        setNumber,
+        weightKg: 20,
+        reps: 10,
+        done: true,
+      })),
+    });
+    renderPage();
+    await screen.findByRole('heading', { name: 'Pierna y core', level: 1 });
+
+    const goblet = screen.getByRole('heading', { name: 'Sentadilla goblet' }).closest('li')!;
+    const deadBug = screen.getByRole('heading', { name: 'Dead bug' }).closest('li')!;
+    expect(deadBug).toHaveAttribute('data-current', 'true');
+    expect(within(deadBug).getByText('Ahora')).toBeInTheDocument();
+    expect(goblet).toHaveAttribute('data-current', 'false');
+    expect(within(goblet).getByText('Completado')).toBeInTheDocument();
+  });
+
+  it('opens one exercise at a time and asks for its next set, in kilograms', async () => {
+    weekMock.mockResolvedValueOnce(plannedWeekMock());
     renderPage();
 
-    const exercises = await screen.findByRole('region', { name: 'Ejercicios del entrenamiento' });
-    const table = within(exercises).getByRole('table', { name: 'Series de Sentadilla goblet' });
+    const dialog = await openExercise('Sentadilla goblet');
 
-    expect(within(table).getByText('Peso (kg)')).toBeInTheDocument();
-    expect(within(table).getByText('Reps')).toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: 'Serie 1 de 4' })).toBeInTheDocument();
+    expect(within(dialog).getByText('Peso (kg)')).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('spinbutton', {
+        name: 'Repeticiones, Sentadilla goblet, serie 1',
+      }),
+    ).toHaveValue(10);
+    // Only the set on screen is editable: no other set's inputs are rendered.
+    expect(within(dialog).getAllByRole('spinbutton')).toHaveLength(2);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   /*
@@ -216,48 +266,27 @@ describe('TrainingDetailPage', () => {
     expect(within(metrics).getByText('Volumen total')).toBeInTheDocument();
   });
 
-  it('tracks elapsed time, editable set volume and the rest countdown', async () => {
+  it('tracks elapsed time, logged set volume and the exercise’s rest countdown', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     vi.setSystemTime(new Date('2026-08-11T08:00:00Z'));
-    weekMock.mockResolvedValueOnce({
-      days: [
-        {
-          dayOfWeek: 'SUNDAY',
-          rest: false,
-          sessions: [
-            {
-              id: 'SUNDAY:STRENGTH',
-              kind: 'STRENGTH',
-              bodyView: 'FRONT',
-              title: 'Fuerza · Pierna y core',
-              detail: '5 ejercicios',
-              status: 'PLANNED',
-              workoutType: 'LEGS',
-            },
-          ],
-        },
-      ],
-    });
+    weekMock.mockResolvedValueOnce(plannedWeekMock());
     renderPage();
 
-    await screen.findByRole('heading', { name: 'Pierna y core', level: 1 });
+    const dialog = await openExercise('Sentadilla goblet');
     expect(screen.getByText('00:00')).toBeInTheDocument();
     expect(screen.getByText('0 kg')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Peso, Sentadilla goblet, serie 1' }), {
-      target: { value: '70' },
-    });
-    fireEvent.change(
-      screen.getByRole('spinbutton', { name: 'Repeticiones, Sentadilla goblet, serie 1' }),
-      { target: { value: '10' } },
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Completar Sentadilla goblet, serie 1' }));
+    fireEvent.change(weightInput(dialog, 1), { target: { value: '70' } });
+    fireEvent.change(repsInput(dialog, 1), { target: { value: '10' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Completar serie 1/ }));
 
     expect(screen.getByText('700 kg')).toBeInTheDocument();
     expect(screen.getByText('90s')).toBeInTheDocument();
+    expect(within(dialog).getByRole('status')).toHaveTextContent('1:30');
     expect(
-      screen.getByRole('button', { name: 'Reabrir Sentadilla goblet, serie 1' }),
-    ).toBeInTheDocument();
+      within(dialog).getByRole('button', { name: 'Reabrir Sentadilla goblet, serie 1' }),
+    ).toHaveTextContent('1 · 70 kg × 10');
+    expect(within(dialog).getByRole('heading', { name: 'Serie 2 de 4' })).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(1000);
@@ -271,39 +300,33 @@ describe('TrainingDetailPage', () => {
    * page must show what the server already has, not an ephemeral in-memory
    * default that a reload would throw away.
    */
-  it('hydrates the set table from the server on mount, not from an ephemeral default', async () => {
+  it('hydrates the sets from the server on mount, not from an ephemeral default', async () => {
+    weekMock.mockResolvedValueOnce(plannedWeekMock());
     setsMock.mockResolvedValueOnce({
       sessionId: 'SUNDAY:STRENGTH',
       sets: [{ exerciseId: 'goblet-squat', setNumber: 1, weightKg: 42.5, reps: 12, done: true }],
     });
     renderPage();
 
-    await screen.findByRole('heading', { name: 'Pierna y core', level: 1 });
+    const dialog = await openExercise('Sentadilla goblet');
     expect(setsMock).toHaveBeenCalledWith('SUNDAY:STRENGTH');
     expect(
-      screen.getByRole('spinbutton', { name: 'Peso, Sentadilla goblet, serie 1' }),
-    ).toHaveValue(42.5);
-    expect(
-      screen.getByRole('spinbutton', { name: 'Repeticiones, Sentadilla goblet, serie 1' }),
-    ).toHaveValue(12);
-    expect(
-      screen.getByRole('button', { name: 'Reabrir Sentadilla goblet, serie 1' }),
-    ).toBeInTheDocument();
+      within(dialog).getByRole('button', { name: 'Reabrir Sentadilla goblet, serie 1' }),
+    ).toHaveTextContent('1 · 42.5 kg × 12');
+    // The next set starts from the weight just used.
+    expect(weightInput(dialog, 2)).toHaveAttribute('placeholder', '42.5');
   });
 
   it('persists a set write when its weight or reps input loses focus (design D7)', async () => {
     weekMock.mockResolvedValueOnce(plannedWeekMock());
     renderPage();
-    await screen.findByRole('heading', { name: 'Pierna y core', level: 1 });
+    const dialog = await openExercise('Sentadilla goblet');
 
-    const weightInput = screen.getByRole('spinbutton', {
-      name: 'Peso, Sentadilla goblet, serie 2',
-    });
-    fireEvent.change(weightInput, { target: { value: '50' } });
-    fireEvent.blur(weightInput);
+    fireEvent.change(weightInput(dialog, 1), { target: { value: '50' } });
+    fireEvent.blur(weightInput(dialog, 1));
 
     await waitFor(() =>
-      expect(putSetMock).toHaveBeenCalledWith('SUNDAY:STRENGTH', 'goblet-squat', 2, {
+      expect(putSetMock).toHaveBeenCalledWith('SUNDAY:STRENGTH', 'goblet-squat', 1, {
         weightKg: 50,
         reps: 10,
         done: false,
@@ -311,16 +334,32 @@ describe('TrainingDetailPage', () => {
     );
   });
 
-  it('persists a set write immediately when its Completado toggle is pressed', async () => {
+  it('persists a set write immediately when it is completed', async () => {
     weekMock.mockResolvedValueOnce(plannedWeekMock());
     renderPage();
-    await screen.findByRole('heading', { name: 'Pierna y core', level: 1 });
+    const dialog = await openExercise('Sentadilla goblet');
 
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Peso, Sentadilla goblet, serie 2' }), {
-      target: { value: '60' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Completar Sentadilla goblet, serie 2' }));
+    fireEvent.change(weightInput(dialog, 1), { target: { value: '60' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Completar serie 1/ }));
 
+    await waitFor(() =>
+      expect(putSetMock).toHaveBeenCalledWith('SUNDAY:STRENGTH', 'goblet-squat', 1, {
+        weightKg: 60,
+        reps: 10,
+        done: true,
+      }),
+    );
+  });
+
+  it('carries the last weight into the next set and steps it in 2.5 kg', async () => {
+    weekMock.mockResolvedValueOnce(plannedWeekMock());
+    renderPage();
+    const dialog = await openExercise('Sentadilla goblet');
+
+    fireEvent.change(weightInput(dialog, 1), { target: { value: '60' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Completar serie 1/ }));
+    // Set 2 is logged without typing: the carried-over weight is what gets saved.
+    fireEvent.click(within(dialog).getByRole('button', { name: /Completar serie 2/ }));
     await waitFor(() =>
       expect(putSetMock).toHaveBeenCalledWith('SUNDAY:STRENGTH', 'goblet-squat', 2, {
         weightKg: 60,
@@ -328,6 +367,35 @@ describe('TrainingDetailPage', () => {
         done: true,
       }),
     );
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sumar peso (kg)' }));
+    expect(weightInput(dialog, 3)).toHaveValue(62.5);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Restar repeticiones' }));
+    expect(repsInput(dialog, 3)).toHaveValue(9);
+  });
+
+  it('offers the next exercise once every set of this one is done', async () => {
+    weekMock.mockResolvedValueOnce(plannedWeekMock());
+    renderPage();
+    const dialog = await openExercise('Sentadilla goblet');
+
+    for (const setNumber of [1, 2, 3, 4]) {
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: new RegExp(`Completar serie ${setNumber}`) }),
+      );
+    }
+    expect(within(dialog).getByText('Ejercicio completado')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Siguiente: Dead bug/ }));
+    expect(screen.getByRole('dialog', { name: 'Dead bug' })).toBeInTheDocument();
+  });
+
+  it('locks the steppers of a session that is already completed', async () => {
+    renderPage();
+    const dialog = await openExercise('Sentadilla goblet');
+
+    expect(weightInput(dialog, 1)).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: /Completar serie 1/ })).toBeDisabled();
   });
 
   describe('progress ring', () => {
@@ -353,6 +421,7 @@ describe('TrainingDetailPage', () => {
       const card = progressCard();
       expect(within(card).getByText('29%')).toBeInTheDocument();
       expect(within(card).getByText('2 de 7 series')).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: '2 de 4 series' })).toBeInTheDocument();
     });
 
     it('shows the real share, not 100 %, for a completed session with sets still pending', async () => {
@@ -369,20 +438,23 @@ describe('TrainingDetailPage', () => {
       expect(within(card).getByText('¡Entrenamiento completado!')).toBeInTheDocument();
     });
 
-    it('updates live when a set is ticked and unticked, without reloading', async () => {
+    it('updates live when a set is completed and reopened, without reloading', async () => {
       weekMock.mockResolvedValueOnce(plannedWeekMock());
       renderPage();
-      await screen.findByRole('heading', { name: 'Pierna y core', level: 1 });
+      const dialog = await openExercise('Sentadilla goblet');
       const card = progressCard();
       expect(within(card).getByText('0 de 7 series')).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Completar Sentadilla goblet, serie 2' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: /Completar serie 1/ }));
       expect(within(card).getByText('14%')).toBeInTheDocument();
       expect(within(card).getByText('1 de 7 series')).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Reabrir Sentadilla goblet, serie 2' }));
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Reabrir Sentadilla goblet, serie 1' }),
+      );
       expect(within(card).getByText('0%')).toBeInTheDocument();
       expect(within(card).getByText('0 de 7 series')).toBeInTheDocument();
+      expect(within(dialog).getByRole('heading', { name: 'Serie 1 de 4' })).toBeInTheDocument();
       await waitFor(() => expect(putSetMock).toHaveBeenCalledTimes(2));
     });
 
@@ -405,15 +477,13 @@ describe('TrainingDetailPage', () => {
   });
 
   it('shows a visible error when a set write fails', async () => {
+    weekMock.mockResolvedValueOnce(plannedWeekMock());
     putSetMock.mockRejectedValueOnce(new Error('network down'));
     renderPage();
-    await screen.findByRole('heading', { name: 'Pierna y core', level: 1 });
+    const dialog = await openExercise('Sentadilla goblet');
 
-    const weightInput = screen.getByRole('spinbutton', {
-      name: 'Peso, Sentadilla goblet, serie 2',
-    });
-    fireEvent.change(weightInput, { target: { value: '55' } });
-    fireEvent.blur(weightInput);
+    fireEvent.change(weightInput(dialog, 1), { target: { value: '55' } });
+    fireEvent.blur(weightInput(dialog, 1));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/no se pudo guardar/i);
   });

@@ -30,6 +30,12 @@ interface ModalProps {
   readonly onClose: () => void;
   /** Defaults to `md` (32rem), the width every modal used before FOR-53. */
   readonly size?: ModalSize;
+  /**
+   * `sheet` docks the panel to the bottom edge on phones, full width, so the
+   * controls inside sit where a thumb reaches them. Desktop is unchanged: it is
+   * the same centred panel either way.
+   */
+  readonly placement?: 'center' | 'sheet';
   readonly children: ReactNode;
 }
 
@@ -43,7 +49,7 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
-export function Modal({ title, onClose, size = 'md', children }: ModalProps) {
+export function Modal({ title, onClose, size = 'md', placement = 'center', children }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = 'modal-title';
 
@@ -97,7 +103,7 @@ export function Modal({ title, onClose, size = 'md', children }: ModalProps) {
     <dialog
       ref={dialogRef}
       open
-      className={styles.dialog}
+      className={placement === 'sheet' ? `${styles.dialog} ${styles.sheet}` : styles.dialog}
       aria-labelledby={titleId}
       tabIndex={-1}
       // The dialog fills the viewport and acts as its own backdrop; a click that

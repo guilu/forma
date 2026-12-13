@@ -1,0 +1,33 @@
+/*
+ * The caller sizes the frame (width/height or aspect-ratio); the picture fills it.
+ *
+ * Duotone in the brand ramp (proposal C of the session redesign): the photo
+ * keeps only its light and shade, and the frame's gradient supplies the colour.
+ * The source pictures come from a shared dataset with mismatched backdrops
+ * (red gym walls, grey studios); tinted, they read as one set and as Forma's.
+ */
+.frame {
+  display: grid;
+  overflow: hidden;
+  place-items: center;
+  color: var(--color-accent-strong);
+  background: linear-gradient(
+    135deg,
+    var(--color-accent-ramp-from) 0%,
+    var(--color-accent-ramp-to) 100%
+  );
+}
+
+.frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(1) contrast(1.15);
+  mix-blend-mode: luminosity;
+}
+
+/* No picture: a plain well with the training icon, not the gradient. */
+.frame[data-fallback='true'] {
+  background: var(--color-surface-muted);
+}
