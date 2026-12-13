@@ -15,15 +15,17 @@ import {
   type WorkoutItem,
 } from '../api/training';
 import { Badge } from '../components/Badge';
-import { BodyFigure } from '../components/BodyFigure';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
 import { LoadingState } from '../components/LoadingState';
+import { MuscleSilhouette } from '../components/MuscleSilhouette';
 import { ProgressRing } from '../components/ProgressRing';
 import { StatusPill } from '../components/StatusPill';
-import { groupMusclesForDisplay } from './trainingMuscleLabels';
+import { groupMusclesForDisplay, muscleSummary } from './trainingMuscleLabels';
+import { overlayFromMuscleMap } from './trainingMuscleOverlay';
+import { useAnatomySex } from '../hooks/useAnatomySex';
 import { displayTitle, prescriptionSummary } from './trainingPrescription';
 import { formatShortDate } from './dateLabel';
 import { ExerciseImage } from './training/ExerciseImage';
@@ -226,6 +228,9 @@ function TrainingDetailContent({
   // and the rest timer re-renders this page every second.
   const closeExercise = useCallback(() => setOpenExercise(undefined), []);
   const muscles = groupMusclesForDisplay(state.muscleMap.muscles);
+  const anatomySex = useAnatomySex();
+  const overlay = overlayFromMuscleMap(state.muscleMap.muscles);
+  const worked = Object.keys(overlay).length > 0;
   const muscleTotal = muscles.reduce((total, muscle) => total + LOAD_WEIGHT[muscle.load], 0);
   const muscleSlices = muscles.map((muscle, index) => ({
     ...muscle,
@@ -385,7 +390,29 @@ function TrainingDetailContent({
                 />
               </dl>
             </div>
-            <BodyFigure view="front" variant="strength" active size={190} />
+            {/*
+             * Both sheets, lit from the same muscle map as the week card: a
+             * session's muscles do not respect the front/back split, so one
+             * sheet would hide half of what it trains.
+             */}
+            <div
+              className={styles.heroFigures}
+              role={worked ? 'img' : undefined}
+              aria-label={worked ? muscleSummary(state.muscleMap.muscles) : undefined}
+            >
+              <MuscleSilhouette
+                className={styles.heroFigure}
+                sex={anatomySex}
+                view="front"
+                muscles={overlay}
+              />
+              <MuscleSilhouette
+                className={styles.heroFigure}
+                sex={anatomySex}
+                view="back"
+                muscles={overlay}
+              />
+            </div>
           </Card>
 
           <section className={styles.exercises} aria-label="Ejercicios del entrenamiento">

@@ -8,6 +8,7 @@ import {
   getWorkout,
   putSessionSet,
 } from '../api/training';
+import { getProfile } from '../api/profile';
 import { TrainingDetailPage } from './TrainingDetailPage';
 
 vi.mock('../api/training', () => ({
@@ -18,6 +19,8 @@ vi.mock('../api/training', () => ({
   putSessionSet: vi.fn(),
   updateSessionStatus: vi.fn(),
 }));
+
+vi.mock('../api/profile', () => ({ getProfile: vi.fn() }));
 
 const weekMock = vi.mocked(getTrainingWeek);
 const workoutMock = vi.mocked(getWorkout);
@@ -143,6 +146,7 @@ describe('TrainingDetailPage', () => {
         },
       ],
     });
+    vi.mocked(getProfile).mockResolvedValue({ sex: 'MALE' } as never);
     muscleMapMock.mockResolvedValue({
       sessionId: 'SUNDAY:STRENGTH',
       muscles: [
@@ -194,6 +198,25 @@ describe('TrainingDetailPage', () => {
     const chart = screen.getByLabelText('Distribución relativa del enfoque muscular');
     expect(within(chart).getByText('Cuádriceps')).toBeInTheDocument();
     expect(screen.getAllByText('Cuádriceps')).toHaveLength(2);
+  });
+
+  it('draws both anatomy sheets with the session muscles lit, like the week card', async () => {
+    vi.mocked(getProfile).mockResolvedValue({ sex: 'FEMALE' } as never);
+    renderPage();
+    await screen.findByRole('heading', { name: 'Pierna y core', level: 1 });
+
+    const figures = await screen.findByRole('img', { name: /Cuádriceps/ });
+    await waitFor(() =>
+      expect(
+        [...figures.querySelectorAll('[data-silhouette]')].map((element) =>
+          element.getAttribute('data-silhouette'),
+        ),
+      ).toEqual(['female/front', 'female/back']),
+    );
+    const lit = [...figures.querySelectorAll('[data-muscle]')].map((element) =>
+      element.getAttribute('data-muscle'),
+    );
+    expect(lit).toEqual(expect.arrayContaining(['QUADRICEPS', 'ABS', 'OBLIQUES']));
   });
 
   it('points at the first exercise with sets still open, only while the session is open', async () => {
