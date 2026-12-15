@@ -52,23 +52,6 @@ export function categoryLabel(categoryKey: string): string {
 }
 
 /**
- * Builds the tab list: "Todas" first (with the total item count), then one
- * tab per distinct category actually present in `items`, in canonical order.
- * A category absent from the current list gets no tab (spec.md: "build the
- * tab set from the distinct categories present in the current list").
- */
-export function buildCategoryTabs(
-  items: readonly ShoppingItem[],
-): ReadonlyArray<{ readonly key: string; readonly label: string }> {
-  const present = new Set(items.map((item) => normalizeCategory(item.category)));
-  const categoryTabs = CATEGORY_LABELS.filter(([key]) => present.has(key)).map(([key, label]) => ({
-    key,
-    label: `${label} (${items.filter((item) => normalizeCategory(item.category) === key).length})`,
-  }));
-  return [{ key: ALL_CATEGORIES, label: `Todas (${items.length})` }, ...categoryTabs];
-}
-
-/**
  * Filters items to one category. `ALL_CATEGORIES` returns everything; any
  * other key with no matches (e.g. a stale tab selection after a list
  * refresh) returns an empty array rather than throwing — the caller renders
@@ -101,6 +84,35 @@ export function groupItemsByCategory(items: readonly ShoppingItem[]): ReadonlyAr
     label,
     items: items.filter((item) => normalizeCategory(item.category) === key),
   })).filter((group) => group.items.length > 0);
+}
+
+/** Per-category figures for the summary panel's "Por categoría" breakdown. */
+export interface CategorySummary {
+  readonly key: string;
+  readonly label: string;
+  readonly count: number;
+  readonly checkedCount: number;
+  /**
+   * Sum of the backend's per-line {@link ShoppingItem.estimatedCostEur} for the
+   * category. Lines without a price (`null`) add nothing — this adds up figures
+   * the API already returned, it does not price anything (ADR-006).
+   */
+  readonly costEur: number;
+}
+
+/**
+ * One summary per category present in `items`, in canonical order. Used by the
+ * side panel to show how much of the list (and of the spend) each category is,
+ * and as the category filter.
+ */
+export function summarizeCategories(items: readonly ShoppingItem[]): readonly CategorySummary[] {
+  return groupItemsByCategory(items).map((group) => ({
+    key: group.key,
+    label: group.label,
+    count: group.items.length,
+    checkedCount: group.items.filter((item) => item.checked).length,
+    costEur: group.items.reduce((sum, item) => sum + (item.estimatedCostEur ?? 0), 0),
+  }));
 }
 
 /**

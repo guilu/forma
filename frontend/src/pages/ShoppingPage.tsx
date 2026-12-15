@@ -2,14 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
-import { Chip } from '../components/Chip';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
 import { IconButton } from '../components/IconButton';
 import { LoadingState } from '../components/LoadingState';
-import { MetricCard } from '../components/MetricCard';
 import { Modal } from '../components/Modal';
 import { ProductThumb } from '../components/ProductThumb';
 import { useNotify } from '../components/NotificationProvider';
@@ -30,15 +28,13 @@ import {
 } from '../api/shopping';
 import {
   ALL_CATEGORIES,
-  buildCategoryTabs,
-  categoryIcon,
   categoryLabel,
   filterItemsByCategory,
   groupItemsByCategory,
+  summarizeCategories,
+  type CategorySummary,
 } from './shoppingCategories';
 import {
-  formatConsumptionUnit,
-  formatGeneratedAt,
   formatItemUseSlot,
   formatPantryDeduction,
   formatPlanCoverage,
@@ -52,6 +48,7 @@ import {
 } from './shoppingDisplay';
 import { AddShoppingItemModal, type AddManualPrefill } from './AddShoppingItemModal';
 import { PantrySection } from './PantrySection';
+import { ShoppingSummary } from './ShoppingSummary';
 import styles from './ShoppingPage.module.css';
 import { euro } from '../format/measures';
 
@@ -61,15 +58,15 @@ import { euro } from '../format/measures';
  * and resolves product edits through FOR-36; renders the API read models
  * directly (ADR-006/ADR-001 — no pricing/budget math here).
  *
- * <p><b>Quantity unit and "Generada" tile (FOR-117)</b>: {@code quantity} now
- * renders together with its {@link ShoppingItem.unit} (FOR-108, e.g. "2 kg"),
- * and the list's {@link ShoppingList.generatedAt} is shown as a restored
- * "Generada" tile — closing the two gaps this doc comment used to document
- * as omitted. The mockup's "PORCIONES" aggregate tile stays omitted, though:
- * summing per-item {@link ShoppingItem.servings} across unrelated products
- * (e.g. chicken servings + milk servings) would not be a meaningful number,
- * so servings render per item only (see the item row below), never as a
- * list-level aggregate (spec.md Open Questions).
+ * <p><b>Lista + panel lateral</b>: la lista ocupa la columna ancha, con buscador,
+ * «Ocultar comprados» y grupos por categoría que se pliegan y enseñan cuántos llevas
+ * comprados y su subtotal. El panel lateral ({@link ShoppingSummary}) resume la semana
+ * (total, progreso, productos, porciones, coste de lo que comes y fecha de generación),
+ * reparte el gasto por categoría —y hace de filtro—, y recoge el aviso de lo que la
+ * lista no cubre y la despensa, que antes quedaba al final de la página. Por debajo de
+ * 1100px el panel va detrás de la lista y una barra fija enseña el total y el progreso.
+ * Los subtotales suman los {@code estimatedCostEur} que ya trae cada línea; nada se
+ * tarifica aquí (ADR-006).
  *
  * <p><b>Regenerate, quantity +/- and link-out (FOR-118)</b>: this doc comment
  * used to document these as an omitted gap (no backing endpoint). FOR-109
@@ -122,6 +119,9 @@ export function ShoppingPage() {
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [pantryRefreshKey, setPantryRefreshKey] = useState(0);
+  const [query, setQuery] = useState('');
+  const [hideChecked, setHideChecked] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [addModal, setAddModal] = useState<{
     readonly open: boolean;
     readonly prefill?: AddManualPrefill;
@@ -353,6 +353,23 @@ export function ShoppingPage() {
               suggestedQuantity: group.entries.length,
             },
           }),
+        {
+          query,
+          onQueryChange: setQuery,
+          hideChecked,
+          onHideCheckedChange: setHideChecked,
+          collapsed: collapsedGroups,
+          onToggleGroup: (key) =>
+            setCollapsedGroups((current) => {
+              const next = new Set(current);
+              if (next.has(key)) {
+                next.delete(key);
+              } else {
+                next.add(key);
+              }
+              return next;
+            }),
+        },
       )}
       {addModal.open && (
         <AddShoppingItemModal
@@ -394,6 +411,32 @@ export function ShoppingPage() {
   );
 }
 
+/** Cómo se está mirando la lista: búsqueda, comprados ocultos y grupos plegados. */
+interface ListView {
+  readonly query: string;
+  readonly onQueryChange: (query: string) => void;
+  readonly hideChecked: boolean;
+  readonly onHideCheckedChange: (hide: boolean) => void;
+  readonly collapsed: ReadonlySet<string>;
+  readonly onToggleGroup: (categoryKey: string) => void;
+}
+
+/** Sin tildes ni mayúsculas, para que «platano» encuentre «Plátano». */
+function normalizeForSearch(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+}
+
+function matchesListView(item: ShoppingItem, view: ListView): boolean {
+  if (view.hideChecked && item.checked) {
+    return false;
+  }
+  const query = normalizeForSearch(view.query.trim());
+  return query === '' || normalizeForSearch(item.productName).includes(query);
+}
+
 function renderSubtitle(state: State) {
   if (state.status !== 'ready' || state.list.source === null) {
     return 'Tu lista de compra semanal.';
@@ -429,6 +472,7 @@ function renderContent(
   onSetUncoveredExpanded: (expanded: boolean) => void,
   pantryRefreshKey: number,
   onAddFromUncovered: (group: UncoveredGroup) => void,
+  listView: ListView,
 ) {
   if (state.status === 'loading') {
     return <LoadingState message="Cargando tu lista de compra…" />;
@@ -450,291 +494,352 @@ function renderContent(
   const uncoveredGroups = groupUncoveredItems(uncovered);
   const uncoveredExpanded =
     uncoveredExpandedOverride ?? uncoveredGroups.length <= UNCOVERED_AUTO_COLLAPSE_THRESHOLD;
-  const tabs = buildCategoryTabs(itemsToBuy);
+  const categories = summarizeCategories(itemsToBuy);
+  const checkedCount = itemsToBuy.filter((item) => item.checked).length;
   const filteredItems = filterItemsByCategory(itemsToBuy, selectedCategory);
-  const groups = groupItemsByCategory(filteredItems);
+  const visibleGroups = groupItemsByCategory(filteredItems)
+    .map((group) => ({
+      ...group,
+      summary: categories.find((category) => category.key === group.key) as CategorySummary,
+      visibleItems: group.items.filter((item) => matchesListView(item, listView)),
+    }))
+    .filter((group) => group.visibleItems.length > 0);
 
   return (
-    <>
-      <section className={styles.tiles} aria-label="Presupuesto">
-        <MetricCard
-          label="Productos"
-          headingLevel={2}
-          icon="shopping"
-          value={String(itemsToBuy.length)}
-          unit={
-            coveredItems.length > 0
-              ? `por comprar · ${coveredItems.length} en despensa`
-              : 'productos únicos'
-          }
-        />
-        <MetricCard
-          label="Compra de esta semana"
-          headingLevel={2}
-          icon="goals"
-          value={euro(budget.weeklyEur)}
-          unit={
-            budget.overThreshold
-              ? `~${euro(budget.monthlyEur)}/mes · supera ${euro(budget.weeklyThresholdEur ?? 120)}`
-              : `~${euro(budget.monthlyEur)} / mes`
-          }
-        />
-        {budget.weeklyConsumptionEur != null && (
-          <MetricCard
-            label="Coste de lo que comes"
-            headingLevel={2}
-            icon="balance"
-            value={euro(budget.weeklyConsumptionEur)}
-            unit={formatConsumptionUnit(budget.consumptionOmittedItems)}
+    <div className={styles.layout}>
+      <div className={styles.main}>
+        {items.length === 0 ? (
+          /*
+           * Una lista sin artículos no es un plan que falte: es una lista sin generar. Aquí se
+           * enseñaba el estado vacío del plan, que mandaba a crear uno cuando lo que hacía falta era
+           * pulsar un botón que ya estaba en la cabecera.
+           */
+          <EmptyState
+            title="Todavía no has generado tu lista de la compra."
+            description="Se construye con los productos del catálogo para que puedas ajustarla."
+            action={
+              <Button variant="secondary" onClick={onRegenerate} disabled={regenerating}>
+                Generar nueva lista
+              </Button>
+            }
           />
-        )}
-        {/* "Porciones" aggregate tile (FOR-164 mockup): sums the per-item
-            servings the backend returns, skipping non-food items
-            (`servings: null`) rather than fabricating a figure. */}
-        <MetricCard
-          label="Porciones"
-          headingLevel={2}
-          icon="nutrition"
-          value={String(totalServings(items))}
-          unit="para 7 días"
-        />
-        {/* Fecha de generación de la lista (FOR-117). Sin lista generada no hay fecha, y la
-            tarjeta desaparece en vez de enseñar una inventada. */}
-        {generatedAt && (
-          <MetricCard
-            label="Generada"
-            headingLevel={2}
-            icon="progress"
-            value={formatGeneratedAt(generatedAt)}
+        ) : itemsToBuy.length === 0 ? (
+          <EmptyState
+            title="Esta semana todo está cubierto por la despensa."
+            description="No necesitas comprar ningún envase nuevo; puedes revisar los usos del plan más abajo."
           />
-        )}
-      </section>
-
-      {uncovered.length > 0 && (
-        <section className={styles.uncoveredNotice} aria-labelledby="shopping-uncovered-heading">
-          <div className={styles.uncoveredHeader}>
-            <div className={styles.uncoveredTitleRow}>
-              <Icon name="alertTriangle" size={18} className={styles.uncoveredIcon} />
-              <h2 id="shopping-uncovered-heading" className={styles.uncoveredHeading}>
-                Lo que esta lista no cubre
-              </h2>
-              <span className={styles.uncoveredCount}>
-                {uncovered.length === 1 ? '1 comida' : `${uncovered.length} comidas`}
-              </span>
+        ) : filteredItems.length === 0 ? (
+          <EmptyState variant="filtered" title="No hay artículos en esta categoría." />
+        ) : (
+          <Card className={styles.tableCard}>
+            <div className={styles.listToolbar}>
+              <label className={styles.search}>
+                <Icon name="search" size={16} className={styles.searchIcon} />
+                <input
+                  type="search"
+                  className={styles.searchInput}
+                  placeholder="Buscar en la lista"
+                  aria-label="Buscar en la lista"
+                  value={listView.query}
+                  onChange={(event) => listView.onQueryChange(event.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className={listView.hideChecked ? styles.toolbarToggleOn : styles.toolbarToggle}
+                aria-pressed={listView.hideChecked}
+                onClick={() => listView.onHideCheckedChange(!listView.hideChecked)}
+              >
+                Ocultar comprados
+              </button>
             </div>
-            <button
-              type="button"
-              className={styles.uncoveredToggle}
-              aria-expanded={uncoveredExpanded}
-              aria-controls="shopping-uncovered-list"
-              onClick={() => onSetUncoveredExpanded(!uncoveredExpanded)}
-            >
-              <span>{uncoveredExpanded ? 'Ocultar' : 'Ver detalle'}</span>
-              <Icon
-                name="chevron"
-                size={14}
-                className={uncoveredExpanded ? styles.usesChevronOpen : styles.usesChevron}
-              />
-            </button>
-          </div>
-          {uncoveredExpanded && (
-            <ul id="shopping-uncovered-list" className={styles.uncoveredList}>
-              {uncoveredGroups.map((group) => (
-                <li
-                  key={group.key}
-                  className={
-                    group.reason === 'UNRESOLVED'
-                      ? styles.uncoveredItemUnresolved
-                      : styles.uncoveredItem
-                  }
-                >
-                  <div className={styles.uncoveredRow}>
-                    <div className={styles.uncoveredContent}>
-                      <div className={styles.uncoveredMainLine}>
-                        <span className={styles.uncoveredSlot}>
-                          {group.entries.length === 1
-                            ? group.slots[0]
-                            : `${group.entries.length} veces`}
-                        </span>
-                        <span className={styles.uncoveredSep} aria-hidden="true">
-                          ·
-                        </span>
-                        <span className={styles.uncoveredText}>{group.text}</span>
-                        {group.reason === 'UNRESOLVED' && (
-                          <span className={styles.uncoveredBadge}>Sin resolver</span>
-                        )}
-                      </div>
-                      {group.entries.length > 1 && (
-                        <span className={styles.uncoveredSlots}>{group.slots.join(', ')}</span>
-                      )}
-                    </div>
-                    <div className={styles.uncoveredAction}>
-                      {group.coveredManually ? (
-                        <Badge tone="accent" className={styles.coveredManualBadge}>
-                          Añadido a mano
-                        </Badge>
-                      ) : (
-                        <Button
-                          variant="soft"
-                          className={styles.uncoveredAddButton}
-                          disabled={pendingId !== undefined || regenerating}
-                          onClick={() => onAddFromUncovered(group)}
-                        >
-                          Añadir a la lista
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
 
-      {/* Category filter tabs (FOR-111): one tab per distinct category present
-          in the list (FOR-106), plus "Todas" first. */}
-      <div className={styles.tabs} role="tablist" aria-label="Categorías">
-        {tabs.map((tab) => (
-          <Chip
-            key={tab.key}
-            semantics="tab"
-            selected={tab.key === selectedCategory}
-            onClick={() => onSelectCategory(tab.key)}
-          >
-            {tab.label}
-          </Chip>
-        ))}
-      </div>
+            {visibleGroups.length === 0 && (
+              <p className={styles.noMatches} role="status">
+                Ningún artículo coincide con lo que buscas.
+              </p>
+            )}
 
-      {items.length === 0 ? (
-        /*
-         * Una lista sin artículos no es un plan que falte: es una lista sin generar. Aquí se
-         * enseñaba el estado vacío del plan, que mandaba a crear uno cuando lo que hacía falta era
-         * pulsar un botón que ya estaba en la cabecera.
-         */
-        <EmptyState
-          title="Todavía no has generado tu lista de la compra."
-          description="Se construye con los productos del catálogo para que puedas ajustarla."
-          action={
-            <Button variant="secondary" onClick={onRegenerate} disabled={regenerating}>
-              Generar nueva lista
-            </Button>
-          }
-        />
-      ) : itemsToBuy.length === 0 ? (
-        <EmptyState
-          title="Esta semana todo está cubierto por la despensa."
-          description="No necesitas comprar ningún envase nuevo; puedes revisar los usos del plan más abajo."
-        />
-      ) : filteredItems.length === 0 ? (
-        <EmptyState variant="filtered" title="No hay artículos en esta categoría." />
-      ) : (
-        <Card className={styles.tableCard}>
-          {/* Sort control — visual only (FOR-164 mockup). The list is already
-              grouped by category; a real re-sort has no backing option yet, so
-              this is a static, inert affordance. */}
-          <div className={styles.sortRow} aria-hidden="true">
-            <span className={styles.sortLabel}>Ordenar por:</span>
-            <span className={styles.sortValue}>
-              Categoría
-              <Icon name="chevron" size={14} className={styles.sortChevron} />
-            </span>
-          </div>
-
-          {/* Column headers mirror the item-row grid below. Decorative
-              (aria-hidden): each item row already carries accessible labels on
-              its own controls, so the header text isn't announced twice. */}
-          <div className={styles.columns} aria-hidden="true">
-            <span>Producto</span>
-            <span className={styles.colCenter}>Cantidad</span>
-            <span className={styles.colCenter}>Unidad</span>
-            <span className={styles.colRight}>Precio</span>
-            <span className={styles.colRight}>Acciones</span>
-          </div>
-
-          {/* Section heading for the visible slice (a11y/FOR-112): the table
+            {/* Section heading for the visible slice (a11y/FOR-112): the table
               region needs an <h2> in the heading order; the visible structure
               is the column headers + category groups, so this label is
               sr-only. */}
-          <h2 className={styles.srOnly}>{categoryLabel(selectedCategory)}</h2>
+            <h2 className={styles.srOnly}>{categoryLabel(selectedCategory)}</h2>
 
-          {groups.map((group) => (
-            <div key={group.key} className={styles.group}>
-              <div className={styles.groupHeader}>
-                <Icon name={categoryIcon(group.key)} size={18} className={styles.groupIcon} />
-                <span className={styles.groupLabel}>{group.label}</span>
+            {visibleGroups.map((group) => (
+              <div key={group.key} className={styles.group}>
+                <h3 className={styles.groupHeading}>
+                  <button
+                    type="button"
+                    className={styles.groupHeader}
+                    aria-expanded={!listView.collapsed.has(group.key)}
+                    aria-controls={`shopping-group-${group.key}`}
+                    onClick={() => listView.onToggleGroup(group.key)}
+                  >
+                    <Icon
+                      name="chevron"
+                      size={14}
+                      className={
+                        listView.collapsed.has(group.key)
+                          ? styles.usesChevron
+                          : styles.usesChevronOpen
+                      }
+                    />
+                    <span
+                      className={styles.groupSwatch}
+                      data-category={group.key}
+                      aria-hidden="true"
+                    />
+                    <span className={styles.groupLabel}>{group.label}</span>
+                    <span className={styles.groupCount}>{group.summary.count}</span>
+                    <span className={styles.groupProgress}>
+                      {group.summary.checkedCount} de {group.summary.count} comprados
+                    </span>
+                    <span className={styles.groupCost}>{euro(group.summary.costEur)}</span>
+                  </button>
+                </h3>
+                {!listView.collapsed.has(group.key) && (
+                  <ul id={`shopping-group-${group.key}`} className={styles.items}>
+                    {group.visibleItems.map((item) => {
+                      const uses = item.uses ?? [];
+                      const hasUses = uses.length > 0;
+                      const isUncalculated = item.quantityCalculated === false;
+                      const isUnavailable = item.productAvailable === false;
+                      const isManual = item.origin === 'MANUAL';
+                      const canAdjustQuantity = item.catalogued || isManual;
+                      const pantryLabel = formatPantryDeduction(item.pantryDeductedGrams);
+                      const priceStalenessLabel = formatPriceStaleness(item);
+                      const coverageSummary = hasUses ? formatPlanCoverage(item) : null;
+                      const isExpanded = hasUses && expandedIds.has(item.id);
+                      const usesPanelId = `shopping-item-uses-${item.id}`;
+                      return (
+                        <li key={item.id} className={styles.item}>
+                          <span className={styles.product}>
+                            <ProductThumb imageUrl={item.imageUrl} />
+                            <span className={styles.productText}>
+                              <span className={styles.productNameRow}>
+                                <span
+                                  className={item.checked ? styles.checkedName : styles.productName}
+                                >
+                                  {item.productName}
+                                </span>
+                                {isManual && (
+                                  <Badge tone="neutral" className={styles.manualBadge}>
+                                    Manual
+                                  </Badge>
+                                )}
+                                {isUnavailable && (
+                                  <Badge tone="danger" className={styles.unavailableBadge}>
+                                    No disponible
+                                  </Badge>
+                                )}
+                                {pantryLabel && (
+                                  <Badge tone="accent" className={styles.pantryBadge}>
+                                    {pantryLabel}
+                                  </Badge>
+                                )}
+                                {isUncalculated && (
+                                  <Badge tone="warning" className={styles.uncalculatedBadge}>
+                                    Cantidad sin calcular
+                                  </Badge>
+                                )}
+                              </span>
+                              {(item.servings != null ||
+                                item.packageSize ||
+                                item.unitPriceEur != null) && (
+                                <span className={styles.servings}>
+                                  {[
+                                    item.packageSize,
+                                    item.unitPriceEur != null
+                                      ? `${euro(item.unitPriceEur)}/ud`
+                                      : undefined,
+                                    item.servings != null ? `${item.servings} raciones` : undefined,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </span>
+                              )}
+                              {priceStalenessLabel && (
+                                <span className={styles.priceAge}>
+                                  <Icon
+                                    name="alertTriangle"
+                                    size={13}
+                                    className={styles.priceAgeIcon}
+                                  />
+                                  <span>{priceStalenessLabel}</span>
+                                </span>
+                              )}
+                              {hasUses && coverageSummary && (
+                                <button
+                                  type="button"
+                                  className={styles.usesToggle}
+                                  aria-expanded={isExpanded}
+                                  aria-controls={usesPanelId}
+                                  onClick={() => onToggleExpanded(item.id)}
+                                >
+                                  <Icon
+                                    name="chevron"
+                                    size={14}
+                                    className={
+                                      isExpanded ? styles.usesChevronOpen : styles.usesChevron
+                                    }
+                                  />
+                                  <span>{coverageSummary}</span>
+                                  <span className={styles.srOnly}>
+                                    {' '}
+                                    — ver usos de {item.productName}
+                                  </span>
+                                </button>
+                              )}
+                            </span>
+                          </span>
+
+                          {/* Quantity +/- controls (FOR-109/FOR-118, #324): available for
+                          catalog-backed items and manual entries. */}
+                          <span className={styles.quantityStepper}>
+                            {canAdjustQuantity && (
+                              <IconButton
+                                size="sm"
+                                className={styles.stepperButton}
+                                label={`Disminuir cantidad de ${item.productName}`}
+                                disabled={
+                                  item.quantity <= 1 || pendingId === item.id || regenerating
+                                }
+                                onClick={() => onChangeQuantity(item, -1)}
+                              >
+                                −
+                              </IconButton>
+                            )}
+                            <span className={styles.quantityValue}>{item.quantity}</span>
+                            {canAdjustQuantity && (
+                              <IconButton
+                                size="sm"
+                                className={styles.stepperButton}
+                                label={`Aumentar cantidad de ${item.productName}`}
+                                disabled={pendingId === item.id || regenerating}
+                                onClick={() => onChangeQuantity(item, 1)}
+                              >
+                                +
+                              </IconButton>
+                            )}
+                          </span>
+
+                          <span className={styles.unit}>{unitLabel(item.unit)}</span>
+
+                          <span className={styles.cost}>
+                            {item.estimatedCostEur === null
+                              ? 'Sin precio'
+                              : euro(item.estimatedCostEur)}
+                          </span>
+
+                          <span className={styles.itemActions}>
+                            {/* Edit product price/URL (FOR-36). */}
+                            {item.catalogued && (
+                              <IconButton
+                                variant="soft"
+                                size="sm"
+                                label={`Editar producto ${item.productName}`}
+                                onClick={() => onEdit(item)}
+                              >
+                                <Icon name="edit" size={16} />
+                              </IconButton>
+                            )}
+                            {/* Provider link-out (FOR-108/FOR-109/FOR-118): a real
+                            link opening in a new tab; omitted (not disabled) when
+                            the item has no productUrl. */}
+                            {item.productUrl && (
+                              <a
+                                href={item.productUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={styles.actionButton}
+                                aria-label={`${item.productName} (se abre en una nueva pestaña)`}
+                              >
+                                <Icon name="externalLink" size={16} />
+                              </a>
+                            )}
+                            <IconButton
+                              variant="soft"
+                              size="sm"
+                              label={`Quitar ${item.productName}`}
+                              disabled={pendingId === item.id || regenerating}
+                              onClick={() => void onDeleteItem(item)}
+                            >
+                              <Icon name="trash" size={16} />
+                            </IconButton>
+                            {/* Checked toggle (FOR-63): a real checkbox styled as the
+                            mockup's green "done" square; its accessible name is
+                            the product name. */}
+                            <input
+                              type="checkbox"
+                              className={styles.checkToggle}
+                              aria-label={item.productName}
+                              checked={item.checked}
+                              disabled={pendingId === item.id || regenerating}
+                              onChange={() => toggle(item)}
+                            />
+                          </span>
+
+                          {isExpanded && (
+                            <ul
+                              id={usesPanelId}
+                              className={styles.usesList}
+                              aria-label={`Usos en el plan de ${item.productName}`}
+                            >
+                              {uses.map((use, index) => (
+                                <li
+                                  key={`${use.dayOfWeek}-${use.mealType}-${use.dishName ?? 'food'}-${index}`}
+                                  className={styles.useRow}
+                                >
+                                  <span className={styles.useSlot}>{formatItemUseSlot(use)}</span>
+                                  {use.dishName && (
+                                    <span className={styles.useDish}>{use.dishName}</span>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </Card>
+        )}
+
+        {coveredItems.length > 0 && (
+          <Card className={styles.coveredCard}>
+            <section aria-labelledby="shopping-covered-heading" className={styles.coveredSection}>
+              <div className={styles.coveredHeader}>
+                <Icon name="checkCircle" size={18} className={styles.coveredIcon} />
+                <h2 id="shopping-covered-heading" className={styles.coveredHeading}>
+                  Cubierto por la despensa
+                </h2>
+                <span className={styles.coveredCount}>
+                  {coveredItems.length === 1 ? '1 artículo' : `${coveredItems.length} artículos`}
+                </span>
               </div>
               <ul className={styles.items}>
-                {group.items.map((item) => {
+                {coveredItems.map((item) => {
                   const uses = item.uses ?? [];
                   const hasUses = uses.length > 0;
-                  const isUncalculated = item.quantityCalculated === false;
-                  const isUnavailable = item.productAvailable === false;
-                  const isManual = item.origin === 'MANUAL';
-                  const canAdjustQuantity = item.catalogued || isManual;
                   const pantryLabel = formatPantryDeduction(item.pantryDeductedGrams);
-                  const priceStalenessLabel = formatPriceStaleness(item);
                   const coverageSummary = hasUses ? formatPlanCoverage(item) : null;
                   const isExpanded = hasUses && expandedIds.has(item.id);
                   const usesPanelId = `shopping-item-uses-${item.id}`;
                   return (
-                    <li key={item.id} className={styles.item}>
+                    <li key={item.id} className={styles.coveredRow}>
                       <span className={styles.product}>
                         <ProductThumb imageUrl={item.imageUrl} />
                         <span className={styles.productText}>
                           <span className={styles.productNameRow}>
-                            <span
-                              className={item.checked ? styles.checkedName : styles.productName}
-                            >
-                              {item.productName}
-                            </span>
-                            {isManual && (
-                              <Badge tone="neutral" className={styles.manualBadge}>
-                                Manual
-                              </Badge>
-                            )}
-                            {isUnavailable && (
-                              <Badge tone="danger" className={styles.unavailableBadge}>
-                                No disponible
-                              </Badge>
-                            )}
-                            {pantryLabel && (
-                              <Badge tone="accent" className={styles.pantryBadge}>
-                                {pantryLabel}
-                              </Badge>
-                            )}
-                            {isUncalculated && (
-                              <Badge tone="warning" className={styles.uncalculatedBadge}>
-                                Cantidad sin calcular
-                              </Badge>
-                            )}
+                            <span className={styles.productName}>{item.productName}</span>
+                            <Badge tone="accent" className={styles.pantryBadge}>
+                              {pantryLabel ?? 'Cubierto por la despensa'}
+                            </Badge>
                           </span>
-                          {(item.servings != null ||
-                            item.packageSize ||
-                            item.unitPriceEur != null) && (
-                            <span className={styles.servings}>
-                              {[
-                                item.packageSize,
-                                item.unitPriceEur != null
-                                  ? `${euro(item.unitPriceEur)}/ud`
-                                  : undefined,
-                                item.servings != null ? `${item.servings} raciones` : undefined,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </span>
-                          )}
-                          {priceStalenessLabel && (
-                            <span className={styles.priceAge}>
-                              <Icon
-                                name="alertTriangle"
-                                size={13}
-                                className={styles.priceAgeIcon}
-                              />
-                              <span>{priceStalenessLabel}</span>
-                            </span>
-                          )}
                           {hasUses && coverageSummary && (
                             <button
                               type="button"
@@ -757,91 +862,7 @@ function renderContent(
                           )}
                         </span>
                       </span>
-
-                      {/* Quantity +/- controls (FOR-109/FOR-118, #324): available for
-                          catalog-backed items and manual entries. */}
-                      <span className={styles.quantityStepper}>
-                        {canAdjustQuantity && (
-                          <IconButton
-                            size="sm"
-                            className={styles.stepperButton}
-                            label={`Disminuir cantidad de ${item.productName}`}
-                            disabled={item.quantity <= 1 || pendingId === item.id || regenerating}
-                            onClick={() => onChangeQuantity(item, -1)}
-                          >
-                            −
-                          </IconButton>
-                        )}
-                        <span className={styles.quantityValue}>{item.quantity}</span>
-                        {canAdjustQuantity && (
-                          <IconButton
-                            size="sm"
-                            className={styles.stepperButton}
-                            label={`Aumentar cantidad de ${item.productName}`}
-                            disabled={pendingId === item.id || regenerating}
-                            onClick={() => onChangeQuantity(item, 1)}
-                          >
-                            +
-                          </IconButton>
-                        )}
-                      </span>
-
-                      <span className={styles.unit}>{unitLabel(item.unit)}</span>
-
-                      <span className={styles.cost}>
-                        {item.estimatedCostEur === null
-                          ? 'Sin precio'
-                          : euro(item.estimatedCostEur)}
-                      </span>
-
-                      <span className={styles.itemActions}>
-                        {/* Edit product price/URL (FOR-36). */}
-                        {item.catalogued && (
-                          <IconButton
-                            variant="soft"
-                            size="sm"
-                            label={`Editar producto ${item.productName}`}
-                            onClick={() => onEdit(item)}
-                          >
-                            <Icon name="edit" size={16} />
-                          </IconButton>
-                        )}
-                        {/* Provider link-out (FOR-108/FOR-109/FOR-118): a real
-                            link opening in a new tab; omitted (not disabled) when
-                            the item has no productUrl. */}
-                        {item.productUrl && (
-                          <a
-                            href={item.productUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={styles.actionButton}
-                            aria-label={`${item.productName} (se abre en una nueva pestaña)`}
-                          >
-                            <Icon name="externalLink" size={16} />
-                          </a>
-                        )}
-                        <IconButton
-                          variant="soft"
-                          size="sm"
-                          label={`Quitar ${item.productName}`}
-                          disabled={pendingId === item.id || regenerating}
-                          onClick={() => void onDeleteItem(item)}
-                        >
-                          <Icon name="trash" size={16} />
-                        </IconButton>
-                        {/* Checked toggle (FOR-63): a real checkbox styled as the
-                            mockup's green "done" square; its accessible name is
-                            the product name. */}
-                        <input
-                          type="checkbox"
-                          className={styles.checkToggle}
-                          aria-label={item.productName}
-                          checked={item.checked}
-                          disabled={pendingId === item.id || regenerating}
-                          onChange={() => toggle(item)}
-                        />
-                      </span>
-
+                      <span className={styles.coveredStatus}>No hay que comprar</span>
                       {isExpanded && (
                         <ul
                           id={usesPanelId}
@@ -865,89 +886,122 @@ function renderContent(
                   );
                 })}
               </ul>
-            </div>
-          ))}
-        </Card>
-      )}
+            </section>
+          </Card>
+        )}
+      </div>
 
-      {coveredItems.length > 0 && (
-        <Card className={styles.coveredCard}>
-          <section aria-labelledby="shopping-covered-heading" className={styles.coveredSection}>
-            <div className={styles.coveredHeader}>
-              <Icon name="checkCircle" size={18} className={styles.coveredIcon} />
-              <h2 id="shopping-covered-heading" className={styles.coveredHeading}>
-                Cubierto por la despensa
-              </h2>
-              <span className={styles.coveredCount}>
-                {coveredItems.length === 1 ? '1 artículo' : `${coveredItems.length} artículos`}
-              </span>
+      <aside id="shopping-summary" className={styles.aside} aria-label="Resumen de la lista">
+        <ShoppingSummary
+          budget={budget}
+          generatedAt={generatedAt}
+          productCount={itemsToBuy.length}
+          checkedCount={checkedCount}
+          pantryCoveredCount={coveredItems.length}
+          servings={totalServings(items)}
+          categories={categories}
+          selectedCategory={selectedCategory}
+          onSelectCategory={onSelectCategory}
+        />
+        {uncovered.length > 0 && (
+          <section className={styles.uncoveredNotice} aria-labelledby="shopping-uncovered-heading">
+            <div className={styles.uncoveredHeader}>
+              <div className={styles.uncoveredTitleRow}>
+                <Icon name="alertTriangle" size={18} className={styles.uncoveredIcon} />
+                <h2 id="shopping-uncovered-heading" className={styles.uncoveredHeading}>
+                  Lo que esta lista no cubre
+                </h2>
+                <span className={styles.uncoveredCount}>
+                  {uncovered.length === 1 ? '1 comida' : `${uncovered.length} comidas`}
+                </span>
+              </div>
+              <button
+                type="button"
+                className={styles.uncoveredToggle}
+                aria-expanded={uncoveredExpanded}
+                aria-controls="shopping-uncovered-list"
+                onClick={() => onSetUncoveredExpanded(!uncoveredExpanded)}
+              >
+                <span>{uncoveredExpanded ? 'Ocultar' : 'Ver detalle'}</span>
+                <Icon
+                  name="chevron"
+                  size={14}
+                  className={uncoveredExpanded ? styles.usesChevronOpen : styles.usesChevron}
+                />
+              </button>
             </div>
-            <ul className={styles.items}>
-              {coveredItems.map((item) => {
-                const uses = item.uses ?? [];
-                const hasUses = uses.length > 0;
-                const pantryLabel = formatPantryDeduction(item.pantryDeductedGrams);
-                const coverageSummary = hasUses ? formatPlanCoverage(item) : null;
-                const isExpanded = hasUses && expandedIds.has(item.id);
-                const usesPanelId = `shopping-item-uses-${item.id}`;
-                return (
-                  <li key={item.id} className={styles.coveredRow}>
-                    <span className={styles.product}>
-                      <ProductThumb imageUrl={item.imageUrl} />
-                      <span className={styles.productText}>
-                        <span className={styles.productNameRow}>
-                          <span className={styles.productName}>{item.productName}</span>
-                          <Badge tone="accent" className={styles.pantryBadge}>
-                            {pantryLabel ?? 'Cubierto por la despensa'}
-                          </Badge>
-                        </span>
-                        {hasUses && coverageSummary && (
-                          <button
-                            type="button"
-                            className={styles.usesToggle}
-                            aria-expanded={isExpanded}
-                            aria-controls={usesPanelId}
-                            onClick={() => onToggleExpanded(item.id)}
-                          >
-                            <Icon
-                              name="chevron"
-                              size={14}
-                              className={isExpanded ? styles.usesChevronOpen : styles.usesChevron}
-                            />
-                            <span>{coverageSummary}</span>
-                            <span className={styles.srOnly}> — ver usos de {item.productName}</span>
-                          </button>
+            {uncoveredExpanded && (
+              <ul id="shopping-uncovered-list" className={styles.uncoveredList}>
+                {uncoveredGroups.map((group) => (
+                  <li
+                    key={group.key}
+                    className={
+                      group.reason === 'UNRESOLVED'
+                        ? styles.uncoveredItemUnresolved
+                        : styles.uncoveredItem
+                    }
+                  >
+                    <div className={styles.uncoveredRow}>
+                      <div className={styles.uncoveredContent}>
+                        <div className={styles.uncoveredMainLine}>
+                          <span className={styles.uncoveredSlot}>
+                            {group.entries.length === 1
+                              ? group.slots[0]
+                              : `${group.entries.length} veces`}
+                          </span>
+                          <span className={styles.uncoveredSep} aria-hidden="true">
+                            ·
+                          </span>
+                          <span className={styles.uncoveredText}>{group.text}</span>
+                          {group.reason === 'UNRESOLVED' && (
+                            <span className={styles.uncoveredBadge}>Sin resolver</span>
+                          )}
+                        </div>
+                        {group.entries.length > 1 && (
+                          <span className={styles.uncoveredSlots}>{group.slots.join(', ')}</span>
                         )}
-                      </span>
-                    </span>
-                    <span className={styles.coveredStatus}>No hay que comprar</span>
-                    {isExpanded && (
-                      <ul
-                        id={usesPanelId}
-                        className={styles.usesList}
-                        aria-label={`Usos en el plan de ${item.productName}`}
-                      >
-                        {uses.map((use, index) => (
-                          <li
-                            key={`${use.dayOfWeek}-${use.mealType}-${use.dishName ?? 'food'}-${index}`}
-                            className={styles.useRow}
+                      </div>
+                      <div className={styles.uncoveredAction}>
+                        {group.coveredManually ? (
+                          <Badge tone="accent" className={styles.coveredManualBadge}>
+                            Añadido a mano
+                          </Badge>
+                        ) : (
+                          <Button
+                            variant="soft"
+                            className={styles.uncoveredAddButton}
+                            disabled={pendingId !== undefined || regenerating}
+                            onClick={() => onAddFromUncovered(group)}
                           >
-                            <span className={styles.useSlot}>{formatItemUseSlot(use)}</span>
-                            {use.dishName && <span className={styles.useDish}>{use.dishName}</span>}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                            Añadir a la lista
+                          </Button>
+                        )}
+                      </div>
+                    </div>
                   </li>
-                );
-              })}
-            </ul>
+                ))}
+              </ul>
+            )}
           </section>
-        </Card>
-      )}
+        )}
 
-      <PantrySection refreshKey={pantryRefreshKey} />
-    </>
+        <PantrySection refreshKey={pantryRefreshKey} />
+      </aside>
+
+      {/* Móvil: el panel queda debajo de la lista, así que el total y el progreso se quedan
+          pegados abajo con un enlace al resumen completo. */}
+      <div className={styles.mobileBar}>
+        <div className={styles.mobileBarText}>
+          <span className={styles.mobileBarTotal}>{euro(budget.weeklyEur)}</span>
+          <span className={styles.mobileBarMeta}>
+            {itemsToBuy.length} productos · {checkedCount} comprados
+          </span>
+        </div>
+        <a href="#shopping-summary" className={styles.mobileBarLink}>
+          Resumen y despensa
+        </a>
+      </div>
+    </div>
   );
 }
 

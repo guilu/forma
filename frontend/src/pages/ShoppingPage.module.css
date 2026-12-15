@@ -27,13 +27,13 @@
   color: var(--color-text-muted);
 }
 
-/* Header right column: week selector stacked above the regenerate button,
-   matching the mockup's top-right cluster. */
+/* Semana y acciones en una sola fila, para que la cabecera no robe alto a la lista. */
 .headerActions {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 .headerButtons {
@@ -70,93 +70,180 @@
   color: var(--color-text);
 }
 
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: var(--space-4);
-}
-
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 /* The item table lives inside a Card surface (no visible title). */
 .tableCard {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
 }
 
-.sortRow {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+.listToolbar {
+  margin-bottom: var(--space-3);
 }
 
-.sortValue {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-weight: 600;
-  color: var(--color-text);
-}
-
-.sortChevron {
-  transform: rotate(90deg);
-}
-
-/* Shared column grid for the header row and every item row. */
-.columns,
-.item {
+/* Lista + panel lateral: la lista se queda con el ancho y el panel resume la semana. */
+.layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+  align-items: start;
   gap: var(--space-4);
 }
 
-.columns {
-  padding: 0 var(--space-1) var(--space-2);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Sin sticky ni scroll propio: la página es el único scroller (layout.spec.ts) y el panel ya
+   se ve entero al entrar, que es lo que importa. */
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.mobileBar {
+  display: none;
+}
+
+.listToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.search {
+  flex: 1 1 14rem;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
   color: var(--color-text-muted);
-  border-bottom: 1px solid var(--color-border);
 }
 
-.colCenter {
-  text-align: center;
+.search:focus-within {
+  border-color: var(--color-accent-strong);
 }
 
-.colRight {
-  text-align: right;
+.searchIcon {
+  flex-shrink: 0;
+}
+
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: var(--color-text);
+}
+
+.toolbarToggle,
+.toolbarToggleOn {
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.toolbarToggleOn {
+  border-color: var(--color-accent-strong);
+  background-color: var(--color-accent-surface);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.toolbarToggle:focus-visible,
+.toolbarToggleOn:focus-visible {
+  outline: 2px solid var(--color-accent-strong);
+  outline-offset: 2px;
+}
+
+.noMatches {
+  margin: 0;
+  padding: var(--space-4) var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 
 .group {
   display: flex;
   flex-direction: column;
+  border-top: 1px solid var(--color-border);
+}
+
+.groupHeading {
+  margin: 0;
+  font-size: inherit;
 }
 
 .groupHeader {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-1) var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-1);
+  border: none;
+  background: transparent;
+  font: inherit;
   font-size: var(--font-size-sm);
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.groupHeader:focus-visible {
+  outline: 2px solid var(--color-accent-strong);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+
+.groupSwatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  background-color: var(--category-color, var(--color-text-muted));
+}
+
+.groupCount {
+  font-weight: 500;
   color: var(--color-text-muted);
 }
 
-.groupIcon {
-  color: var(--color-accent-strong);
-  flex-shrink: 0;
+.groupProgress {
+  margin-left: auto;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.groupCost {
+  min-width: 4.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .items {
@@ -168,7 +255,7 @@
 }
 
 .item {
-  padding: var(--space-3) var(--space-1);
+  padding: var(--space-2) var(--space-1);
   border-top: 1px solid var(--color-border);
 }
 
@@ -179,19 +266,27 @@
   min-width: 0;
 }
 
+/* Nombre en la primera línea y, en la segunda, formato, precio por unidad y usos seguidos,
+   para que cada artículo ocupe dos líneas y no cuatro. */
 .productText {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: 0;
   min-width: 0;
 }
 
 .productNameRow {
+  flex: 1 1 100%;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   column-gap: var(--space-2);
-  row-gap: 4px;
+  min-width: 0;
+}
+
+.productNameRow > * {
+  flex-shrink: 0;
 }
 
 /* Doubled selector so the compact badge sizing reliably beats Badge.module.css
@@ -257,13 +352,24 @@
   white-space: nowrap;
 }
 
-.productName {
-  font-weight: 500;
+.productName,
+.checkedName {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9375rem;
+  font-weight: 600;
   color: var(--color-text);
 }
 
+.productNameRow > .productName,
+.productNameRow > .checkedName {
+  flex-shrink: 1;
+}
+
 .checkedName {
-  font-weight: 500;
   color: var(--color-text-muted);
   text-decoration: line-through;
 }
@@ -289,11 +395,9 @@
 /* Inline disclosure trigger (not a pill Button, per ui-guidelines): shows the
    weekly plan total vs purchased packages and expands the per-day breakdown. */
 .usesToggle {
-  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  margin-top: 2px;
   padding: 2px 0;
   border: 0;
   background: transparent;
@@ -363,11 +467,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .quantityValue {
-  min-width: 2.5rem;
+  min-width: 1.75rem;
   text-align: center;
   font-weight: 600;
   color: var(--color-text);
@@ -382,6 +486,7 @@
 
 .unit {
   text-align: center;
+  font-size: var(--font-size-sm);
   color: var(--color-text-muted);
 }
 
@@ -395,7 +500,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 /* Edit + link-out share a compact square affordance. */
@@ -618,9 +723,9 @@
 
 .uncoveredRow {
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -704,36 +809,130 @@
   border: 0;
 }
 
+/* Por debajo de ~1100px no caben lista y panel: la lista va primero, el panel debajo, y el
+   total con el progreso se quedan pegados abajo con un enlace al resumen. */
+@media (max-width: 1100px) {
+  /* Flex y no grid: un elemento sticky de rejilla no sale de su celda, y la barra tiene que
+     acompañar a la lista mientras se desplaza. */
+  .layout {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .aside {
+    scroll-margin-top: var(--space-4);
+  }
+
+  .mobileBar {
+    position: sticky;
+    bottom: var(--space-3);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-surface);
+    box-shadow: 0 -6px 20px rgb(0 0 0 / 12%);
+  }
+
+  .mobileBarText {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .mobileBarTotal {
+    font-family: var(--font-heading);
+    font-size: var(--font-size-xl);
+    font-weight: 800;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mobileBarMeta {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+
+  .mobileBarLink {
+    flex-shrink: 0;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--color-accent-strong);
+  }
+}
+
+/* Hasta 899px la navegación flota abajo (AppShell/MobileNav): la barra se queda justo encima. */
+@media (max-width: 899px) {
+  .mobileBar {
+    bottom: calc(var(--mobile-nav-height, 60px) + var(--mobile-nav-bottom, 4px) + var(--space-2));
+  }
+}
+
 /* Below ~600px the five-column grid can't hold: collapse to product + actions
    on the first row, with quantity/unit/price wrapping onto a second row —
    avoids horizontal scroll (ui-guidelines: shopping checklist is mobile-first). */
 @media (max-width: 600px) {
+  .header {
+    gap: var(--space-2);
+  }
+
   .headerActions {
-    align-items: stretch;
+    justify-content: flex-start;
     width: 100%;
   }
 
   .headerButtons {
+    flex: 1 1 100%;
     justify-content: flex-start;
   }
 
-  .uncoveredRow {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-2);
+  .headerButtons > button {
+    flex: 1 1 auto;
+    padding-inline: var(--space-3);
+    white-space: nowrap;
   }
 
-  .columns {
+  .tableCard {
+    padding: var(--space-3);
+  }
+
+  .groupProgress {
     display: none;
   }
 
+  .groupCount {
+    margin-right: auto;
+  }
+
+  /* El producto ocupa la primera fila; cantidad, unidad, precio y acciones van en la segunda
+     y, solo si no caben (artículo con enlace a la tienda), las acciones bajan a una tercera. */
   .item {
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: var(--space-2);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-1);
+    row-gap: var(--space-1);
   }
 
   .product {
-    grid-column: 1 / -1;
+    flex: 1 1 100%;
+  }
+
+  .quantityValue {
+    min-width: 1.5rem;
+  }
+
+  .cost {
+    margin-left: auto;
+  }
+
+  .itemActions {
+    margin-left: auto;
   }
 
   .quantityStepper {
