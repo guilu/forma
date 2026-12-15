@@ -356,6 +356,28 @@ describe('ShoppingPage', () => {
     expect(screen.getByRole('checkbox', { name: /Avena 1 kg/ })).toBeInTheDocument();
   });
 
+  it('sums up the week in the mobile sheet, with the pantry count and a shortcut to add an item', async () => {
+    getListMock.mockResolvedValue(list);
+    const user = userEvent.setup();
+
+    renderPage();
+    // La hoja solo se ve por debajo de 1100px; jsdom no evalúa media queries y la deja oculta.
+    const sheet = await screen.findByRole('region', { name: 'Resumen rápido', hidden: true });
+
+    expect(within(sheet).getByText(/24\.60/)).toBeInTheDocument();
+    expect(within(sheet).getByText(/5 productos · 1 comprados/)).toBeInTheDocument();
+    expect(
+      await within(sheet).findByRole('link', { name: 'Despensa · 0', hidden: true }),
+    ).toHaveAttribute('href', '#shopping-pantry-heading');
+    // Sin comidas sin cubrir no hay acceso al aviso.
+    expect(
+      within(sheet).queryByRole('link', { name: /sin cubrir/, hidden: true }),
+    ).not.toBeInTheDocument();
+
+    await user.click(within(sheet).getByRole('button', { name: 'Nuevo artículo', hidden: true }));
+    expect(await screen.findByRole('dialog', { name: 'Añadir artículo' })).toBeInTheDocument();
+  });
+
   it('groups items with category OTROS under a clearly-labelled "Otros" tab', async () => {
     getListMock.mockResolvedValue(list);
     const user = userEvent.setup();

@@ -48,7 +48,7 @@ import {
 } from './shoppingDisplay';
 import { AddShoppingItemModal, type AddManualPrefill } from './AddShoppingItemModal';
 import { PantrySection } from './PantrySection';
-import { ShoppingSummary } from './ShoppingSummary';
+import { ShoppingMobileSheet, ShoppingSummary } from './ShoppingSummary';
 import styles from './ShoppingPage.module.css';
 import { euro } from '../format/measures';
 
@@ -121,6 +121,7 @@ export function ShoppingPage() {
   const [pantryRefreshKey, setPantryRefreshKey] = useState(0);
   const [query, setQuery] = useState('');
   const [hideChecked, setHideChecked] = useState(false);
+  const [pantryCount, setPantryCount] = useState<number | undefined>(undefined);
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [addModal, setAddModal] = useState<{
     readonly open: boolean;
@@ -370,6 +371,11 @@ export function ShoppingPage() {
               return next;
             }),
         },
+        {
+          pantryCount,
+          onPantryCount: setPantryCount,
+          onAddItem: () => setAddModal({ open: true }),
+        },
       )}
       {addModal.open && (
         <AddShoppingItemModal
@@ -419,6 +425,13 @@ interface ListView {
   readonly onHideCheckedChange: (hide: boolean) => void;
   readonly collapsed: ReadonlySet<string>;
   readonly onToggleGroup: (categoryKey: string) => void;
+}
+
+/** Lo que necesita la hoja inferior del móvil y no está en la lista. */
+interface SheetActions {
+  readonly pantryCount: number | undefined;
+  readonly onPantryCount: (count: number) => void;
+  readonly onAddItem: () => void;
 }
 
 /** Sin tildes ni mayúsculas, para que «platano» encuentre «Plátano». */
@@ -473,6 +486,7 @@ function renderContent(
   pantryRefreshKey: number,
   onAddFromUncovered: (group: UncoveredGroup) => void,
   listView: ListView,
+  sheet: SheetActions,
 ) {
   if (state.status === 'loading') {
     return <LoadingState message="Cargando tu lista de compra…" />;
@@ -985,21 +999,22 @@ function renderContent(
           </section>
         )}
 
-        <PantrySection refreshKey={pantryRefreshKey} />
+        <PantrySection refreshKey={pantryRefreshKey} onCountChange={sheet.onPantryCount} />
       </aside>
 
-      {/* Móvil: el panel queda debajo de la lista, así que el total y el progreso se quedan
-          pegados abajo con un enlace al resumen completo. */}
-      <div className={styles.mobileBar}>
-        <div className={styles.mobileBarText}>
-          <span className={styles.mobileBarTotal}>{euro(budget.weeklyEur)}</span>
-          <span className={styles.mobileBarMeta}>
-            {itemsToBuy.length} productos · {checkedCount} comprados
-          </span>
-        </div>
-        <a href="#shopping-summary" className={styles.mobileBarLink}>
-          Resumen y despensa
-        </a>
+      {/* Móvil y tablet: el panel queda detrás de la lista, así que una hoja fija al pie
+          enseña el total, el reparto y los accesos al aviso y a la despensa. */}
+      <div className={styles.mobileSheet}>
+        <ShoppingMobileSheet
+          budget={budget}
+          productCount={itemsToBuy.length}
+          checkedCount={checkedCount}
+          categories={categories}
+          uncoveredCount={uncovered.length}
+          pantryCount={sheet.pantryCount}
+          onAdd={sheet.onAddItem}
+          addDisabled={pendingId !== undefined || regenerating}
+        />
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import type { ShoppingBudget } from '../api/shopping';
+import { Icon } from '../components/Icon';
 import { euro } from '../format/measures';
 import { ALL_CATEGORIES, type CategorySummary } from './shoppingCategories';
 import { formatGeneratedAt } from './shoppingDisplay';
@@ -35,7 +36,6 @@ export function ShoppingSummary({
   onSelectCategory,
 }: ShoppingSummaryProps) {
   const progress = productCount === 0 ? 0 : Math.round((checkedCount / productCount) * 100);
-  const categoriesCost = categories.reduce((sum, category) => sum + category.costEur, 0);
 
   return (
     <>
@@ -103,20 +103,7 @@ export function ShoppingSummary({
           <h2 id="shopping-categories-heading" className={styles.label}>
             Por categoría
           </h2>
-          {categoriesCost > 0 && (
-            <div className={styles.bar} role="img" aria-label={barLabel(categories)}>
-              {categories
-                .filter((category) => category.costEur > 0)
-                .map((category) => (
-                  <span
-                    key={category.key}
-                    className={styles.barSegment}
-                    data-category={category.key}
-                    style={{ width: `${(category.costEur / categoriesCost) * 100}%` }}
-                  />
-                ))}
-            </div>
-          )}
+          <CategoryBar categories={categories} />
           <div className={styles.categoryList} role="tablist" aria-label="Categorías">
             <CategoryTab
               label="Todas"
@@ -139,6 +126,93 @@ export function ShoppingSummary({
         </section>
       )}
     </>
+  );
+}
+
+interface ShoppingMobileSheetProps {
+  readonly budget: ShoppingBudget;
+  readonly productCount: number;
+  readonly checkedCount: number;
+  readonly categories: readonly CategorySummary[];
+  /** Comidas del plan que la lista no cubre; sin ellas no sale el acceso al aviso. */
+  readonly uncoveredCount: number;
+  /** Existencias de la despensa; `undefined` mientras cargan. */
+  readonly pantryCount: number | undefined;
+  readonly onAdd: () => void;
+  readonly addDisabled: boolean;
+}
+
+/**
+ * Hoja fija al pie en móvil y tablet, donde el panel lateral queda detrás de la lista:
+ * total, comprados y estimación mensual, el reparto del gasto por categoría y accesos
+ * directos al aviso de lo que no cubre la lista y a la despensa.
+ */
+export function ShoppingMobileSheet({
+  budget,
+  productCount,
+  checkedCount,
+  categories,
+  uncoveredCount,
+  pantryCount,
+  onAdd,
+  addDisabled,
+}: ShoppingMobileSheetProps) {
+  return (
+    <section className={styles.sheet} aria-label="Resumen rápido">
+      <span className={styles.sheetHandle} aria-hidden="true" />
+      <div className={styles.sheetTop}>
+        <div className={styles.sheetText}>
+          <span className={styles.sheetTotal}>{euro(budget.weeklyEur)}</span>
+          <span className={styles.sheetMeta}>
+            {productCount} productos · {checkedCount} comprados · ~{euro(budget.monthlyEur)}/mes
+          </span>
+        </div>
+        <button
+          type="button"
+          className={styles.sheetAdd}
+          aria-label="Nuevo artículo"
+          disabled={addDisabled}
+          onClick={onAdd}
+        >
+          <Icon name="plus" size={22} />
+        </button>
+      </div>
+      <CategoryBar categories={categories} />
+      <div className={styles.sheetLinks}>
+        {uncoveredCount > 0 && (
+          <a href="#shopping-uncovered-heading" className={styles.sheetLinkWarning}>
+            <Icon name="alertTriangle" size={14} />
+            {uncoveredCount} sin cubrir
+          </a>
+        )}
+        <a href="#shopping-pantry-heading" className={styles.sheetLink}>
+          <Icon name="inbox" size={14} />
+          Despensa{pantryCount === undefined ? '' : ` · ${pantryCount}`}
+        </a>
+      </div>
+    </section>
+  );
+}
+
+/** Barra apilada con el peso de cada categoría en el gasto; nada si no hay precios. */
+function CategoryBar({ categories }: { readonly categories: readonly CategorySummary[] }) {
+  const total = categories.reduce((sum, category) => sum + category.costEur, 0);
+  if (total <= 0) {
+    return null;
+  }
+  return (
+    <div className={styles.bar} role="img" aria-label={barLabel(categories)}>
+      {categories
+        .filter((category) => category.costEur > 0)
+        .map((category) => (
+          <span
+            key={category.key}
+            className={styles.barSegment}
+            data-category={category.key}
+            style={{ width: `${(category.costEur / total) * 100}%` }}
+          />
+        ))}
+    </div>
   );
 }
 

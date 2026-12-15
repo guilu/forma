@@ -196,6 +196,102 @@
   font-variant-numeric: tabular-nums;
 }
 
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background-color: var(--color-surface);
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 14%);
+}
+
+.sheetHandle {
+  align-self: center;
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-surface-variant);
+}
+
+.sheetTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.sheetText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sheetTotal {
+  font-family: var(--font-heading);
+  font-size: var(--font-size-xl);
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.sheetMeta {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.sheetAdd {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: none;
+  border-radius: var(--radius-full);
+  background-color: var(--color-accent);
+  color: var(--color-accent-contrast);
+  cursor: pointer;
+}
+
+.sheetAdd:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.sheetAdd:focus-visible {
+  outline: 2px solid var(--color-accent-strong);
+  outline-offset: 2px;
+}
+
+.sheetLinks {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.sheetLink,
+.sheetLinkWarning {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-low);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sheetLinkWarning {
+  background-color: color-mix(in srgb, var(--color-warning) 12%, var(--color-surface));
+  color: var(--color-warning);
+}
+
 /* Un color por categoría del enum cerrado de FOR-106. Se publica como `--category-color`
    en cualquier elemento con `data-category`, para que la barra, la leyenda y las cabeceras de
    grupo de la lista (ShoppingPage) pinten lo mismo desde un único sitio. */

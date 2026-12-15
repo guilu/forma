@@ -24,6 +24,7 @@ export type IconName =
   | 'clock'
   | 'cross'
   | 'close'
+  | 'plus'
   | 'chevron'
   | 'search'
   | 'image'
@@ -107,6 +108,9 @@ const PATHS: Record<IconName, string> = {
   // (a plus) and was standing in for this — a "+" on a close button reads as
   // "add", the opposite of what the control does.
   close: 'M6 6l12 12M18 6L6 18',
+  // Plain "+" for add actions (the shopping list's mobile summary sheet). Same
+  // shape as `cross`, kept apart so each name says what it means.
+  plus: 'M12 5v14M5 12h14',
   // Right-pointing chevron — decorative affordance for navigable/entry-point
   // rows (e.g. Ajustes, FOR-58).
   chevron: 'M9 6l6 6-6 6',

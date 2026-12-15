@@ -104,7 +104,7 @@
   min-width: 0;
 }
 
-.mobileBar {
+.mobileSheet {
   display: none;
 }
 
@@ -824,51 +824,19 @@
     scroll-margin-top: var(--space-4);
   }
 
-  .mobileBar {
+  .mobileSheet {
     position: sticky;
-    bottom: var(--space-3);
+    bottom: 0;
     z-index: 2;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    background-color: var(--color-surface);
-    box-shadow: 0 -6px 20px rgb(0 0 0 / 12%);
-  }
-
-  .mobileBarText {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  .mobileBarTotal {
-    font-family: var(--font-heading);
-    font-size: var(--font-size-xl);
-    font-weight: 800;
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .mobileBarMeta {
-    font-size: var(--font-size-xs);
-    color: var(--color-text-muted);
-  }
-
-  .mobileBarLink {
-    flex-shrink: 0;
-    font-size: var(--font-size-sm);
-    font-weight: 600;
-    color: var(--color-accent-strong);
+    display: block;
+    /* A sangre: la hoja ocupa todo el ancho de la columna de contenido. */
+    margin-inline: calc(-1 * var(--space-4));
   }
 }
 
 /* Hasta 899px la navegación flota abajo (AppShell/MobileNav): la barra se queda justo encima. */
 @media (max-width: 899px) {
-  .mobileBar {
+  .mobileSheet {
     bottom: calc(var(--mobile-nav-height, 60px) + var(--mobile-nav-bottom, 4px) + var(--space-2));
   }
 }
