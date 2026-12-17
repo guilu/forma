@@ -33,6 +33,8 @@ type LoadState =
 interface PantrySectionProps {
   /** Incrementado al regenerar la lista para recargar los sobrantes recalculados. */
   readonly refreshKey: number;
+  /** Avisa de cuántas existencias hay cada vez que se cargan, para la hoja inferior del móvil. */
+  readonly onCountChange?: (count: number) => void;
 }
 
 const LOAD_ERROR = 'No se pudo cargar tu despensa. Inténtalo de nuevo más tarde.';
@@ -43,7 +45,7 @@ const DELETE_ERROR = 'No se pudo eliminar la existencia. Inténtalo de nuevo.';
  * Panel de despensa en la pantalla de Compra (#307): muestra las existencias actuales
  * (automáticas de sobrantes y manuales) y permite añadir, ajustar o borrar existencias.
  */
-export function PantrySection({ refreshKey }: PantrySectionProps) {
+export function PantrySection({ refreshKey, onCountChange }: PantrySectionProps) {
   const notify = useNotify();
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [reloadToken, setReloadToken] = useState(0);
@@ -70,6 +72,13 @@ export function PantrySection({ refreshKey }: PantrySectionProps) {
       active = false;
     };
   }, [refreshKey, reloadToken]);
+
+  const readyCount = state.status === 'ready' ? state.items.length : undefined;
+  useEffect(() => {
+    if (readyCount !== undefined) {
+      onCountChange?.(readyCount);
+    }
+  }, [readyCount, onCountChange]);
 
   const reload = () => setReloadToken((token) => token + 1);
 

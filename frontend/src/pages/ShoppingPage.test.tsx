@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ShoppingPage } from './ShoppingPage';
-import { buildCategoryTabs, filterItemsByCategory } from './shoppingCategories';
+import { summarizeCategories, filterItemsByCategory } from './shoppingCategories';
 import { formatGeneratedAt, totalServings, unitLabel } from './shoppingDisplay';
 import { NotificationProvider } from '../components/NotificationProvider';
 import { ApiRequestError } from '../api/client';
@@ -258,27 +258,22 @@ describe('ShoppingPage', () => {
     expect(lechePackRow).toBeDefined();
     expect(within(lechePackRow as HTMLElement).getByText(/BOLSA/)).toBeInTheDocument();
 
-    // Budget summary: product count + weekly total (EUR, es-ES comma).
-    expect(screen.getByText('Productos')).toBeInTheDocument();
-    expect(screen.getByText(/productos únicos/)).toBeInTheDocument();
-    expect(screen.getByText(/24\.60/)).toBeInTheDocument();
-
-    // The budget tiles are direct siblings of the page <h1> (no intervening
-    // <h2>), so per FOR-112 they must render as <h2>.
-    expect(screen.getByRole('heading', { name: 'Productos', level: 2 })).toBeInTheDocument();
-
-    // "Generada" tile shows the list's generatedAt, formatted consistently
-    // with the app's other date displays (FOR-117).
-    expect(screen.getByRole('heading', { name: 'Generada', level: 2 })).toBeInTheDocument();
+    // Resumen del panel lateral: total de la semana, cifras de la lista y fecha de generación.
+    const summary = screen.getByRole('region', { name: 'Compra de esta semana' });
+    expect(within(summary).getByText(/24\.60/)).toBeInTheDocument();
+    expect(within(summary).getByText('Productos')).toBeInTheDocument();
+    expect(within(summary).getByText('5')).toBeInTheDocument();
+    expect(within(summary).getByText('1 de 5 comprados')).toBeInTheDocument();
     // El fixture siempre trae fecha; el nulo es el caso de «lista sin generar», que tiene su
     // propio test más abajo.
-    expect(screen.getByText(formatGeneratedAt(list.generatedAt!))).toBeInTheDocument();
+    expect(
+      within(summary).getByText(`Generada ${formatGeneratedAt(list.generatedAt!)}`),
+    ).toBeInTheDocument();
 
-    // "Porciones" aggregate tile (FOR-164): sums per-item servings, skipping
-    // non-food items (Detergente / second Leche row, servings: null) —
-    // 4 + 6 + 8 = 18 for this fixture.
-    expect(screen.getByRole('heading', { name: 'Porciones', level: 2 })).toBeInTheDocument();
-    expect(screen.getByText('18')).toBeInTheDocument();
+    // "Porciones" (FOR-164): sums per-item servings, skipping non-food items
+    // (Detergente / second Leche row, servings: null) — 4 + 6 + 8 = 18 for this fixture.
+    expect(within(summary).getByText('Porciones')).toBeInTheDocument();
+    expect(within(summary).getByText('18')).toBeInTheDocument();
   });
 
   it('filters the rendered items when a category tab is selected; aria-selected updates accordingly', async () => {
@@ -309,6 +304,78 @@ describe('ShoppingPage', () => {
     await user.click(screen.getByRole('tab', { name: /^Todas/ }));
     expect(screen.getByRole('checkbox', { name: /Avena 1 kg/ })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: /Pollo 1 kg/ })).toBeInTheDocument();
+  });
+
+  it('finds items by name ignoring accents and case, and says so when nothing matches', async () => {
+    getListMock.mockResolvedValue(list);
+    const user = userEvent.setup();
+
+    renderPage();
+    await screen.findByRole('checkbox', { name: /Avena 1 kg/ });
+
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar en la lista' }), 'POLLÓ');
+    expect(screen.getByRole('checkbox', { name: /Pollo 1 kg/ })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Avena 1 kg/ })).not.toBeInTheDocument();
+
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar en la lista' }), 'xyz');
+    expect(screen.getByText('Ningún artículo coincide con lo que buscas.')).toBeInTheDocument();
+  });
+
+  it('hides bought items while "Ocultar comprados" is pressed', async () => {
+    getListMock.mockResolvedValue(list);
+    const user = userEvent.setup();
+
+    renderPage();
+    await screen.findByRole('checkbox', { name: /Pollo 1 kg/ });
+
+    const toggle = screen.getByRole('button', { name: 'Ocultar comprados' });
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('checkbox', { name: /Pollo 1 kg/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Avena 1 kg/ })).toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(screen.getByRole('checkbox', { name: /Pollo 1 kg/ })).toBeInTheDocument();
+  });
+
+  it('folds a category group from its header, which shows its count, progress and subtotal', async () => {
+    getListMock.mockResolvedValue(list);
+    const user = userEvent.setup();
+
+    renderPage();
+    await screen.findByRole('checkbox', { name: /Pollo 1 kg/ });
+
+    const header = screen.getByRole('button', { name: /^Proteínas/ });
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    expect(header).toHaveTextContent('1 de 1 comprados');
+    expect(header).toHaveTextContent('16.50 €');
+
+    await user.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('checkbox', { name: /Pollo 1 kg/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Avena 1 kg/ })).toBeInTheDocument();
+  });
+
+  it('sums up the week in the mobile sheet, with the pantry count and a shortcut to add an item', async () => {
+    getListMock.mockResolvedValue(list);
+    const user = userEvent.setup();
+
+    renderPage();
+    // La hoja solo se ve por debajo de 1100px; jsdom no evalúa media queries y la deja oculta.
+    const sheet = await screen.findByRole('region', { name: 'Resumen rápido', hidden: true });
+
+    expect(within(sheet).getByText(/24\.60/)).toBeInTheDocument();
+    expect(within(sheet).getByText(/5 productos · 1 comprados/)).toBeInTheDocument();
+    expect(
+      await within(sheet).findByRole('link', { name: 'Despensa · 0', hidden: true }),
+    ).toHaveAttribute('href', '#shopping-pantry-heading');
+    // Sin comidas sin cubrir no hay acceso al aviso.
+    expect(
+      within(sheet).queryByRole('link', { name: /sin cubrir/, hidden: true }),
+    ).not.toBeInTheDocument();
+
+    await user.click(within(sheet).getByRole('button', { name: 'Nuevo artículo', hidden: true }));
+    expect(await screen.findByRole('dialog', { name: 'Añadir artículo' })).toBeInTheDocument();
   });
 
   it('groups items with category OTROS under a clearly-labelled "Otros" tab', async () => {
@@ -417,7 +484,9 @@ describe('ShoppingPage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     const region = screen.getByRole('log');
     expect(await within(region).findByText(/regenerad/i)).toBeInTheDocument();
-    expect(screen.getByText(formatGeneratedAt('2026-07-13T09:00:00Z'))).toBeInTheDocument();
+    expect(
+      screen.getByText(`Generada ${formatGeneratedAt('2026-07-13T09:00:00Z')}`),
+    ).toBeInTheDocument();
   });
 
   it('shows a clear error and leaves the list unchanged when regenerate fails (FOR-118)', async () => {
@@ -466,7 +535,9 @@ describe('ShoppingPage', () => {
     await waitFor(() => expect(updateQuantityMock).toHaveBeenCalledWith('i1', 3));
     expect(await within(avenaRow).findByText('3')).toBeInTheDocument();
     expect(within(avenaRow).getByText(/5\.85/)).toBeInTheDocument();
-    expect(screen.getByText(/26\.55/)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Compra de esta semana' })).getByText(/26\.55/),
+    ).toBeInTheDocument();
   });
 
   it('disables "-" at quantity 1, sending no request (FOR-118)', async () => {
@@ -692,8 +763,9 @@ describe('ShoppingPage', () => {
       0,
     );
     expect(screen.getAllByText(/0\.00/).length).toBeGreaterThan(0);
-    expect(screen.getByRole('heading', { name: 'Generada', level: 2 })).toBeInTheDocument();
-    expect(screen.getByText(formatGeneratedAt('2026-07-06T00:00:00Z'))).toBeInTheDocument();
+    expect(
+      screen.getByText(`Generada ${formatGeneratedAt('2026-07-06T00:00:00Z')}`),
+    ).toBeInTheDocument();
   });
 
   /**
@@ -720,7 +792,7 @@ describe('ShoppingPage', () => {
     expect(
       await screen.findByText(/Todavía no has generado tu lista de la compra/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Generada', level: 2 })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Generada /)).not.toBeInTheDocument();
   });
 
   it('reaches the product price/URL edit entry point and saves changes', async () => {
@@ -1042,9 +1114,23 @@ describe('category filtering helpers (FOR-111)', () => {
     },
   ];
 
-  it('builds "Todas" first, then one tab per distinct category present, with item counts', () => {
-    const tabs = buildCategoryTabs(items);
-    expect(tabs.map((tab) => tab.label)).toEqual(['Todas (1)', 'Cereales y legumbres (1)']);
+  it('summarizes each category present, in canonical order, adding up only the priced lines', () => {
+    const summaries = summarizeCategories([
+      ...items,
+      { ...items[0], id: 'i2', productName: 'Pollo', category: 'PROTEINAS', checked: true },
+      { ...items[0], id: 'i3', productName: 'Arroz', estimatedCostEur: 2.5, checked: true },
+      { ...items[0], id: 'i4', productName: 'Pan', estimatedCostEur: null },
+    ]);
+    expect(summaries).toEqual([
+      { key: 'PROTEINAS', label: 'Proteínas', count: 1, checkedCount: 1, costEur: 1 },
+      {
+        key: 'CEREALES_Y_LEGUMBRES',
+        label: 'Cereales y legumbres',
+        count: 3,
+        checkedCount: 1,
+        costEur: 3.5,
+      },
+    ]);
   });
 
   it('falls back an unrecognized/empty category into the "Otros" bucket instead of hiding the item', () => {
@@ -1064,8 +1150,8 @@ describe('category filtering helpers (FOR-111)', () => {
       },
     ];
 
-    const tabs = buildCategoryTabs(withUnknown);
-    expect(tabs.map((tab) => tab.label)).toContain('Otros (1)');
+    const summaries = summarizeCategories(withUnknown);
+    expect(summaries.find((summary) => summary.key === 'OTROS')?.count).toBe(1);
     expect(filterItemsByCategory(withUnknown, 'OTROS')).toHaveLength(1);
   });
 
@@ -1313,7 +1399,9 @@ describe('ShoppingPage uncovered plan meals (#305)', () => {
 
     // Ningún aviso aparece como artículo comprable ni altera el contador de productos ni el presupuesto.
     expect(screen.getByRole('tab', { name: /Todas \(5\)/ })).toBeInTheDocument();
-    expect(screen.getByText(/24\.60/)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Compra de esta semana' })).getByText(/24\.60/),
+    ).toBeInTheDocument();
 
     expect(await axe(container)).toHaveNoViolations();
 
@@ -1572,11 +1660,10 @@ describe('ShoppingPage pantry, covered items and dual budget (#307)', () => {
     expect(
       await screen.findByRole('heading', { name: 'Compra de esta semana', level: 2 }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: 'Coste de lo que comes', level: 2 }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/5\.81/)).toBeInTheDocument();
-    expect(screen.getByText(/omite 1 sin dato/)).toBeInTheDocument();
+    const summary = screen.getByRole('region', { name: 'Compra de esta semana' });
+    expect(within(summary).getByText('Lo que comes')).toBeInTheDocument();
+    expect(within(summary).getByText(/5\.81/)).toBeInTheDocument();
+    expect(within(summary).getByText('1 sin dato')).toBeInTheDocument();
 
     // Artículo parcialmente descontado muestra "600 g en despensa"
     const oatsRow = screen
